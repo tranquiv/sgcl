@@ -1,0 +1,155 @@
+.empresa-container {
+  width: 90%;
+  max-width: 1200px;
+  margin: 40px auto;
+  padding: 25px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+}
+
+.empresa-container .form-header {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr 1fr;
+  gap: 15px;
+  background: #C5E0B3;
+  padding: 18px;
+  border-radius: 8px;
+  margin-bottom: 25px;
+}
+
+.empresa-container .form-header div {
+  border-right: 1px solid #999;
+  padding-right: 10px;
+}
+
+.empresa-container .form-header div:last-child {
+  border-right: none;
+}
+
+.empresa-container .form-header p {
+  margin: 6px 0 0;
+}
+
+.empresa-formulario {
+  padding: 10px 20px;
+}
+
+.empresa-formulario form {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.empresa-container .campo {
+  display: flex;
+  flex-direction: column;
+}
+
+.empresa-container .campo label {
+  font-weight: bold;
+  margin-bottom: 7px;
+}
+
+.empresa-container .campo input,
+.empresa-container .campo select {
+  padding: 11px;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  font-size: 15px;
+}
+
+.empresa-container .campo-ancho {
+  grid-column: span 2;
+}
+
+.empresa-container .mensaje {
+  color: #777;
+  margin-top: 5px;
+}
+
+.empresa-container .error {
+  color: #c62828;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.empresa-container .contador {
+  color: #777;
+  text-align: right;
+  margin-top: 5px;
+}
+
+.empresa-container .botones-navegacion,
+.empresa-container .botones-operacion {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.empresa-container button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: #C5E0B3;
+  font-weight: bold;
+}
+
+.empresa-container button:hover {
+  opacity: 0.8;
+}
+
+.empresa-container .btn-salir {
+  background: #d88;
+}
+
+.empresa-listado {
+  margin-top: 30px;
+  overflow-x: auto;
+}
+
+.empresa-listado table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.empresa-listado th,
+.empresa-listado td {
+  padding: 12px;
+  border: 1px solid #ccc;
+  text-align: left;
+}
+
+.empresa-listado th {
+  background: #C5E0B3;
+}
+
+.empresa-listado tbody tr {
+  cursor: pointer;
+}
+
+.empresa-listado tbody tr:hover {
+  background: #f1f1f1;
+}
+
+.empresa-listado .fila-seleccionada {
+  background: #e2efd9;
+}
+
+@media (max-width: 800px) {
+
+  .empresa-container .form-header {
+    grid-template-columns: 1fr;
+  }
+
+  .empresa-formulario form {
+    grid-template-columns: 1fr;
+  }
+
+  .empresa-container .campo-ancho {
+    grid-column: span 1;
+  }
+}

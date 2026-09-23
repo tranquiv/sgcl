@@ -1,0 +1,155 @@
+.empleado-container {
+  width: 90%;
+  max-width: 1200px;
+  margin: 40px auto;
+  padding: 25px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+}
+
+.empleado-container .form-header {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr 1fr;
+  gap: 15px;
+  background: #C5E0B3;
+  padding: 18px;
+  border-radius: 8px;
+  margin-bottom: 25px;
+}
+
+.empleado-container .form-header div {
+  border-right: 1px solid #999;
+  padding-right: 10px;
+}
+
+.empleado-container .form-header div:last-child {
+  border-right: none;
+}
+
+.empleado-container .form-header p {
+  margin: 6px 0 0;
+}
+
+.empleado-formulario {
+  padding: 10px 20px;
+}
+
+.empleado-formulario form {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.empleado-container .campo {
+  display: flex;
+  flex-direction: column;
+}
+
+.empleado-container .campo label {
+  font-weight: bold;
+  margin-bottom: 7px;
+}
+
+.empleado-container .campo input,
+.empleado-container .campo select {
+  padding: 11px;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  font-size: 15px;
+}
+
+.empleado-container .campo-ancho {
+  grid-column: span 2;
+}
+
+.empleado-container .mensaje {
+  color: #777;
+  margin-top: 5px;
+}
+
+.empleado-container .error {
+  color: #c62828;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.empleado-container .contador {
+  color: #777;
+  text-align: right;
+  margin-top: 5px;
+}
+
+.empleado-container .botones-navegacion,
+.empleado-container .botones-operacion {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.empleado-container button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: #C5E0B3;
+  font-weight: bold;
+}
+
+.empleado-container button:hover {
+  opacity: 0.8;
+}
+
+.empleado-container .btn-salir {
+  background: #d88;
+}
+
+.empleado-listado {
+  margin-top: 30px;
+  overflow-x: auto;
+}
+
+.empleado-listado table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.empleado-listado th,
+.empleado-listado td {
+  padding: 12px;
+  border: 1px solid #ccc;
+  text-align: left;
+}
+
+.empleado-listado th {
+  background: #C5E0B3;
+}
+
+.empleado-listado tbody tr {
+  cursor: pointer;
+}
+
+.empleado-listado tbody tr:hover {
+  background: #f1f1f1;
+}
+
+.empleado-listado .fila-seleccionada {
+  background: #e2efd9;
+}
+
+@media (max-width: 800px) {
+
+  .empleado-container .form-header {
+    grid-template-columns: 1fr;
+  }
+
+  .empleado-formulario form {
+    grid-template-columns: 1fr;
+  }
+
+  .empleado-container .campo-ancho {
+    grid-column: span 1;
+  }
+}

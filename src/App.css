@@ -1,0 +1,343 @@
+
+/* =========================
+   ESTILO GENERAL
+   ========================= */
+
+.App {
+  min-height: 100vh;
+}
+
+
+/* =========================
+   ENCABEZADO
+   ========================= */
+
+header {
+  background: #c5e0b3;
+  padding: 20px;
+  text-align: center;
+  border-bottom: 1px solid #b3d49e;
+}
+
+header h1 {
+  margin: 0;
+  color: #333;
+  font-size: 28px;
+}
+
+header p {
+  margin: 8px 0 0;
+  color: #555;
+}
+
+
+/* =========================
+   BARRA DE NAVEGACIÓN
+   ========================= */
+
+.barra-navegacion {
+  max-width: 1100px;
+  margin: 20px auto;
+  padding: 12px 20px;
+
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+
+/* Botones de navegación */
+
+.barra-navegacion button {
+  border: none;
+  background: transparent;
+
+  padding: 8px 12px;
+
+  color: #555;
+  font-size: 14px;
+  font-weight: bold;
+
+  cursor: pointer;
+  border-radius: 6px;
+
+  transition: 0.2s;
+}
+
+
+/* Efecto al pasar el mouse */
+
+.barra-navegacion button:hover {
+  background: #f0f5eb;
+  color: #52733d;
+}
+
+
+/* Separador */
+
+.barra-navegacion span {
+  color: #aaa;
+  font-size: 20px;
+}
+
+
+/* Elemento actual */
+
+.barra-navegacion strong {
+  color: #333;
+  font-size: 14px;
+}
+
+
+/* =========================
+   MENÚ PRINCIPAL
+   ========================= */
+
+.menu-principal {
+  max-width: 1100px;
+  margin: 40px auto;
+  padding: 30px;
+}
+
+.menu-principal h2 {
+  margin-bottom: 5px;
+  color: #333;
+  font-size: 30px;
+}
+
+.subtitulo {
+  color: #777;
+  margin-bottom: 30px;
+}
+
+
+/* =========================
+   TARJETAS DEL MENÚ
+   ========================= */
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.menu-opcion {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+
+  padding: 25px 20px;
+  min-height: 160px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  cursor: pointer;
+
+  transition: 0.2s;
+}
+
+.menu-opcion:hover {
+  transform: translateY(-4px);
+  border-color: #9bbb59;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.10);
+}
+
+.menu-opcion .icono {
+  font-size: 38px;
+  margin-bottom: 12px;
+}
+
+.menu-opcion span:not(.icono) {
+  font-size: 19px;
+  font-weight: bold;
+  color: #333;
+}
+
+.menu-opcion small {
+  margin-top: 8px;
+  color: #777;
+  text-align: center;
+}
+
+
+/* =========================
+   SUBMÓDULOS
+   ========================= */
+
+.submodulo-container {
+  max-width: 1000px;
+  margin: 40px auto;
+  padding: 30px;
+}
+
+.submodulo-container h2 {
+  margin-bottom: 8px;
+  color: #333;
+}
+
+.submodulo-container > p {
+  color: #777;
+  margin-bottom: 30px;
+}
+
+
+/* Tarjetas de los submódulos */
+
+.submodulo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+
+.submodulo-grid button {
+  min-height: 180px;
+
+  padding: 25px;
+
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+
+  cursor: pointer;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  font-size: 40px;
+
+  transition: 0.2s;
+}
+
+
+.submodulo-grid button:hover {
+  transform: translateY(-4px);
+
+  border-color: #9bbb59;
+
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.10);
+}
+
+
+/* Icono */
+
+.submodulo-grid button span {
+  font-size: 38px;
+  margin-bottom: 12px;
+}
+
+
+/* Nombre del submódulo */
+
+.submodulo-grid button strong {
+  font-size: 20px;
+  color: #333;
+}
+
+
+/* Descripción */
+
+.submodulo-grid button small {
+  margin-top: 8px;
+  font-size: 14px;
+  color: #777;
+  text-align: center;
+}
+
+
+/* =========================
+   MÓDULO PRÓXIMAMENTE
+   ========================= */
+
+.proximamente {
+  max-width: 600px;
+
+  margin: 80px auto;
+  padding: 50px 30px;
+
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+
+  text-align: center;
+}
+
+
+.proximamente-icono {
+  font-size: 60px;
+  margin-bottom: 20px;
+}
+
+
+.proximamente h2 {
+  color: #333;
+}
+
+
+.proximamente p {
+  color: #777;
+  margin-bottom: 25px;
+}
+
+
+.proximamente button {
+  padding: 12px 20px;
+
+  border: none;
+  border-radius: 6px;
+
+  background: #c5e0b3;
+
+  font-weight: bold;
+
+  cursor: pointer;
+}
+
+
+.proximamente button:hover {
+  background: #b3d49e;
+}
+
+
+/* =========================
+   RESPONSIVE
+   ========================= */
+
+@media (max-width: 800px) {
+
+  .menu-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .submodulo-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+}
+
+
+@media (max-width: 500px) {
+
+  .menu-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .submodulo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .barra-navegacion {
+    margin: 10px;
+    flex-wrap: wrap;
+  }
+
+}

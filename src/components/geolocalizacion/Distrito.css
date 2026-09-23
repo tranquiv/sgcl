@@ -1,0 +1,164 @@
+.distrito-container {
+  width: 90%;
+  max-width: 1200px;
+  margin: 40px auto;
+  padding: 25px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+}
+
+.distrito-container .form-header {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr 1fr;
+  gap: 15px;
+  background: #C5E0B3;
+  padding: 18px;
+  border-radius: 8px;
+  margin-bottom: 25px;
+}
+
+.distrito-container .form-header div {
+  border-right: 1px solid #999;
+  padding-right: 10px;
+}
+
+.distrito-container .form-header div:last-child {
+  border-right: none;
+}
+
+.distrito-container .form-header p {
+  margin: 6px 0 0;
+}
+
+.distrito-formulario {
+  padding: 10px 20px;
+}
+
+.distrito-formulario h2,
+.distrito-listado h2 {
+  margin-bottom: 20px;
+}
+
+.distrito-formulario form {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.distrito-container .campo {
+  display: flex;
+  flex-direction: column;
+}
+
+.distrito-container .campo label {
+  font-weight: bold;
+  margin-bottom: 7px;
+}
+
+.distrito-container .campo input,
+.distrito-container .campo select {
+  padding: 11px;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  font-size: 15px;
+}
+
+.distrito-container .campo input:focus,
+.distrito-container .campo select:focus {
+  outline: none;
+  border-color: #7aa65b;
+}
+
+.distrito-container .mensaje {
+  margin-top: 5px;
+  color: #777;
+}
+
+.distrito-container .error {
+  margin-top: 5px;
+  color: #c62828;
+  font-weight: bold;
+}
+
+.distrito-container .contador {
+  margin-top: 5px;
+  color: #777;
+  text-align: right;
+}
+
+.distrito-container .botones-navegacion,
+.distrito-container .botones-operacion {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.distrito-container button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: #C5E0B3;
+  font-weight: bold;
+}
+
+.distrito-container button:hover {
+  opacity: 0.8;
+}
+
+.distrito-container .btn-salir {
+  background: #d88;
+}
+
+.distrito-listado {
+  margin-top: 30px;
+  overflow-x: auto;
+}
+
+.distrito-listado table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.distrito-listado th,
+.distrito-listado td {
+  padding: 12px;
+  border: 1px solid #ccc;
+  text-align: left;
+}
+
+.distrito-listado th {
+  background: #C5E0B3;
+}
+
+.distrito-listado tbody tr {
+  cursor: pointer;
+}
+
+.distrito-listado tbody tr:hover {
+  background: #f1f1f1;
+}
+
+.distrito-listado .fila-seleccionada {
+  background: #e2efd9;
+}
+
+@media (max-width: 800px) {
+
+  .distrito-container .form-header {
+    grid-template-columns: 1fr;
+  }
+
+  .distrito-container .form-header div {
+    border-right: none;
+    border-bottom: 1px solid #999;
+    padding-bottom: 10px;
+  }
+
+  .distrito-formulario form {
+    grid-template-columns: 1fr;
+  }
+}
