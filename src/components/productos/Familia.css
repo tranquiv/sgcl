@@ -1,0 +1,121 @@
+.familia-container {
+  width: 90%;
+  max-width: 1200px;
+  margin: 40px auto;
+  padding: 25px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+}
+
+.familia-container .form-header {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 20px;
+  background: #C5E0B3;
+  padding: 20px;
+  border-radius: 8px;
+}
+
+.familia-container label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: bold;
+}
+
+.familia-container input,
+.familia-container select {
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+.familia-container input:disabled,
+.familia-container select:disabled {
+  background: #eeeeee;
+  cursor: not-allowed;
+}
+
+.familia-mensaje {
+  margin: 15px 0;
+  padding: 10px;
+  text-align: center;
+  border-radius: 5px;
+  background: #f5f5f5;
+  font-weight: bold;
+}
+
+.familia-navegacion,
+.familia-operaciones {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.familia-container button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: #e5e5e5;
+  font-weight: 500;
+}
+
+.familia-container button:hover {
+  opacity: 0.85;
+}
+
+.familia-container button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.familia-tabla-container {
+  margin-top: 25px;
+  overflow-x: auto;
+}
+
+.familia-tabla-container table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.familia-tabla-container th,
+.familia-tabla-container td {
+  padding: 10px;
+  border: 1px solid #ddd;
+  text-align: center;
+}
+
+.familia-tabla-container th {
+  background: #C5E0B3;
+}
+
+.familia-tabla-container tbody tr {
+  cursor: pointer;
+}
+
+.familia-tabla-container tbody tr:hover {
+  background: #f5f5f5;
+}
+
+.familia-tabla-container .fila-seleccionada {
+  background: #e2f0d9;
+}
+
+.familia-salir {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 25px;
+}
+
+@media (max-width: 800px) {
+  .familia-container .form-header {
+    grid-template-columns: 1fr;
+  }
+}

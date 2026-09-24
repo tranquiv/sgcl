@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import "./Empleado.css";
 
 function Empleado({
@@ -6,7 +6,12 @@ function Empleado({
   setEmpleados,
   roles,
   distritos,
+  onVolver,
 }) {
+  // =========================
+  // DATOS DEL FORMULARIO
+  // =========================
+
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
@@ -18,7 +23,18 @@ function Empleado({
   const [rol, setRol] = useState("");
   const [distrito, setDistrito] = useState("");
 
+  // =========================
+  // CONTROL DEL FORMULARIO
+  // =========================
+
+  const [modo, setModo] = useState("consulta");
   const [indiceActual, setIndiceActual] = useState(-1);
+
+  const codigoRef = useRef(null);
+
+  // =========================
+  // FECHA Y HORA
+  // =========================
 
   const [fecha] = useState(
     new Date().toLocaleDateString("es-PY")
@@ -31,11 +47,38 @@ function Empleado({
     })
   );
 
+  // =========================
+  // CONTROL DE ACTIVACIÓN
+  // =========================
+
+  const formularioActivo =
+    modo === "nuevo" || modo === "editar";
+
+  // =========================
+  // VALIDACIONES
+  // =========================
+
   const codigoExiste = empleados.some(
-    (empleado) =>
-      empleado.codigo.toUpperCase() ===
-      codigo.toUpperCase()
+    (empleado, index) =>
+      empleado.codigo.toUpperCase() === codigo.toUpperCase() &&
+      index !== indiceActual
   );
+
+  const codigoValido =
+    codigo.length === 10 &&
+    /^[A-Z0-9]{10}$/.test(codigo);
+
+  const rolExiste = roles.some(
+    (r) => r.codigo === rol
+  );
+
+  const distritoExiste = distritos.some(
+    (d) => d.codigo === distrito
+  );
+
+  // =========================
+  // MANEJAR CÓDIGO
+  // =========================
 
   const manejarCodigo = (e) => {
     const valor = e.target.value
@@ -45,7 +88,11 @@ function Empleado({
     setCodigo(valor.slice(0, 10));
   };
 
-  const nuevo = () => {
+  // =========================
+  // LIMPIAR FORMULARIO
+  // =========================
+
+  const limpiarFormulario = () => {
     setCodigo("");
     setNombre("");
     setApellido("");
@@ -59,72 +106,118 @@ function Empleado({
     setIndiceActual(-1);
   };
 
+  // =========================
+  // NUEVO
+  // =========================
+
+  const nuevo = () => {
+    limpiarFormulario();
+    setModo("nuevo");
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 0);
+  };
+
+  // =========================
+  // VALIDAR DATOS
+  // =========================
+
+  const validarDatos = () => {
+    if (codigo.trim() === "") {
+      alert("Ingrese el código del empleado.");
+      return false;
+    }
+
+    if (!codigoValido) {
+      alert(
+        "El código de empleado debe tener exactamente 10 caracteres alfanuméricos."
+      );
+      return false;
+    }
+
+    if (codigoExiste) {
+      alert(
+        `El código de empleado "${codigo}" ya existe.`
+      );
+      return false;
+    }
+
+    if (nombre.trim() === "") {
+      alert("Ingrese el nombre.");
+      return false;
+    }
+
+    if (apellido.trim() === "") {
+      alert("Ingrese el apellido.");
+      return false;
+    }
+
+    if (cedula.trim() === "") {
+      alert("Ingrese la cédula.");
+      return false;
+    }
+
+    if (telefono.trim() === "") {
+      alert("Ingrese el teléfono.");
+      return false;
+    }
+
+    if (direccion.trim() === "") {
+      alert("Ingrese la dirección.");
+      return false;
+    }
+
+    if (usuario.trim() === "") {
+      alert("Ingrese el usuario.");
+      return false;
+    }
+
+    if (contrasena.trim() === "") {
+      alert("Ingrese la contraseña.");
+      return false;
+    }
+
+    if (rol === "") {
+      alert("Seleccione el rol.");
+      return false;
+    }
+
+    if (!rolExiste) {
+      alert("El rol seleccionado no existe.");
+      return false;
+    }
+
+    if (distrito === "") {
+      alert("Seleccione el distrito.");
+      return false;
+    }
+
+    if (!distritoExiste) {
+      alert("El distrito seleccionado no existe.");
+      return false;
+    }
+
+    return true;
+  };
+
+  // =========================
+  // GUARDAR
+  // =========================
+
   const guardar = (e) => {
     if (e) {
       e.preventDefault();
     }
 
-    if (codigo.trim() === "") {
-      alert("Ingrese el código del empleado.");
-      return;
-    }
-
-    if (codigo.length !== 10) {
+    if (modo !== "nuevo") {
       alert(
-        "El código de empleado debe tener exactamente 10 caracteres."
+        "Para registrar un empleado presione el botón Nuevo."
       );
       return;
     }
 
-    if (nombre.trim() === "") {
-      alert("Ingrese el nombre.");
-      return;
-    }
-
-    if (apellido.trim() === "") {
-      alert("Ingrese el apellido.");
-      return;
-    }
-
-    if (cedula.trim() === "") {
-      alert("Ingrese la cédula.");
-      return;
-    }
-
-    if (telefono.trim() === "") {
-      alert("Ingrese el teléfono.");
-      return;
-    }
-
-    if (direccion.trim() === "") {
-      alert("Ingrese la dirección.");
-      return;
-    }
-
-    if (usuario.trim() === "") {
-      alert("Ingrese el usuario.");
-      return;
-    }
-
-    if (contrasena.trim() === "") {
-      alert("Ingrese la contraseña.");
-      return;
-    }
-
-    if (rol === "") {
-      alert("Seleccione el rol.");
-      return;
-    }
-
-    if (distrito === "") {
-      alert("Seleccione el distrito.");
-      return;
-    }
-
-    if (codigoExiste && indiceActual === -1) {
-      alert(
-        `El código de empleado "${codigo}" ya existe.`
-      );
+    if (!validarDatos()) {
       return;
     }
 
@@ -148,11 +241,20 @@ function Empleado({
 
     alert("Empleado registrado correctamente.");
 
-    nuevo();
+    limpiarFormulario();
+    setModo("consulta");
   };
+
+  // =========================
+  // CARGAR EMPLEADO
+  // =========================
 
   const cargarEmpleado = (indice) => {
     const empleado = empleados[indice];
+
+    if (!empleado) {
+      return;
+    }
 
     setCodigo(empleado.codigo);
     setNombre(empleado.nombre);
@@ -164,8 +266,14 @@ function Empleado({
     setContrasena(empleado.contrasena);
     setRol(empleado.rol);
     setDistrito(empleado.distrito);
+
     setIndiceActual(indice);
+    setModo("consulta");
   };
+
+  // =========================
+  // NAVEGACIÓN
+  // =========================
 
   const primero = () => {
     if (empleados.length > 0) {
@@ -180,7 +288,10 @@ function Empleado({
   };
 
   const siguiente = () => {
-    if (indiceActual < empleados.length - 1) {
+    if (
+      indiceActual >= 0 &&
+      indiceActual < empleados.length - 1
+    ) {
       cargarEmpleado(indiceActual + 1);
     }
   };
@@ -191,79 +302,40 @@ function Empleado({
     }
   };
 
+  // =========================
+  // EDITAR
+  // =========================
+
   const editar = () => {
     if (indiceActual === -1) {
       alert("Seleccione un empleado para editar.");
       return;
     }
 
-    if (codigo.length !== 10) {
-      alert(
-        "El código de empleado debe tener exactamente 10 caracteres."
-      );
+    setModo("editar");
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 0);
+  };
+
+  // =========================
+  // ACTUALIZAR
+  // =========================
+
+  const actualizar = () => {
+    if (indiceActual === -1) {
+      alert("Seleccione un empleado para editar.");
       return;
     }
 
-    if (nombre.trim() === "") {
-      alert("Ingrese el nombre.");
+    if (!validarDatos()) {
       return;
     }
 
-    if (apellido.trim() === "") {
-      alert("Ingrese el apellido.");
-      return;
-    }
-
-    if (cedula.trim() === "") {
-      alert("Ingrese la cédula.");
-      return;
-    }
-
-    if (telefono.trim() === "") {
-      alert("Ingrese el teléfono.");
-      return;
-    }
-
-    if (direccion.trim() === "") {
-      alert("Ingrese la dirección.");
-      return;
-    }
-
-    if (usuario.trim() === "") {
-      alert("Ingrese el usuario.");
-      return;
-    }
-
-    if (contrasena.trim() === "") {
-      alert("Ingrese la contraseña.");
-      return;
-    }
-
-    if (rol === "") {
-      alert("Seleccione el rol.");
-      return;
-    }
-
-    if (distrito === "") {
-      alert("Seleccione el distrito.");
-      return;
-    }
-
-    const codigoDuplicado = empleados.some(
-      (empleado, index) =>
-        index !== indiceActual &&
-        empleado.codigo.toUpperCase() ===
-          codigo.toUpperCase()
-    );
-
-    if (codigoDuplicado) {
-      alert(
-        `El código "${codigo}" ya existe.`
-      );
-      return;
-    }
-
-    const empleadosActualizados = [...empleados];
+    const empleadosActualizados = [
+      ...empleados,
+    ];
 
     empleadosActualizados[indiceActual] = {
       codigo,
@@ -281,43 +353,116 @@ function Empleado({
     setEmpleados(empleadosActualizados);
 
     alert("Empleado actualizado correctamente.");
+
+    setModo("consulta");
   };
 
+  // =========================
+  // DESHACER
+  // =========================
+
   const deshacer = () => {
+    if (modo === "nuevo") {
+      limpiarFormulario();
+      setModo("consulta");
+      return;
+    }
+
+    if (
+      modo === "editar" &&
+      indiceActual !== -1
+    ) {
+      cargarEmpleado(indiceActual);
+      return;
+    }
+
     if (indiceActual !== -1) {
       cargarEmpleado(indiceActual);
-    } else {
-      nuevo();
     }
   };
+
+  // =========================
+  // IMPRIMIR
+  // =========================
 
   const imprimir = () => {
     window.print();
   };
 
+  // =========================
+  // VOLVER
+  // =========================
+
   const salir = () => {
-    const confirmar = window.confirm(
-      "¿Desea cerrar el formulario de Empleados?"
+    if (
+      modo === "nuevo" ||
+      modo === "editar"
+    ) {
+      const confirmar = window.confirm(
+        "Hay cambios sin guardar. ¿Desea volver sin guardar?"
+      );
+
+      if (!confirmar) {
+        return;
+      }
+    }
+
+    onVolver();
+  };
+
+  // =========================
+  // OBTENER NOMBRE DEL ROL
+  // =========================
+
+  const obtenerNombreRol = (codigoRol) => {
+    const rolEncontrado = roles.find(
+      (r) => r.codigo === codigoRol
     );
 
-    if (confirmar) {
-      window.close();
-    }
+    return rolEncontrado
+      ? rolEncontrado.nombre
+      : codigoRol;
   };
+
+  // =========================
+  // OBTENER NOMBRE DEL DISTRITO
+  // =========================
+
+  const obtenerNombreDistrito = (codigoDistrito) => {
+    const distritoEncontrado = distritos.find(
+      (d) => d.codigo === codigoDistrito
+    );
+
+    return distritoEncontrado
+      ? distritoEncontrado.nombre
+      : codigoDistrito;
+  };
+
+  // =========================
+  // RENDERIZADO
+  // =========================
 
   return (
     <div className="empleado-container">
+
+      {/* =========================
+          ENCABEZADO
+          ========================= */}
 
       <div className="form-header">
 
         <div>
           <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
+          <p>
+            SGCL - Sistema de Gestión Ciclo Librería
+          </p>
         </div>
 
         <div>
           <strong>MÓDULO</strong>
-          <p>Roles y Empleados - Empleados</p>
+          <p>
+            Roles y Empleados - Empleados
+          </p>
         </div>
 
         <div>
@@ -332,39 +477,52 @@ function Empleado({
 
       </div>
 
+      {/* =========================
+          FORMULARIO
+          ========================= */}
+
       <div className="empleado-formulario">
 
         <h2>Gestión de Empleados</h2>
 
-        <form onSubmit={guardar}>
+        <form onSubmit={modo === "nuevo" ? guardar : actualizar}>
+
+          {/* CÓDIGO */}
 
           <div className="campo">
 
-            <label>Código de Empleado</label>
+            <label>
+              Código de Empleado
+            </label>
 
             <input
+              ref={codigoRef}
               type="text"
               value={codigo}
               onChange={manejarCodigo}
               placeholder="Ej: EMPLEADO01"
               maxLength={10}
+              disabled={!formularioActivo}
             />
 
-            {codigo.length > 0 &&
+            {formularioActivo &&
+              codigo.length > 0 &&
               codigo.length < 10 && (
                 <small className="mensaje">
                   El código debe tener 10 caracteres.
                 </small>
               )}
 
-            {codigoExiste &&
-              indiceActual === -1 && (
+            {formularioActivo &&
+              codigoExiste && (
                 <small className="error">
                   ⚠ El código "{codigo}" ya existe.
                 </small>
               )}
 
           </div>
+
+          {/* NOMBRE */}
 
           <div className="campo">
 
@@ -378,9 +536,12 @@ function Empleado({
               }
               maxLength={100}
               placeholder="Nombre del empleado"
+              disabled={!formularioActivo}
             />
 
           </div>
+
+          {/* APELLIDO */}
 
           <div className="campo">
 
@@ -394,9 +555,12 @@ function Empleado({
               }
               maxLength={100}
               placeholder="Apellido del empleado"
+              disabled={!formularioActivo}
             />
 
           </div>
+
+          {/* CÉDULA */}
 
           <div className="campo">
 
@@ -406,13 +570,18 @@ function Empleado({
               type="text"
               value={cedula}
               onChange={(e) =>
-                setCedula(e.target.value.slice(0, 20))
+                setCedula(
+                  e.target.value.slice(0, 20)
+                )
               }
               maxLength={20}
               placeholder="Número de cédula"
+              disabled={!formularioActivo}
             />
 
           </div>
+
+          {/* TELÉFONO */}
 
           <div className="campo">
 
@@ -422,13 +591,18 @@ function Empleado({
               type="text"
               value={telefono}
               onChange={(e) =>
-                setTelefono(e.target.value.slice(0, 20))
+                setTelefono(
+                  e.target.value.slice(0, 20)
+                )
               }
               maxLength={20}
               placeholder="Número telefónico"
+              disabled={!formularioActivo}
             />
 
           </div>
+
+          {/* USUARIO */}
 
           <div className="campo">
 
@@ -438,13 +612,18 @@ function Empleado({
               type="text"
               value={usuario}
               onChange={(e) =>
-                setUsuario(e.target.value.slice(0, 50))
+                setUsuario(
+                  e.target.value.slice(0, 50)
+                )
               }
               maxLength={50}
               placeholder="Usuario del sistema"
+              disabled={!formularioActivo}
             />
 
           </div>
+
+          {/* CONTRASEÑA */}
 
           <div className="campo">
 
@@ -454,13 +633,18 @@ function Empleado({
               type="password"
               value={contrasena}
               onChange={(e) =>
-                setContrasena(e.target.value.slice(0, 100))
+                setContrasena(
+                  e.target.value.slice(0, 100)
+                )
               }
               maxLength={100}
               placeholder="Contraseña"
+              disabled={!formularioActivo}
             />
 
           </div>
+
+          {/* ROL */}
 
           <div className="campo">
 
@@ -471,10 +655,16 @@ function Empleado({
               onChange={(e) =>
                 setRol(e.target.value)
               }
+              disabled={
+                !formularioActivo ||
+                roles.length === 0
+              }
             >
 
               <option value="">
-                Seleccione un rol
+                {roles.length === 0
+                  ? "No hay roles registrados"
+                  : "Seleccione un rol"}
               </option>
 
               {roles.map((r) => (
@@ -490,6 +680,8 @@ function Empleado({
 
           </div>
 
+          {/* DIRECCIÓN */}
+
           <div className="campo campo-ancho">
 
             <label>Dirección</label>
@@ -502,13 +694,18 @@ function Empleado({
               }
               maxLength={150}
               placeholder="Dirección del empleado"
+              disabled={!formularioActivo}
             />
 
-            <small className="contador">
-              {direccion.length}/150
-            </small>
+            {formularioActivo && (
+              <small className="contador">
+                {direccion.length}/150
+              </small>
+            )}
 
           </div>
+
+          {/* DISTRITO */}
 
           <div className="campo">
 
@@ -519,10 +716,16 @@ function Empleado({
               onChange={(e) =>
                 setDistrito(e.target.value)
               }
+              disabled={
+                !formularioActivo ||
+                distritos.length === 0
+              }
             >
 
               <option value="">
-                Seleccione un distrito
+                {distritos.length === 0
+                  ? "No hay distritos registrados"
+                  : "Seleccione un distrito"}
               </option>
 
               {distritos.map((dist) => (
@@ -542,46 +745,146 @@ function Empleado({
 
       </div>
 
+      {/* =========================
+          NAVEGACIÓN
+          ========================= */}
+
       <div className="botones-navegacion">
 
-        <button onClick={primero}>⏮ Primero</button>
+        <button
+          onClick={primero}
+          disabled={
+            empleados.length === 0 ||
+            modo !== "consulta"
+          }
+        >
+          ⏮ Primero
+        </button>
 
-        <button onClick={anterior}>◀ Anterior</button>
+        <button
+          onClick={anterior}
+          disabled={
+            empleados.length === 0 ||
+            indiceActual <= 0 ||
+            modo !== "consulta"
+          }
+        >
+          ◀ Anterior
+        </button>
 
-        <button onClick={siguiente}>Siguiente ▶</button>
+        <button
+          onClick={siguiente}
+          disabled={
+            empleados.length === 0 ||
+            indiceActual === -1 ||
+            indiceActual >= empleados.length - 1 ||
+            modo !== "consulta"
+          }
+        >
+          Siguiente ▶
+        </button>
 
-        <button onClick={ultimo}>Último ⏭</button>
+        <button
+          onClick={ultimo}
+          disabled={
+            empleados.length === 0 ||
+            modo !== "consulta"
+          }
+        >
+          Último ⏭
+        </button>
 
       </div>
 
+      {/* =========================
+          BOTONES DE OPERACIÓN
+          ========================= */}
+
       <div className="botones-operacion">
 
-        <button onClick={nuevo}>Nuevo</button>
+        <button
+          onClick={nuevo}
+          disabled={modo !== "consulta"}
+        >
+          Nuevo
+        </button>
 
-        <button onClick={guardar}>Guardar</button>
+        <button
+          onClick={
+            modo === "nuevo"
+              ? guardar
+              : modo === "editar"
+              ? actualizar
+              : undefined
+          }
+          disabled={
+            modo !== "nuevo" &&
+            modo !== "editar"
+          }
+        >
+          Guardar
+        </button>
 
-        <button onClick={editar}>Editar</button>
+        <button
+          onClick={editar}
+          disabled={
+            modo !== "consulta" ||
+            indiceActual === -1
+          }
+        >
+          Editar
+        </button>
 
-        <button onClick={deshacer}>Deshacer</button>
+        <button
+          onClick={deshacer}
+          disabled={
+            modo === "consulta" &&
+            indiceActual === -1
+          }
+        >
+          Deshacer
+        </button>
 
-        <button onClick={imprimir}>Imprimir</button>
+        <button
+          onClick={imprimir}
+          disabled={empleados.length === 0}
+        >
+          Imprimir
+        </button>
 
         <button
           className="btn-salir"
           onClick={salir}
         >
-          Salir / Cerrar
+          Volver
         </button>
 
       </div>
 
+      {/* =========================
+          LISTADO
+          ========================= */}
+
       <div className="empleado-listado">
 
-        <h2>Empleados Registrados</h2>
+        <div className="listado-header">
+
+          <h2>Empleados Registrados</h2>
+
+          <button
+            onClick={imprimir}
+            disabled={empleados.length === 0}
+          >
+            🖨 Imprimir listado
+          </button>
+
+        </div>
 
         {empleados.length === 0 ? (
 
-          <p>No hay empleados registrados.</p>
+          <p>
+            No hay empleados registrados.
+          </p>
 
         ) : (
 
@@ -603,21 +906,9 @@ function Empleado({
 
             <tbody>
 
-              {empleados.map((empleado, index) => {
+              {empleados.map(
+                (empleado, index) => (
 
-                const rolEncontrado =
-                  roles.find(
-                    (r) =>
-                      r.codigo === empleado.rol
-                  );
-
-                const distritoEncontrado =
-                  distritos.find(
-                    (d) =>
-                      d.codigo === empleado.distrito
-                  );
-
-                return (
                   <tr
                     key={empleado.codigo}
                     onClick={() =>
@@ -630,31 +921,42 @@ function Empleado({
                     }
                   >
 
-                    <td>{empleado.codigo}</td>
-
-                    <td>{empleado.nombre}</td>
-
-                    <td>{empleado.apellido}</td>
-
-                    <td>{empleado.cedula}</td>
-
-                    <td>{empleado.usuario}</td>
-
                     <td>
-                      {rolEncontrado
-                        ? rolEncontrado.nombre
-                        : empleado.rol}
+                      {empleado.codigo}
                     </td>
 
                     <td>
-                      {distritoEncontrado
-                        ? distritoEncontrado.nombre
-                        : empleado.distrito}
+                      {empleado.nombre}
+                    </td>
+
+                    <td>
+                      {empleado.apellido}
+                    </td>
+
+                    <td>
+                      {empleado.cedula}
+                    </td>
+
+                    <td>
+                      {empleado.usuario}
+                    </td>
+
+                    <td>
+                      {obtenerNombreRol(
+                        empleado.rol
+                      )}
+                    </td>
+
+                    <td>
+                      {obtenerNombreDistrito(
+                        empleado.distrito
+                      )}
                     </td>
 
                   </tr>
-                );
-              })}
+
+                )
+              )}
 
             </tbody>
 

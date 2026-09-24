@@ -1,0 +1,697 @@
+import { useRef, useState } from "react";
+import "./PedidoProveedor.css";
+
+function PedidoProveedor({
+  pedidos,
+  setPedidos,
+  proveedores,
+  productos,
+  empleados,
+  onVolver,
+}) {
+  const [modo, setModo] = useState("consulta");
+  const [indiceSeleccionado, setIndiceSeleccionado] = useState(null);
+
+  const [codigo, setCodigo] = useState("");
+  const [proveedor, setProveedor] = useState("");
+  const [empleado, setEmpleado] = useState("");
+  const [estado, setEstado] = useState("REGISTRADO");
+  const [observacion, setObservacion] = useState("");
+  const [fechaPedido, setFechaPedido] = useState("");
+
+  const [detalles, setDetalles] = useState([]);
+
+  const [productoDetalle, setProductoDetalle] = useState("");
+  const [cantidadDetalle, setCantidadDetalle] = useState("");
+
+  const codigoRef = useRef(null);
+  const proveedorRef = useRef(null);
+  const empleadoRef = useRef(null);
+  const productoRef = useRef(null);
+  const cantidadRef = useRef(null);
+
+  const obtenerFechaHora = () => {
+    const ahora = new Date();
+
+    return (
+      ahora.toLocaleDateString("es-PY") +
+      " " +
+      ahora.toLocaleTimeString("es-PY")
+    );
+  };
+
+  const limpiarFormulario = () => {
+    setCodigo("");
+    setProveedor("");
+    setEmpleado("");
+    setEstado("REGISTRADO");
+    setObservacion("");
+    setFechaPedido("");
+    setDetalles([]);
+
+    setProductoDetalle("");
+    setCantidadDetalle("");
+
+    setIndiceSeleccionado(null);
+  };
+
+  const existeCodigo = (valor, indiceExcluir = null) => {
+    return pedidos.some(
+      (item, index) =>
+        item.codigo.toUpperCase() === valor.toUpperCase() &&
+        index !== indiceExcluir
+    );
+  };
+
+  const cargarPedido = (indice) => {
+    const pedido = pedidos[indice];
+
+    if (!pedido) return;
+
+    setIndiceSeleccionado(indice);
+
+    setCodigo(pedido.codigo);
+    setProveedor(pedido.proveedor);
+    setEmpleado(pedido.empleado);
+    setEstado(pedido.estado);
+    setObservacion(pedido.observacion || "");
+    setFechaPedido(pedido.fechaPedido);
+    setDetalles(pedido.detalles || []);
+
+    setProductoDetalle("");
+    setCantidadDetalle("");
+
+    setModo("consulta");
+  };
+
+  const agregarDetalle = () => {
+    if (!productoDetalle) {
+      alert("Seleccione un producto.");
+      productoRef.current?.focus();
+      return;
+    }
+
+    const cantidad = Number(cantidadDetalle);
+
+    if (
+      cantidadDetalle === "" ||
+      !Number.isInteger(cantidad) ||
+      cantidad <= 0
+    ) {
+      alert("La cantidad debe ser un número entero mayor a 0.");
+      cantidadRef.current?.focus();
+      return;
+    }
+
+    const existeProducto = detalles.some(
+      (item) => item.producto === productoDetalle
+    );
+
+    if (existeProducto) {
+      alert("El producto ya fue agregado al pedido.");
+      productoRef.current?.focus();
+      return;
+    }
+
+    const productoEncontrado = productos.find(
+      (item) => item.codigo === productoDetalle
+    );
+
+    const nuevoDetalle = {
+      idDetalle: `${codigo || "DET"}${Date.now()}`,
+      producto: productoDetalle,
+      nombreProducto: productoEncontrado?.nombre || productoDetalle,
+      cantidad,
+    };
+
+    setDetalles([...detalles, nuevoDetalle]);
+
+    setProductoDetalle("");
+    setCantidadDetalle("");
+
+    productoRef.current?.focus();
+  };
+
+  const eliminarDetalle = (indice) => {
+    const nuevosDetalles = detalles.filter(
+      (_, index) => index !== indice
+    );
+
+    setDetalles(nuevosDetalles);
+  };
+
+  const validarFormulario = () => {
+    const codigoLimpio = codigo.trim().toUpperCase();
+
+    if (!codigoLimpio) {
+      alert("Ingrese el código del pedido.");
+      codigoRef.current?.focus();
+      return false;
+    }
+
+    if (
+      existeCodigo(
+        codigoLimpio,
+        modo === "editar" ? indiceSeleccionado : null
+      )
+    ) {
+      alert(`El Código ${codigoLimpio} ya existe.`);
+      codigoRef.current?.focus();
+      return false;
+    }
+
+    if (!proveedor) {
+      alert("Seleccione un proveedor.");
+      proveedorRef.current?.focus();
+      return false;
+    }
+
+    if (!empleado) {
+      alert("Seleccione el empleado responsable.");
+      empleadoRef.current?.focus();
+      return false;
+    }
+
+    if (detalles.length === 0) {
+      alert("Debe agregar al menos un producto al pedido.");
+      productoRef.current?.focus();
+      return false;
+    }
+
+    return true;
+  };
+
+  const guardarPedido = () => {
+    if (!validarFormulario()) return;
+
+    const proveedorEncontrado = proveedores.find(
+      (item) => item.codigo === proveedor
+    );
+
+    const empleadoEncontrado = empleados.find(
+      (item) => item.codigo === empleado
+    );
+
+    const pedido = {
+      codigo: codigo.trim().toUpperCase(),
+      proveedor,
+      nombreProveedor:
+        proveedorEncontrado?.nombre || proveedor,
+      empleado,
+      nombreEmpleado: empleadoEncontrado
+        ? `${empleadoEncontrado.nombre} ${
+            empleadoEncontrado.apellido || ""
+          }`.trim()
+        : empleado,
+      fechaPedido: fechaPedido || obtenerFechaHora(),
+      estado,
+      observacion: observacion.trim(),
+      detalles,
+    };
+
+    if (modo === "nuevo") {
+      setPedidos([...pedidos, pedido]);
+      alert("Pedido a proveedor registrado correctamente.");
+    }
+
+    if (modo === "editar") {
+      const pedidosActualizados = [...pedidos];
+
+      pedidosActualizados[indiceSeleccionado] = pedido;
+
+      setPedidos(pedidosActualizados);
+
+      alert("Pedido a proveedor actualizado correctamente.");
+    }
+
+    limpiarFormulario();
+    setModo("consulta");
+  };
+
+  const nuevoPedido = () => {
+    limpiarFormulario();
+
+    setFechaPedido(obtenerFechaHora());
+    setEstado("REGISTRADO");
+    setModo("nuevo");
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 100);
+  };
+
+  const editarPedido = () => {
+    if (indiceSeleccionado === null) {
+      alert("Seleccione un pedido para editar.");
+      return;
+    }
+
+    setModo("editar");
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 100);
+  };
+
+  const deshacer = () => {
+    if (indiceSeleccionado !== null && modo === "consulta") {
+      cargarPedido(indiceSeleccionado);
+      return;
+    }
+
+    limpiarFormulario();
+    setModo("consulta");
+  };
+
+  const primero = () => {
+    if (pedidos.length === 0) return;
+
+    cargarPedido(0);
+  };
+
+  const anterior = () => {
+    if (pedidos.length === 0) return;
+
+    if (indiceSeleccionado === null) {
+      cargarPedido(0);
+      return;
+    }
+
+    const nuevoIndice = Math.max(0, indiceSeleccionado - 1);
+
+    cargarPedido(nuevoIndice);
+  };
+
+  const siguiente = () => {
+    if (pedidos.length === 0) return;
+
+    if (indiceSeleccionado === null) {
+      cargarPedido(0);
+      return;
+    }
+
+    const nuevoIndice = Math.min(
+      pedidos.length - 1,
+      indiceSeleccionado + 1
+    );
+
+    cargarPedido(nuevoIndice);
+  };
+
+  const ultimo = () => {
+    if (pedidos.length === 0) return;
+
+    cargarPedido(pedidos.length - 1);
+  };
+
+  const imprimir = () => {
+    window.print();
+  };
+
+  const seleccionarPedido = (indice) => {
+    cargarPedido(indice);
+  };
+
+  return (
+    <div className="pedido-proveedor-container">
+
+      <div className="form-header">
+        <div>
+          <h2>Pedido a Proveedor</h2>
+          <p>
+            Registro de pedidos realizados a proveedores
+          </p>
+        </div>
+
+        <div className="fecha-hora">
+          <span>Fecha y hora</span>
+          <strong>
+            {fechaPedido || obtenerFechaHora()}
+          </strong>
+        </div>
+      </div>
+
+      <div className="form-grid">
+
+        <div className="form-group">
+          <label>Código del Pedido</label>
+
+          <input
+            ref={codigoRef}
+            type="text"
+            value={codigo}
+            maxLength={10}
+            disabled={modo === "consulta"}
+            onChange={(e) =>
+              setCodigo(
+                e.target.value
+                  .toUpperCase()
+                  .replace(/[^A-Z0-9]/g, "")
+              )
+            }
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Proveedor</label>
+
+          <select
+            ref={proveedorRef}
+            value={proveedor}
+            disabled={modo === "consulta"}
+            onChange={(e) => setProveedor(e.target.value)}
+          >
+            <option value="">
+              Seleccione un proveedor
+            </option>
+
+            {proveedores
+              .filter((item) => item.estado !== "No")
+              .map((item) => (
+                <option
+                  key={item.codigo}
+                  value={item.codigo}
+                >
+                  {item.codigo} - {item.nombre}
+                </option>
+              ))}
+          </select>
+        </div>
+
+        <div className="form-group">
+          <label>Empleado Responsable</label>
+
+          <select
+            ref={empleadoRef}
+            value={empleado}
+            disabled={modo === "consulta"}
+            onChange={(e) => setEmpleado(e.target.value)}
+          >
+            <option value="">
+              Seleccione un empleado
+            </option>
+
+            {empleados
+              .filter((item) => item.estado !== "No")
+              .map((item) => (
+                <option
+                  key={item.codigo}
+                  value={item.codigo}
+                >
+                  {item.codigo} - {item.nombre}{" "}
+                  {item.apellido || ""}
+                </option>
+              ))}
+          </select>
+        </div>
+
+        <div className="form-group">
+          <label>Estado</label>
+
+          <select
+            value={estado}
+            disabled={modo === "consulta"}
+            onChange={(e) => setEstado(e.target.value)}
+          >
+            <option value="REGISTRADO">
+              REGISTRADO
+            </option>
+
+            <option value="ENVIADO">
+              ENVIADO
+            </option>
+
+            <option value="RECIBIDO">
+              RECIBIDO
+            </option>
+
+            <option value="CANCELADO">
+              CANCELADO
+            </option>
+          </select>
+        </div>
+
+        <div className="form-group form-group-full">
+          <label>Observación</label>
+
+          <input
+            type="text"
+            value={observacion}
+            disabled={modo === "consulta"}
+            onChange={(e) =>
+              setObservacion(e.target.value)
+            }
+            placeholder="Observación del pedido"
+          />
+        </div>
+
+      </div>
+
+      <div className="detalle-section">
+
+        <h3>Detalle del Pedido</h3>
+
+        <div className="detalle-form">
+
+          <div className="form-group">
+            <label>Producto</label>
+
+            <select
+              ref={productoRef}
+              value={productoDetalle}
+              disabled={modo === "consulta"}
+              onChange={(e) =>
+                setProductoDetalle(e.target.value)
+              }
+            >
+              <option value="">
+                Seleccione un producto
+              </option>
+
+              {productos
+                .filter((item) => item.estado !== "No")
+                .map((item) => (
+                  <option
+                    key={item.codigo}
+                    value={item.codigo}
+                  >
+                    {item.codigo} - {item.nombre}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label>Cantidad</label>
+
+            <input
+              ref={cantidadRef}
+              type="number"
+              min="1"
+              value={cantidadDetalle}
+              disabled={modo === "consulta"}
+              onChange={(e) =>
+                setCantidadDetalle(e.target.value)
+              }
+            />
+          </div>
+
+          <div className="detalle-boton">
+            <button
+              type="button"
+              onClick={agregarDetalle}
+              disabled={modo === "consulta"}
+            >
+              Agregar Producto
+            </button>
+          </div>
+
+        </div>
+
+        {detalles.length === 0 ? (
+          <p className="sin-detalles">
+            No hay productos agregados al pedido.
+          </p>
+        ) : (
+          <div className="tabla-detalle">
+
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Producto</th>
+                  <th>Cantidad</th>
+                  {modo !== "consulta" && (
+                    <th>Acción</th>
+                  )}
+                </tr>
+              </thead>
+
+              <tbody>
+                {detalles.map((detalle, index) => (
+                  <tr key={detalle.idDetalle}>
+                    <td>{index + 1}</td>
+
+                    <td>
+                      {detalle.producto} -{" "}
+                      {detalle.nombreProducto}
+                    </td>
+
+                    <td>{detalle.cantidad}</td>
+
+                    {modo !== "consulta" && (
+                      <td>
+                        <button
+                          type="button"
+                          className="btn-eliminar"
+                          onClick={() =>
+                            eliminarDetalle(index)
+                          }
+                        >
+                          Eliminar
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+          </div>
+        )}
+
+      </div>
+
+      <div className="botones-navegacion">
+        <button onClick={primero}>Primero</button>
+        <button onClick={anterior}>Anterior</button>
+        <button onClick={siguiente}>Siguiente</button>
+        <button onClick={ultimo}>Último</button>
+      </div>
+
+      <div className="botones-operacion">
+
+        <button onClick={nuevoPedido}>
+          Nuevo
+        </button>
+
+        <button
+          onClick={guardarPedido}
+          disabled={modo === "consulta"}
+        >
+          Guardar
+        </button>
+
+        <button
+          onClick={editarPedido}
+          disabled={
+            indiceSeleccionado === null ||
+            modo !== "consulta"
+          }
+        >
+          Editar
+        </button>
+
+        <button
+          onClick={deshacer}
+          disabled={
+            modo === "consulta" &&
+            indiceSeleccionado === null
+          }
+        >
+          Deshacer
+        </button>
+
+        <button onClick={imprimir}>
+          Imprimir
+        </button>
+
+      </div>
+
+      <div className="tabla-container">
+
+        <h3>Pedidos registrados</h3>
+
+        {pedidos.length === 0 ? (
+          <p className="sin-registros">
+            No hay pedidos a proveedores registrados.
+          </p>
+        ) : (
+          <table>
+
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Código</th>
+                <th>Proveedor</th>
+                <th>Empleado</th>
+                <th>Fecha</th>
+                <th>Productos</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+
+            <tbody>
+
+              {pedidos.map((pedido, index) => (
+                <tr
+                  key={pedido.codigo}
+                  className={
+                    indiceSeleccionado === index
+                      ? "fila-seleccionada"
+                      : ""
+                  }
+                  onClick={() =>
+                    seleccionarPedido(index)
+                  }
+                >
+
+                  <td>{index + 1}</td>
+
+                  <td>{pedido.codigo}</td>
+
+                  <td>
+                    {pedido.proveedor} -{" "}
+                    {pedido.nombreProveedor}
+                  </td>
+
+                  <td>
+                    {pedido.empleado} -{" "}
+                    {pedido.nombreEmpleado}
+                  </td>
+
+                  <td>{pedido.fechaPedido}</td>
+
+                  <td>
+                    {pedido.detalles?.length || 0}
+                  </td>
+
+                  <td>
+                    <span
+                      className={`estado-${pedido.estado.toLowerCase()}`}
+                    >
+                      {pedido.estado}
+                    </span>
+                  </td>
+
+                </tr>
+              ))}
+
+            </tbody>
+
+          </table>
+        )}
+
+      </div>
+
+      <div className="boton-volver">
+        <button onClick={onVolver}>
+          Volver
+        </button>
+      </div>
+
+    </div>
+  );
+}
+
+export default PedidoProveedor;

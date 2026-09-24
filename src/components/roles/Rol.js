@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import "./Rol.css";
 
 function Rol({
   roles,
   setRoles,
+  areas,
+  onVolver,
 }) {
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
@@ -11,6 +13,12 @@ function Rol({
   const [area, setArea] = useState("");
 
   const [indiceActual, setIndiceActual] = useState(-1);
+
+  // CONSULTA / NUEVO / EDITAR
+  const [modo, setModo] = useState("consulta");
+
+  // Referencia al código
+  const codigoRef = useRef(null);
 
   const [fecha] = useState(
     new Date().toLocaleDateString("es-PY")
@@ -23,19 +31,87 @@ function Rol({
     })
   );
 
+  // ==========================================
+  // FORMULARIO ACTIVO
+  // ==========================================
+
+  const formularioActivo =
+    modo === "nuevo" || modo === "editar";
+
+  // ==========================================
+  // VERIFICAR CÓDIGO REPETIDO
+  // ==========================================
+
   const codigoExiste = roles.some(
-    (rol) =>
-      rol.codigo.toUpperCase() ===
-      codigo.toUpperCase()
+    (rol, index) =>
+      rol.codigo.toUpperCase() === codigo.toUpperCase() &&
+      index !== indiceActual
   );
+
+  // ==========================================
+  // VERIFICAR ÁREA
+  // ==========================================
+
+  const areaExiste = areas.some(
+    (item) =>
+      item.codigo.toUpperCase() === area.toUpperCase()
+  );
+
+  // ==========================================
+  // CÓDIGO VÁLIDO
+  // ==========================================
+
+  const codigoValido =
+    codigo.length === 4 && !codigoExiste;
+
+  // ==========================================
+  // ÁREA VÁLIDA
+  // ==========================================
+
+  const areaValida =
+    area !== "" && areaExiste;
+
+  // ==========================================
+  // OBTENER NOMBRE DEL ÁREA
+  // ==========================================
+
+  const obtenerNombreArea = (codigoArea) => {
+    const areaEncontrada = areas.find(
+      (item) =>
+        item.codigo.toUpperCase() ===
+        codigoArea.toUpperCase()
+    );
+
+    return areaEncontrada
+      ? areaEncontrada.nombre
+      : codigoArea;
+  };
+
+  // ==========================================
+  // CONTROLAR CÓDIGO
+  // ==========================================
 
   const manejarCodigo = (e) => {
     const valor = e.target.value
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "");
 
-    setCodigo(valor.slice(0, 4));
+    const nuevoCodigo = valor.slice(0, 4);
+
+    setCodigo(nuevoCodigo);
+
+    // Si el código deja de ser válido,
+    // limpiamos los campos dependientes.
+    if (nuevoCodigo.length !== 4) {
+      setNombre("");
+      setDescripcion("");
+      setArea("");
+    }
   };
+
+  // ==========================================
+  // NUEVO
+  // ==========================================
 
   const nuevo = () => {
     setCodigo("");
@@ -43,42 +119,75 @@ function Rol({
     setDescripcion("");
     setArea("");
     setIndiceActual(-1);
+    setModo("nuevo");
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 0);
   };
+
+  // ==========================================
+  // GUARDAR NUEVO
+  // ==========================================
 
   const guardar = (e) => {
     if (e) {
       e.preventDefault();
     }
 
-    if (codigo.trim() === "") {
-      alert("Ingrese el código del rol.");
-      return;
-    }
-
-    if (codigo.length !== 4) {
+    // Solo guardar en modo nuevo
+    if (modo !== "nuevo") {
       alert(
-        "El código de rol debe tener exactamente 4 caracteres."
+        "Presione Nuevo para registrar un nuevo rol."
       );
       return;
     }
 
-    if (nombre.trim() === "") {
-      alert("Ingrese el nombre del rol.");
+    // CÓDIGO VACÍO
+    if (!codigo || codigo.trim() === "") {
+      alert("El campo Código de Rol no puede quedar vacío.");
+      codigoRef.current?.focus();
       return;
     }
 
-    if (area.trim() === "") {
-      alert("Ingrese el código del área.");
+    // LONGITUD
+    if (codigo.length !== 4) {
+      alert(
+        "El código de rol debe tener exactamente 4 caracteres."
+      );
+      codigoRef.current?.focus();
       return;
     }
 
-    if (codigoExiste && indiceActual === -1) {
+    // CÓDIGO REPETIDO
+    if (codigoExiste) {
       alert(`El código de rol "${codigo}" ya existe.`);
+      codigoRef.current?.focus();
       return;
     }
 
+    // NOMBRE
+    if (!nombre || nombre.trim() === "") {
+      alert("El campo Nombre del Rol no puede quedar vacío.");
+      return;
+    }
+
+    // ÁREA
+    if (!area || area.trim() === "") {
+      alert("Debe seleccionar un área.");
+      return;
+    }
+
+    if (!areaExiste) {
+      alert(
+        "El área seleccionada no existe. Seleccione un área válida."
+      );
+      return;
+    }
+
+    // CREAR ROL
     const nuevoRol = {
-      codigo,
+      codigo: codigo.trim(),
       nombre: nombre.trim(),
       descripcion: descripcion.trim(),
       area: area.trim(),
@@ -91,8 +200,18 @@ function Rol({
 
     alert("Rol registrado correctamente.");
 
-    nuevo();
+    // Volver a consulta
+    setModo("consulta");
+    setIndiceActual(-1);
+    setCodigo("");
+    setNombre("");
+    setDescripcion("");
+    setArea("");
   };
+
+  // ==========================================
+  // CARGAR ROL
+  // ==========================================
 
   const cargarRol = (indice) => {
     const rol = roles[indice];
@@ -102,7 +221,14 @@ function Rol({
     setDescripcion(rol.descripcion);
     setArea(rol.area);
     setIndiceActual(indice);
+
+    // Siempre cargar en modo consulta
+    setModo("consulta");
   };
+
+  // ==========================================
+  // PRIMERO
+  // ==========================================
 
   const primero = () => {
     if (roles.length > 0) {
@@ -110,17 +236,32 @@ function Rol({
     }
   };
 
+  // ==========================================
+  // ANTERIOR
+  // ==========================================
+
   const anterior = () => {
     if (indiceActual > 0) {
       cargarRol(indiceActual - 1);
     }
   };
 
+  // ==========================================
+  // SIGUIENTE
+  // ==========================================
+
   const siguiente = () => {
-    if (indiceActual < roles.length - 1) {
+    if (
+      indiceActual >= 0 &&
+      indiceActual < roles.length - 1
+    ) {
       cargarRol(indiceActual + 1);
     }
   };
+
+  // ==========================================
+  // ÚLTIMO
+  // ==========================================
 
   const ultimo = () => {
     if (roles.length > 0) {
@@ -128,9 +269,36 @@ function Rol({
     }
   };
 
+  // ==========================================
+  // EDITAR
+  // ==========================================
+
   const editar = () => {
     if (indiceActual === -1) {
       alert("Seleccione un rol para editar.");
+      return;
+    }
+
+    setModo("editar");
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 0);
+  };
+
+  // ==========================================
+  // ACTUALIZAR ROL
+  // ==========================================
+
+  const actualizar = () => {
+    if (modo !== "editar") {
+      return;
+    }
+
+    // CÓDIGO
+    if (!codigo || codigo.trim() === "") {
+      alert("El campo Código de Rol no puede quedar vacío.");
+      codigoRef.current?.focus();
       return;
     }
 
@@ -138,35 +306,40 @@ function Rol({
       alert(
         "El código de rol debe tener exactamente 4 caracteres."
       );
+      codigoRef.current?.focus();
       return;
     }
 
-    if (nombre.trim() === "") {
-      alert("Ingrese el nombre del rol.");
+    if (codigoExiste) {
+      alert(`El código de rol "${codigo}" ya existe.`);
+      codigoRef.current?.focus();
       return;
     }
 
-    if (area.trim() === "") {
-      alert("Ingrese el código del área.");
+    // NOMBRE
+    if (!nombre || nombre.trim() === "") {
+      alert("El campo Nombre del Rol no puede quedar vacío.");
       return;
     }
 
-    const codigoDuplicado = roles.some(
-      (rol, index) =>
-        index !== indiceActual &&
-        rol.codigo.toUpperCase() ===
-          codigo.toUpperCase()
-    );
-
-    if (codigoDuplicado) {
-      alert(`El código "${codigo}" ya existe.`);
+    // ÁREA
+    if (!area || area.trim() === "") {
+      alert("Debe seleccionar un área.");
       return;
     }
 
+    if (!areaExiste) {
+      alert(
+        "El área seleccionada no existe. Seleccione un área válida."
+      );
+      return;
+    }
+
+    // ACTUALIZAR
     const rolesActualizados = [...roles];
 
     rolesActualizados[indiceActual] = {
-      codigo,
+      codigo: codigo.trim(),
       nombre: nombre.trim(),
       descripcion: descripcion.trim(),
       area: area.trim(),
@@ -174,44 +347,95 @@ function Rol({
 
     setRoles(rolesActualizados);
 
-    alert("Rol actualizado correctamente.");
+    alert("Rol modificado correctamente.");
+
+    setModo("consulta");
   };
 
+  // ==========================================
+  // DESHACER
+  // ==========================================
+
   const deshacer = () => {
-    if (indiceActual !== -1) {
+    // Si estamos editando
+    if (
+      modo === "editar" &&
+      indiceActual !== -1
+    ) {
       cargarRol(indiceActual);
-    } else {
-      nuevo();
+      return;
     }
+
+    // Si estamos creando
+    if (modo === "nuevo") {
+      setCodigo("");
+      setNombre("");
+      setDescripcion("");
+      setArea("");
+      setIndiceActual(-1);
+      setModo("consulta");
+      return;
+    }
+
+    alert("No hay cambios para deshacer.");
   };
+
+  // ==========================================
+  // IMPRIMIR
+  // ==========================================
 
   const imprimir = () => {
     window.print();
   };
 
-  const salir = () => {
-    const confirmar = window.confirm(
-      "¿Desea cerrar el formulario de Roles?"
-    );
+  // ==========================================
+  // VOLVER
+  // ==========================================
 
-    if (confirmar) {
-      window.close();
+  const volver = () => {
+    if (
+      modo === "nuevo" ||
+      modo === "editar"
+    ) {
+      const confirmar = window.confirm(
+        "Hay cambios sin finalizar. ¿Desea volver sin guardar?"
+      );
+
+      if (!confirmar) {
+        return;
+      }
+    }
+
+    if (onVolver) {
+      onVolver();
     }
   };
 
+  // ==========================================
+  // RENDER
+  // ==========================================
+
   return (
     <div className="rol-container">
+
+      {/* ======================================
+          ENCABEZADO
+      ====================================== */}
 
       <div className="form-header">
 
         <div>
           <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
+          <p>
+            SGCL - Sistema de Gestión Ciclo Librería
+          </p>
         </div>
 
         <div>
           <strong>MÓDULO</strong>
-          <p>Roles y Empleados - Roles</p>
+          <p>
+            Roles y Empleados - Roles
+          </p>
         </div>
 
         <div>
@@ -226,45 +450,70 @@ function Rol({
 
       </div>
 
+      {/* ======================================
+          FORMULARIO
+      ====================================== */}
+
       <div className="rol-formulario">
 
         <h2>Gestión de Roles del Sistema</h2>
 
         <form onSubmit={guardar}>
 
+          {/* CÓDIGO */}
+
           <div className="campo">
 
-            <label>Código de Rol</label>
+            <label htmlFor="codigoRol">
+              Código de Rol
+            </label>
 
             <input
+              ref={codigoRef}
+              id="codigoRol"
               type="text"
               value={codigo}
               onChange={manejarCodigo}
               placeholder="Ej: ADM1"
               maxLength={4}
+              disabled={!formularioActivo}
             />
 
-            {codigo.length > 0 &&
+            {formularioActivo &&
+              codigo.length > 0 &&
               codigo.length < 4 && (
                 <small className="mensaje">
                   El código debe tener 4 caracteres.
                 </small>
               )}
 
-            {codigoExiste &&
-              indiceActual === -1 && (
+            {formularioActivo &&
+              codigoExiste &&
+              codigo.length === 4 && (
                 <small className="error">
                   ⚠ El código "{codigo}" ya existe.
                 </small>
               )}
 
+            {formularioActivo &&
+              codigoValido && (
+                <small className="mensaje">
+                  ✓ Código disponible.
+                </small>
+              )}
+
           </div>
+
+          {/* NOMBRE */}
 
           <div className="campo">
 
-            <label>Nombre del Rol</label>
+            <label htmlFor="nombreRol">
+              Nombre del Rol
+            </label>
 
             <input
+              id="nombreRol"
               type="text"
               value={nombre}
               onChange={(e) =>
@@ -272,19 +521,33 @@ function Rol({
               }
               placeholder="Ej: Administrador"
               maxLength={100}
+              disabled={!formularioActivo}
             />
 
-            <small className="contador">
-              {nombre.length}/100
-            </small>
+            {!formularioActivo && (
+              <small className="mensaje">
+                Presione "Nuevo" o "Editar" para modificar los datos.
+              </small>
+            )}
+
+            {formularioActivo && (
+              <small className="contador">
+                {nombre.length}/100 caracteres
+              </small>
+            )}
 
           </div>
 
+          {/* DESCRIPCIÓN */}
+
           <div className="campo campo-ancho">
 
-            <label>Descripción</label>
+            <label htmlFor="descripcionRol">
+              Descripción
+            </label>
 
             <textarea
+              id="descripcionRol"
               value={descripcion}
               onChange={(e) =>
                 setDescripcion(e.target.value)
@@ -292,32 +555,68 @@ function Rol({
               placeholder="Descripción de las funciones del rol"
               maxLength={150}
               rows={4}
+              disabled={!formularioActivo}
             />
 
-            <small className="contador">
-              {descripcion.length}/150
-            </small>
+            {formularioActivo && (
+              <small className="contador">
+                {descripcion.length}/150 caracteres
+              </small>
+            )}
 
           </div>
 
+          {/* ÁREA */}
+
           <div className="campo">
 
-            <label>Código de Área</label>
+            <label htmlFor="areaRol">
+              Área
+            </label>
 
-            <input
-              type="text"
+            <select
+              id="areaRol"
               value={area}
               onChange={(e) =>
-                setArea(
-                  e.target.value
-                    .toUpperCase()
-                    .replace(/[^A-Z0-9]/g, "")
-                    .slice(0, 4)
-                )
+                setArea(e.target.value)
               }
-              placeholder="Ej: ADM1"
-              maxLength={4}
-            />
+              disabled={
+                !formularioActivo ||
+                areas.length === 0
+              }
+            >
+
+              <option value="">
+                {areas.length === 0
+                  ? "No hay áreas registradas"
+                  : "Seleccione un área"}
+              </option>
+
+              {areas.map((item) => (
+                <option
+                  key={item.codigo}
+                  value={item.codigo}
+                >
+                  {item.codigo} - {item.nombre}
+                </option>
+              ))}
+
+            </select>
+
+            {formularioActivo &&
+              areas.length === 0 && (
+                <small className="error">
+                  ⚠ Primero debe registrar al menos un área.
+                </small>
+              )}
+
+            {formularioActivo &&
+              area !== "" &&
+              !areaExiste && (
+                <small className="error">
+                  ⚠ El área seleccionada no es válida.
+                </small>
+              )}
 
           </div>
 
@@ -325,88 +624,210 @@ function Rol({
 
       </div>
 
+      {/* ======================================
+          NAVEGACIÓN
+      ====================================== */}
+
       <div className="botones-navegacion">
 
-        <button onClick={primero}>⏮ Primero</button>
-
-        <button onClick={anterior}>◀ Anterior</button>
-
-        <button onClick={siguiente}>Siguiente ▶</button>
-
-        <button onClick={ultimo}>Último ⏭</button>
-
-      </div>
-
-      <div className="botones-operacion">
-
-        <button onClick={nuevo}>Nuevo</button>
-
-        <button onClick={guardar}>Guardar</button>
-
-        <button onClick={editar}>Editar</button>
-
-        <button onClick={deshacer}>Deshacer</button>
-
-        <button onClick={imprimir}>Imprimir</button>
+        <button
+          onClick={primero}
+          disabled={roles.length === 0}
+        >
+          ⏮ Primero
+        </button>
 
         <button
-          className="btn-salir"
-          onClick={salir}
+          onClick={anterior}
+          disabled={
+            roles.length === 0 ||
+            indiceActual <= 0
+          }
         >
-          Salir / Cerrar
+          ◀ Anterior
+        </button>
+
+        <button
+          onClick={siguiente}
+          disabled={
+            roles.length === 0 ||
+            indiceActual === -1 ||
+            indiceActual >= roles.length - 1
+          }
+        >
+          Siguiente ▶
+        </button>
+
+        <button
+          onClick={ultimo}
+          disabled={roles.length === 0}
+        >
+          Último ⏭
         </button>
 
       </div>
 
+      {/* ======================================
+          OPERACIONES
+      ====================================== */}
+
+      <div className="botones-operacion">
+
+        <button onClick={nuevo}>
+          Nuevo
+        </button>
+
+        <button
+          onClick={
+            modo === "editar"
+              ? actualizar
+              : guardar
+          }
+          disabled={
+            modo !== "nuevo" &&
+            modo !== "editar"
+          }
+        >
+          Guardar
+        </button>
+
+        <button
+          onClick={editar}
+          disabled={
+            indiceActual === -1 ||
+            modo === "nuevo" ||
+            modo === "editar"
+          }
+        >
+          Editar
+        </button>
+
+        <button
+          onClick={deshacer}
+          disabled={
+            modo !== "nuevo" &&
+            modo !== "editar"
+          }
+        >
+          Deshacer
+        </button>
+
+      </div>
+
+      {/* ======================================
+          LISTADO
+      ====================================== */}
+
       <div className="rol-listado">
 
-        <h2>Roles Registrados</h2>
+        <div className="listado-header">
+
+          <div>
+            <h2>Roles Registrados</h2>
+
+            <p>
+              Seleccione un registro para consultar sus datos.
+            </p>
+          </div>
+
+          <button
+            className="btn-imprimir"
+            onClick={imprimir}
+            disabled={roles.length === 0}
+          >
+            🖨 Imprimir listado
+          </button>
+
+        </div>
 
         {roles.length === 0 ? (
 
-          <p>No hay roles registrados.</p>
+          <div className="lista-vacia">
+
+            <p>
+              No hay roles registrados.
+            </p>
+
+            <small>
+              Presione "Nuevo" para registrar el primer rol.
+            </small>
+
+          </div>
 
         ) : (
 
-          <table>
+          <div className="tabla-contenedor">
 
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Nombre</th>
-                <th>Descripción</th>
-                <th>Área</th>
-              </tr>
-            </thead>
+            <table>
 
-            <tbody>
+              <thead>
 
-              {roles.map((rol, index) => (
-
-                <tr
-                  key={rol.codigo}
-                  onClick={() => cargarRol(index)}
-                  className={
-                    indiceActual === index
-                      ? "fila-seleccionada"
-                      : ""
-                  }
-                >
-
-                  <td>{rol.codigo}</td>
-                  <td>{rol.nombre}</td>
-                  <td>{rol.descripcion}</td>
-                  <td>{rol.area}</td>
-
+                <tr>
+                  <th>#</th>
+                  <th>Código</th>
+                  <th>Nombre</th>
+                  <th>Descripción</th>
+                  <th>Área</th>
                 </tr>
 
-              ))}
+              </thead>
 
-            </tbody>
+              <tbody>
 
-          </table>
+                {roles.map((rol, index) => (
+
+                  <tr
+                    key={rol.codigo}
+                    onClick={() =>
+                      cargarRol(index)
+                    }
+                    className={
+                      indiceActual === index
+                        ? "fila-seleccionada"
+                        : ""
+                    }
+                  >
+
+                    <td>{index + 1}</td>
+
+                    <td>{rol.codigo}</td>
+
+                    <td>{rol.nombre}</td>
+
+                    <td>
+                      {rol.descripcion || "-"}
+                    </td>
+
+                    <td>
+                      {obtenerNombreArea(rol.area)}
+                    </td>
+
+                  </tr>
+
+                ))}
+
+              </tbody>
+
+            </table>
+
+          </div>
 
         )}
+
+      </div>
+
+      {/* ======================================
+          VOLVER
+      ====================================== */}
+
+      <div className="boton-volver">
+
+        <button
+          className="btn-volver"
+          onClick={volver}
+        >
+          ← Volver
+        </button>
 
       </div>
 

@@ -1,0 +1,253 @@
+.cliente-container {
+
+  width: 90%;
+
+  max-width: 1200px;
+
+  margin: 40px auto;
+
+  padding: 25px;
+
+  background: white;
+
+  border-radius: 10px;
+
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+
+}
+
+.cliente-container .form-header {
+
+  display: grid;
+
+  grid-template-columns: 2fr 1.5fr 1fr 1fr;
+
+  gap: 15px;
+
+  background: #C5E0B3;
+
+  padding: 18px;
+
+  border-radius: 8px;
+
+  margin-bottom: 25px;
+
+}
+
+.cliente-container .form-header div {
+
+  border-right: 1px solid #999;
+
+  padding-right: 10px;
+
+}
+
+.cliente-container .form-header div:last-child {
+
+  border-right: none;
+
+}
+
+.cliente-container .form-header p {
+
+  margin: 6px 0 0;
+
+}
+
+.cliente-formulario {
+
+  padding: 10px 20px;
+
+}
+
+.cliente-formulario form {
+
+  display: grid;
+
+  grid-template-columns: repeat(2, 1fr);
+
+  gap: 20px;
+
+}
+
+.cliente-container .campo {
+
+  display: flex;
+
+  flex-direction: column;
+
+}
+
+.cliente-container .campo label {
+
+  font-weight: bold;
+
+  margin-bottom: 7px;
+
+}
+
+.cliente-container .campo input,
+
+.cliente-container .campo select {
+
+  padding: 11px;
+
+  border: 1px solid #aaa;
+
+  border-radius: 5px;
+
+  font-size: 15px;
+
+}
+
+.cliente-container .campo-ancho {
+
+  grid-column: span 2;
+
+}
+
+.cliente-container .mensaje {
+
+  color: #777;
+
+  margin-top: 5px;
+
+}
+
+.cliente-container .error {
+
+  color: #c62828;
+
+  font-weight: bold;
+
+  margin-top: 5px;
+
+}
+
+.cliente-container .contador {
+
+  color: #777;
+
+  text-align: right;
+
+  margin-top: 5px;
+
+}
+
+.cliente-container .botones-navegacion,
+
+.cliente-container .botones-operacion {
+
+  display: flex;
+
+  justify-content: center;
+
+  flex-wrap: wrap;
+
+  gap: 10px;
+
+  margin-top: 25px;
+
+}
+
+.cliente-container button {
+
+  padding: 10px 16px;
+
+  border: none;
+
+  border-radius: 5px;
+
+  cursor: pointer;
+
+  background: #C5E0B3;
+
+  font-weight: bold;
+
+}
+
+.cliente-container button:hover {
+
+  opacity: 0.8;
+
+}
+
+.cliente-container .btn-salir {
+
+  background: #d88;
+
+}
+
+.cliente-listado {
+
+  margin-top: 30px;
+
+  overflow-x: auto;
+
+}
+
+.cliente-listado table {
+
+  width: 100%;
+
+  border-collapse: collapse;
+
+}
+
+.cliente-listado th,
+
+.cliente-listado td {
+
+  padding: 12px;
+
+  border: 1px solid #ccc;
+
+  text-align: left;
+
+}
+
+.cliente-listado th {
+
+  background: #C5E0B3;
+
+}
+
+.cliente-listado tbody tr {
+
+  cursor: pointer;
+
+}
+
+.cliente-listado tbody tr:hover {
+
+  background: #f1f1f1;
+
+}
+
+.cliente-listado .fila-seleccionada {
+
+  background: #e2efd9;
+
+}
+
+@media (max-width: 800px) {
+
+  .cliente-container .form-header {
+
+    grid-template-columns: 1fr;
+
+  }
+
+  .cliente-formulario form {
+
+    grid-template-columns: 1fr;
+
+  }
+
+  .cliente-container .campo-ancho {
+
+    grid-column: span 1;
+
+  }
+
+}

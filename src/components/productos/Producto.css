@@ -1,0 +1,121 @@
+.producto-container {
+  width: 90%;
+  max-width: 1200px;
+  margin: 40px auto;
+  padding: 25px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+}
+
+.producto-container .form-header {
+  display: grid;
+  grid-template-columns: 1fr 2fr 2fr 1fr;
+  gap: 20px;
+  background: #C5E0B3;
+  padding: 20px;
+  border-radius: 8px;
+}
+
+.producto-container label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: bold;
+}
+
+.producto-container input,
+.producto-container select {
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+.producto-container input:disabled,
+.producto-container select:disabled {
+  background: #eeeeee;
+  cursor: not-allowed;
+}
+
+.producto-mensaje {
+  margin: 15px 0;
+  padding: 10px;
+  text-align: center;
+  border-radius: 5px;
+  background: #f5f5f5;
+  font-weight: bold;
+}
+
+.producto-navegacion,
+.producto-operaciones {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.producto-container button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: #e5e5e5;
+  font-weight: 500;
+}
+
+.producto-container button:hover {
+  opacity: 0.85;
+}
+
+.producto-container button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.producto-tabla-container {
+  margin-top: 25px;
+  overflow-x: auto;
+}
+
+.producto-tabla-container table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.producto-tabla-container th,
+.producto-tabla-container td {
+  padding: 10px;
+  border: 1px solid #ddd;
+  text-align: center;
+}
+
+.producto-tabla-container th {
+  background: #C5E0B3;
+}
+
+.producto-tabla-container tbody tr {
+  cursor: pointer;
+}
+
+.producto-tabla-container tbody tr:hover {
+  background: #f5f5f5;
+}
+
+.producto-tabla-container .fila-seleccionada {
+  background: #e2f0d9;
+}
+
+.producto-salir {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 25px;
+}
+
+@media (max-width: 800px) {
+  .producto-container .form-header {
+    grid-template-columns: 1fr;
+  }
+}

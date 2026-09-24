@@ -1,3 +1,8 @@
+
+/* =========================
+   CONTENEDOR PRINCIPAL
+   ========================= */
+
 .empleado-container {
   width: 90%;
   max-width: 1200px;
@@ -7,6 +12,11 @@
   border-radius: 10px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
 }
+
+
+/* =========================
+   ENCABEZADO
+   ========================= */
 
 .empleado-container .form-header {
   display: grid;
@@ -27,12 +37,27 @@
   border-right: none;
 }
 
+.empleado-container .form-header strong {
+  color: #333;
+}
+
 .empleado-container .form-header p {
   margin: 6px 0 0;
+  color: #444;
 }
+
+
+/* =========================
+   FORMULARIO
+   ========================= */
 
 .empleado-formulario {
   padding: 10px 20px;
+}
+
+.empleado-formulario h2 {
+  margin-bottom: 20px;
+  color: #333;
 }
 
 .empleado-formulario form {
@@ -49,6 +74,7 @@
 .empleado-container .campo label {
   font-weight: bold;
   margin-bottom: 7px;
+  color: #333;
 }
 
 .empleado-container .campo input,
@@ -57,11 +83,43 @@
   border: 1px solid #aaa;
   border-radius: 5px;
   font-size: 15px;
+  background: white;
+  transition: 0.2s;
 }
+
+.empleado-container .campo input:focus,
+.empleado-container .campo select:focus {
+  outline: none;
+  border-color: #9bbb59;
+  box-shadow: 0 0 0 2px rgba(155, 187, 89, 0.15);
+}
+
+
+/* =========================
+   CAMPOS DESHABILITADOS
+   ========================= */
+
+.empleado-container .campo input:disabled,
+.empleado-container .campo select:disabled {
+  background: #f2f2f2;
+  color: #777;
+  cursor: not-allowed;
+  border-color: #d0d0d0;
+}
+
+
+/* =========================
+   CAMPO DE ANCHO COMPLETO
+   ========================= */
 
 .empleado-container .campo-ancho {
   grid-column: span 2;
 }
+
+
+/* =========================
+   MENSAJES
+   ========================= */
 
 .empleado-container .mensaje {
   color: #777;
@@ -80,6 +138,11 @@
   margin-top: 5px;
 }
 
+
+/* =========================
+   BOTONES DE NAVEGACIÓN
+   ========================= */
+
 .empleado-container .botones-navegacion,
 .empleado-container .botones-operacion {
   display: flex;
@@ -96,20 +159,78 @@
   cursor: pointer;
   background: #C5E0B3;
   font-weight: bold;
+  transition: 0.2s;
 }
 
 .empleado-container button:hover {
   opacity: 0.8;
+  transform: translateY(-1px);
 }
+
+
+/* =========================
+   BOTONES DESHABILITADOS
+   ========================= */
+
+.empleado-container button:disabled {
+  background: #e0e0e0;
+  color: #999;
+  cursor: not-allowed;
+  opacity: 1;
+  transform: none;
+}
+
+
+/* =========================
+   BOTÓN VOLVER
+   ========================= */
 
 .empleado-container .btn-salir {
   background: #d88;
+  color: #333;
 }
+
+.empleado-container .btn-salir:hover {
+  background: #c77;
+}
+
+
+/* =========================
+   LISTADO
+   ========================= */
 
 .empleado-listado {
   margin-top: 30px;
   overflow-x: auto;
 }
+
+
+/* Encabezado del listado */
+
+.empleado-listado .listado-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 15px;
+}
+
+.empleado-listado .listado-header h2 {
+  margin: 0;
+  color: #333;
+}
+
+
+/* Botón imprimir listado */
+
+.empleado-listado .listado-header button {
+  padding: 8px 14px;
+}
+
+
+/* =========================
+   TABLA
+   ========================= */
 
 .empleado-listado table {
   width: 100%;
@@ -125,24 +246,101 @@
 
 .empleado-listado th {
   background: #C5E0B3;
+  color: #333;
 }
+
+
+/* Filas seleccionables */
 
 .empleado-listado tbody tr {
   cursor: pointer;
+  transition: 0.15s;
 }
 
 .empleado-listado tbody tr:hover {
   background: #f1f1f1;
 }
 
+
+/* Fila seleccionada */
+
 .empleado-listado .fila-seleccionada {
   background: #e2efd9;
+  font-weight: 500;
 }
+
+.empleado-listado .fila-seleccionada:hover {
+  background: #d9eacb;
+}
+
+
+/* =========================
+   MENSAJE SIN REGISTROS
+   ========================= */
+
+.empleado-listado > p {
+  padding: 20px;
+  text-align: center;
+  color: #777;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #fafafa;
+}
+
+
+/* =========================
+   IMPRESIÓN
+   ========================= */
+
+@media print {
+
+  .empleado-container {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 10px;
+    box-shadow: none;
+  }
+
+  .botones-navegacion,
+  .botones-operacion,
+  .listado-header button {
+    display: none;
+  }
+
+  .empleado-formulario {
+    display: none;
+  }
+
+  .empleado-listado {
+    margin-top: 10px;
+  }
+
+  .empleado-listado table {
+    font-size: 12px;
+  }
+
+}
+
+
+/* =========================
+   RESPONSIVE
+   ========================= */
 
 @media (max-width: 800px) {
 
   .empleado-container .form-header {
     grid-template-columns: 1fr;
+  }
+
+  .empleado-container .form-header div {
+    border-right: none;
+    border-bottom: 1px solid #999;
+    padding-bottom: 10px;
+  }
+
+  .empleado-container .form-header div:last-child {
+    border-bottom: none;
   }
 
   .empleado-formulario form {
@@ -152,4 +350,33 @@
   .empleado-container .campo-ancho {
     grid-column: span 1;
   }
+
+  .empleado-listado .listado-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+}
+
+
+@media (max-width: 500px) {
+
+  .empleado-container {
+    width: 95%;
+    padding: 15px;
+  }
+
+  .empleado-formulario {
+    padding: 10px 5px;
+  }
+
+  .empleado-container .botones-navegacion,
+  .empleado-container .botones-operacion {
+    flex-direction: column;
+  }
+
+  .empleado-container button {
+    width: 100%;
+  }
+
 }
