@@ -18,6 +18,7 @@ function Producto({
 
   const [modo, setModo] = useState("consulta");
   const [indiceActual, setIndiceActual] = useState(-1);
+  const [codigoOriginal, setCodigoOriginal] = useState("");
   const [mensaje, setMensaje] = useState("");
 
   const nombreRef = useRef(null);
@@ -53,12 +54,14 @@ function Producto({
     setProveedor("");
     setEstado("Sí");
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setMensaje("");
   };
 
   const nuevo = () => {
     limpiarFormulario();
     setModo("nuevo");
+    setMensaje("");
   };
 
   const validarFormulario = () => {
@@ -99,23 +102,59 @@ function Producto({
     return true;
   };
 
-  const guardar = () => {
+  const guardar = async () => {
     if (!validarFormulario()) return;
 
-    const nuevoProducto = {
-      codigo: codigo.toUpperCase(),
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim(),
-      precio: Number(precio),
-      categoria,
-      proveedor,
-      estado,
-    };
+    try {
+      const respuesta = await fetch("http://localhost:5000/api/productos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          codigo: codigo.toUpperCase(),
+          nombre: nombre.trim(),
+          descripcion: descripcion.trim(),
+          precio: Number(precio),
+          categoria,
+          proveedor,
+          estado,
+        }),
+      });
 
-    setProductos([...productos, nuevoProducto]);
-    setIndiceActual(productos.length);
-    setModo("consulta");
-    setMensaje("Producto guardado correctamente.");
+      const texto = await respuesta.text();
+
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        setMensaje(datos.mensaje || "Error al guardar el producto.");
+        return;
+      }
+
+      const productoGuardado = {
+        codigo: datos.producto.codigo,
+        nombre: datos.producto.nombre,
+        descripcion: datos.producto.descripcion,
+        precio: Number(datos.producto.precio),
+        categoria: datos.producto.categoria,
+        proveedor: datos.producto.proveedor,
+        estado: datos.producto.estado,
+      };
+
+      setProductos([...productos, productoGuardado]);
+      setIndiceActual(productos.length);
+      setModo("consulta");
+      setMensaje("Producto guardado correctamente.");
+    } catch (error) {
+      console.error(error);
+      setMensaje("No se pudo conectar con el servidor.");
+    }
   };
 
   const editar = () => {
@@ -124,29 +163,124 @@ function Producto({
       return;
     }
 
+    setCodigoOriginal(productos[indiceActual].codigo);
     setModo("editar");
     setMensaje("");
   };
 
-  const actualizar = () => {
+  const actualizar = async () => {
     if (!validarFormulario()) return;
 
-    const productosActualizados = [...productos];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/productos/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.toUpperCase(),
+            nombre: nombre.trim(),
+            descripcion: descripcion.trim(),
+            precio: Number(precio),
+            categoria,
+            proveedor,
+          }),
+        }
+      );
 
-    productosActualizados[indiceActual] = {
-      ...productosActualizados[indiceActual],
-      codigo: codigo.toUpperCase(),
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim(),
-      precio: Number(precio),
-      categoria,
-      proveedor,
-      estado,
-    };
+      const texto = await respuesta.text();
 
-    setProductos(productosActualizados);
-    setModo("consulta");
-    setMensaje("Producto actualizado correctamente.");
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        setMensaje(datos.mensaje || "Error al modificar el producto.");
+        return;
+      }
+
+      const productosActualizados = [...productos];
+
+      productosActualizados[indiceActual] = {
+        ...productosActualizados[indiceActual],
+        codigo: datos.producto.codigo,
+        nombre: datos.producto.nombre,
+        descripcion: datos.producto.descripcion,
+        precio: Number(datos.producto.precio),
+        categoria: datos.producto.categoria,
+        proveedor: datos.producto.proveedor,
+        estado: datos.producto.estado,
+      };
+
+      setProductos(productosActualizados);
+      setCodigoOriginal(datos.producto.codigo);
+      setModo("consulta");
+      setMensaje("Producto actualizado correctamente.");
+    } catch (error) {
+      console.error(error);
+      setMensaje("No se pudo conectar con el servidor.");
+    }
+  };
+
+  const activarDesactivar = async () => {
+    if (indiceActual === -1) {
+      setMensaje("Seleccione un producto.");
+      return;
+    }
+
+    const productoActual = productos[indiceActual];
+
+    const nuevoEstado = productoActual.estado === "Sí" ? "No" : "Sí";
+
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/productos/${productoActual.codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
+
+      const texto = await respuesta.text();
+
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        setMensaje(datos.mensaje || "Error al actualizar el estado.");
+        return;
+      }
+
+      const productosActualizados = [...productos];
+
+      productosActualizados[indiceActual] = {
+        ...productosActualizados[indiceActual],
+        estado: nuevoEstado,
+      };
+
+      setProductos(productosActualizados);
+      setEstado(nuevoEstado);
+      setMensaje("Estado actualizado correctamente.");
+    } catch (error) {
+      console.error(error);
+      setMensaje("No se pudo conectar con el servidor.");
+    }
   };
 
   const cargarProducto = (indice) => {
@@ -162,6 +296,7 @@ function Producto({
     setProveedor(producto.proveedor);
     setEstado(producto.estado);
     setIndiceActual(indice);
+    setCodigoOriginal(producto.codigo);
     setMensaje("");
   };
 
@@ -175,11 +310,14 @@ function Producto({
     if (modo === "editar" && indiceActual !== -1) {
       cargarProducto(indiceActual);
       setModo("consulta");
+      setMensaje("");
     }
   };
 
   const primero = () => {
-    if (productos.length > 0) cargarProducto(0);
+    if (productos.length > 0) {
+      cargarProducto(0);
+    }
   };
 
   const anterior = () => {
@@ -206,22 +344,6 @@ function Producto({
     if (productos.length > 0) {
       cargarProducto(productos.length - 1);
     }
-  };
-
-  const activarDesactivar = () => {
-    if (indiceActual === -1) {
-      setMensaje("Seleccione un producto.");
-      return;
-    }
-
-    const productosActualizados = [...productos];
-
-    productosActualizados[indiceActual].estado =
-      productosActualizados[indiceActual].estado === "Sí" ? "No" : "Sí";
-
-    setProductos(productosActualizados);
-    setEstado(productosActualizados[indiceActual].estado);
-    setMensaje("Estado actualizado correctamente.");
   };
 
   const imprimir = () => {
@@ -449,7 +571,9 @@ function Producto({
                     <td>{index + 1}</td>
                     <td>{producto.codigo}</td>
                     <td>{producto.nombre}</td>
-                    <td>{producto.precio.toLocaleString("es-PY")}</td>
+                    <td>
+                      {Number(producto.precio).toLocaleString("es-PY")}
+                    </td>
                     <td>
                       {categoriaEncontrada
                         ? `${categoriaEncontrada.codigo} - ${categoriaEncontrada.nombre}`

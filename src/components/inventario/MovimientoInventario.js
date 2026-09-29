@@ -10,6 +10,7 @@ function MovimientoInventario({
 }) {
   const [modo, setModo] = useState("consulta");
   const [indiceSeleccionado, setIndiceSeleccionado] = useState(null);
+  const [codigoOriginal, setCodigoOriginal] = useState("");
 
   const [codigo, setCodigo] = useState("");
   const [producto, setProducto] = useState("");
@@ -45,6 +46,7 @@ function MovimientoInventario({
     setEmpleado("");
     setFechaMovimiento("");
     setIndiceSeleccionado(null);
+    setCodigoOriginal("");
   };
 
   const cargarMovimiento = (indice) => {
@@ -54,9 +56,10 @@ function MovimientoInventario({
 
     setIndiceSeleccionado(indice);
     setCodigo(movimiento.codigo);
+    setCodigoOriginal(movimiento.codigo);
     setProducto(movimiento.producto);
     setTipoMovimiento(movimiento.tipoMovimiento);
-    setCantidad(movimiento.cantidad);
+    setCantidad(String(movimiento.cantidad));
     setMotivo(movimiento.motivo);
     setEmpleado(movimiento.empleado);
     setFechaMovimiento(movimiento.fechaMovimiento);
@@ -82,6 +85,12 @@ function MovimientoInventario({
       return false;
     }
 
+    if (codigoLimpio.length > 15) {
+      alert("El código no puede superar los 15 caracteres.");
+      codigoRef.current?.focus();
+      return false;
+    }
+
     if (
       existeCodigo(
         codigoLimpio,
@@ -95,6 +104,18 @@ function MovimientoInventario({
 
     if (!producto) {
       alert("Seleccione un producto.");
+      productoRef.current?.focus();
+      return false;
+    }
+
+    const productoExiste = productos.some(
+      (item) =>
+        item.codigo === producto &&
+        item.estado !== "No"
+    );
+
+    if (!productoExiste) {
+      alert("El producto seleccionado no existe o está inactivo.");
       productoRef.current?.focus();
       return false;
     }
@@ -127,51 +148,159 @@ function MovimientoInventario({
       return false;
     }
 
+    const empleadoExiste = empleados.some(
+      (item) => item.codigo === empleado
+    );
+
+    if (!empleadoExiste) {
+      alert("El empleado seleccionado no existe.");
+      empleadoRef.current?.focus();
+      return false;
+    }
+
     return true;
   };
 
-  const guardarMovimiento = () => {
+  const guardarMovimiento = async () => {
     if (!validarFormulario()) return;
-
-    const productoSeleccionado = productos.find(
-      (item) => item.codigo === producto
-    );
-
-    const empleadoSeleccionado = empleados.find(
-      (item) => item.codigo === empleado
-    );
 
     const movimiento = {
       codigo: codigo.trim().toUpperCase(),
       producto,
-      nombreProducto: productoSeleccionado?.nombre || producto,
       tipoMovimiento,
       cantidad: Number(cantidad),
       motivo: motivo.trim(),
       empleado,
-      nombreEmpleado: empleadoSeleccionado
-        ? `${empleadoSeleccionado.nombre} ${
-            empleadoSeleccionado.apellido || ""
-          }`.trim()
-        : empleado,
-      fechaMovimiento: fechaMovimiento || obtenerFechaHora(),
     };
 
-    if (modo === "nuevo") {
-      setMovimientos([...movimientos, movimiento]);
-      alert("Movimiento de inventario registrado correctamente.");
+    try {
+      if (modo === "nuevo") {
+        const respuesta = await fetch(
+          "http://localhost:5000/api/movimientos-inventario",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(movimiento),
+          }
+        );
+
+        const texto = await respuesta.text();
+
+        let datos = {};
+
+        try {
+          datos = JSON.parse(texto);
+        } catch {
+          datos = {};
+        }
+
+        if (!respuesta.ok) {
+          alert(
+            datos.mensaje ||
+              "Error al registrar el movimiento de inventario."
+          );
+          return;
+        }
+
+        const nuevoMovimiento = {
+          codigo: datos.movimiento.codigo,
+          producto: datos.movimiento.producto,
+          nombreProducto: productos.find(
+            (item) => item.codigo === datos.movimiento.producto
+          )?.nombre || datos.movimiento.producto,
+          tipoMovimiento: datos.movimiento.tipoMovimiento,
+          cantidad: Number(datos.movimiento.cantidad),
+          motivo: datos.movimiento.motivo,
+          empleado: datos.movimiento.empleado,
+          nombreEmpleado:
+            empleados.find(
+              (item) =>
+                item.codigo === datos.movimiento.empleado
+            )?.nombre || datos.movimiento.empleado,
+          fechaMovimiento:
+            datos.movimiento.fechaMovimiento,
+        };
+
+        setMovimientos([...movimientos, nuevoMovimiento]);
+
+        alert(
+          "Movimiento de inventario registrado correctamente."
+        );
+
+        limpiarFormulario();
+        setModo("consulta");
+      }
+
+      if (modo === "editar") {
+        const respuesta = await fetch(
+          `http://localhost:5000/api/movimientos-inventario/${codigoOriginal}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(movimiento),
+          }
+        );
+
+        const texto = await respuesta.text();
+
+        let datos = {};
+
+        try {
+          datos = JSON.parse(texto);
+        } catch {
+          datos = {};
+        }
+
+        if (!respuesta.ok) {
+          alert(
+            datos.mensaje ||
+              "Error al actualizar el movimiento de inventario."
+          );
+          return;
+        }
+
+        const movimientoActualizado = {
+          codigo: datos.movimiento.codigo,
+          producto: datos.movimiento.producto,
+          nombreProducto: productos.find(
+            (item) => item.codigo === datos.movimiento.producto
+          )?.nombre || datos.movimiento.producto,
+          tipoMovimiento: datos.movimiento.tipoMovimiento,
+          cantidad: Number(datos.movimiento.cantidad),
+          motivo: datos.movimiento.motivo,
+          empleado: datos.movimiento.empleado,
+          nombreEmpleado:
+            empleados.find(
+              (item) =>
+                item.codigo === datos.movimiento.empleado
+            )?.nombre || datos.movimiento.empleado,
+          fechaMovimiento:
+            datos.movimiento.fechaMovimiento,
+        };
+
+        const movimientosActualizados = [...movimientos];
+
+        movimientosActualizados[indiceSeleccionado] =
+          movimientoActualizado;
+
+        setMovimientos(movimientosActualizados);
+        setCodigoOriginal(movimientoActualizado.codigo);
+
+        alert(
+          "Movimiento de inventario actualizado correctamente."
+        );
+
+        setModo("consulta");
+      }
+    } catch (error) {
+      console.error(error);
+
+      alert("No se pudo conectar con el servidor.");
     }
-
-    if (modo === "editar") {
-      const movimientosActualizados = [...movimientos];
-      movimientosActualizados[indiceSeleccionado] = movimiento;
-
-      setMovimientos(movimientosActualizados);
-      alert("Movimiento de inventario actualizado correctamente.");
-    }
-
-    limpiarFormulario();
-    setModo("consulta");
   };
 
   const nuevoMovimiento = () => {
@@ -190,14 +319,30 @@ function MovimientoInventario({
       return;
     }
 
+    setCodigoOriginal(
+      movimientos[indiceSeleccionado].codigo
+    );
+
     setModo("editar");
+
     setTimeout(() => {
       codigoRef.current?.focus();
     }, 100);
   };
 
   const deshacer = () => {
-    if (indiceSeleccionado !== null && modo === "consulta") {
+    if (modo === "editar" && indiceSeleccionado !== null) {
+      cargarMovimiento(indiceSeleccionado);
+      return;
+    }
+
+    if (modo === "nuevo") {
+      limpiarFormulario();
+      setModo("consulta");
+      return;
+    }
+
+    if (indiceSeleccionado !== null) {
       cargarMovimiento(indiceSeleccionado);
     } else {
       limpiarFormulario();
@@ -207,6 +352,7 @@ function MovimientoInventario({
 
   const primero = () => {
     if (movimientos.length === 0) return;
+
     cargarMovimiento(0);
   };
 
@@ -218,7 +364,11 @@ function MovimientoInventario({
       return;
     }
 
-    const nuevoIndice = Math.max(0, indiceSeleccionado - 1);
+    const nuevoIndice = Math.max(
+      0,
+      indiceSeleccionado - 1
+    );
+
     cargarMovimiento(nuevoIndice);
   };
 
@@ -240,6 +390,7 @@ function MovimientoInventario({
 
   const ultimo = () => {
     if (movimientos.length === 0) return;
+
     cargarMovimiento(movimientos.length - 1);
   };
 
@@ -270,9 +421,9 @@ function MovimientoInventario({
 
     if (!empleadoEncontrado) return codigoEmpleado;
 
-    return `${empleadoEncontrado.codigo} - ${empleadoEncontrado.nombre} ${
-      empleadoEncontrado.apellido || ""
-    }`.trim();
+    return `${empleadoEncontrado.codigo} - ${
+      empleadoEncontrado.nombre
+    } ${empleadoEncontrado.apellido || ""}`.trim();
   };
 
   useEffect(() => {
@@ -286,11 +437,14 @@ function MovimientoInventario({
       <div className="form-header">
         <div>
           <h2>Movimiento de Inventario</h2>
-          <p>Registro y control de movimientos de existencias</p>
+          <p>
+            Registro y control de movimientos de existencias
+          </p>
         </div>
 
         <div className="fecha-hora">
           <span>Fecha y hora</span>
+
           <strong>
             {fechaMovimiento || obtenerFechaHora()}
           </strong>
@@ -300,6 +454,7 @@ function MovimientoInventario({
       <div className="form-grid">
         <div className="form-group">
           <label>Código del Movimiento</label>
+
           <input
             ref={codigoRef}
             type="text"
@@ -311,6 +466,7 @@ function MovimientoInventario({
                 e.target.value
                   .toUpperCase()
                   .replace(/[^A-Z0-9]/g, "")
+                  .slice(0, 15)
               )
             }
           />
@@ -318,18 +474,24 @@ function MovimientoInventario({
 
         <div className="form-group">
           <label>Producto</label>
+
           <select
             ref={productoRef}
             value={producto}
             disabled={modo === "consulta"}
             onChange={(e) => setProducto(e.target.value)}
           >
-            <option value="">Seleccione un producto</option>
+            <option value="">
+              Seleccione un producto
+            </option>
 
             {productos
               .filter((item) => item.estado !== "No")
               .map((item) => (
-                <option key={item.codigo} value={item.codigo}>
+                <option
+                  key={item.codigo}
+                  value={item.codigo}
+                >
                   {item.codigo} - {item.nombre}
                 </option>
               ))}
@@ -338,13 +500,19 @@ function MovimientoInventario({
 
         <div className="form-group">
           <label>Tipo de Movimiento</label>
+
           <select
             ref={tipoRef}
             value={tipoMovimiento}
             disabled={modo === "consulta"}
-            onChange={(e) => setTipoMovimiento(e.target.value)}
+            onChange={(e) =>
+              setTipoMovimiento(e.target.value)
+            }
           >
-            <option value="">Seleccione un tipo</option>
+            <option value="">
+              Seleccione un tipo
+            </option>
+
             <option value="ENTRADA">ENTRADA</option>
             <option value="SALIDA">SALIDA</option>
             <option value="AJUSTE">AJUSTE</option>
@@ -353,46 +521,59 @@ function MovimientoInventario({
 
         <div className="form-group">
           <label>Cantidad</label>
+
           <input
             ref={cantidadRef}
             type="number"
             min="1"
+            step="1"
             value={cantidad}
             disabled={modo === "consulta"}
-            onChange={(e) => setCantidad(e.target.value)}
+            onChange={(e) =>
+              setCantidad(e.target.value)
+            }
           />
         </div>
 
         <div className="form-group">
           <label>Motivo</label>
+
           <input
             ref={motivoRef}
             type="text"
             value={motivo}
             disabled={modo === "consulta"}
-            onChange={(e) => setMotivo(e.target.value)}
+            onChange={(e) =>
+              setMotivo(e.target.value)
+            }
             placeholder="Motivo del movimiento"
           />
         </div>
 
         <div className="form-group">
           <label>Empleado Responsable</label>
+
           <select
             ref={empleadoRef}
             value={empleado}
             disabled={modo === "consulta"}
-            onChange={(e) => setEmpleado(e.target.value)}
+            onChange={(e) =>
+              setEmpleado(e.target.value)
+            }
           >
-            <option value="">Seleccione un empleado</option>
+            <option value="">
+              Seleccione un empleado
+            </option>
 
-            {empleados
-              .filter((item) => item.estado !== "No")
-              .map((item) => (
-                <option key={item.codigo} value={item.codigo}>
-                  {item.codigo} - {item.nombre}{" "}
-                  {item.apellido || ""}
-                </option>
-              ))}
+            {empleados.map((item) => (
+              <option
+                key={item.codigo}
+                value={item.codigo}
+              >
+                {item.codigo} - {item.nombre}{" "}
+                {item.apellido || ""}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -405,7 +586,9 @@ function MovimientoInventario({
       </div>
 
       <div className="botones-operacion">
-        <button onClick={nuevoMovimiento}>Nuevo</button>
+        <button onClick={nuevoMovimiento}>
+          Nuevo
+        </button>
 
         <button
           onClick={guardarMovimiento}
@@ -416,19 +599,26 @@ function MovimientoInventario({
 
         <button
           onClick={editarMovimiento}
-          disabled={!puedeEditar || modo !== "consulta"}
+          disabled={
+            !puedeEditar || modo !== "consulta"
+          }
         >
           Editar
         </button>
 
         <button
           onClick={deshacer}
-          disabled={modo === "consulta" && indiceSeleccionado === null}
+          disabled={
+            modo === "consulta" &&
+            indiceSeleccionado === null
+          }
         >
           Deshacer
         </button>
 
-        <button onClick={imprimir}>Imprimir</button>
+        <button onClick={imprimir}>
+          Imprimir
+        </button>
       </div>
 
       <div className="tabla-container">
@@ -462,11 +652,18 @@ function MovimientoInventario({
                       ? "fila-seleccionada"
                       : ""
                   }
-                  onClick={() => seleccionarMovimiento(index)}
+                  onClick={() =>
+                    seleccionarMovimiento(index)
+                  }
                 >
                   <td>{index + 1}</td>
+
                   <td>{item.codigo}</td>
-                  <td>{productoNombre(item.producto)}</td>
+
+                  <td>
+                    {productoNombre(item.producto)}
+                  </td>
+
                   <td>
                     <span
                       className={`tipo-${item.tipoMovimiento.toLowerCase()}`}
@@ -474,9 +671,15 @@ function MovimientoInventario({
                       {item.tipoMovimiento}
                     </span>
                   </td>
+
                   <td>{item.cantidad}</td>
+
                   <td>{item.motivo}</td>
-                  <td>{empleadoNombre(item.empleado)}</td>
+
+                  <td>
+                    {empleadoNombre(item.empleado)}
+                  </td>
+
                   <td>{item.fechaMovimiento}</td>
                 </tr>
               ))}
@@ -486,7 +689,9 @@ function MovimientoInventario({
       </div>
 
       <div className="boton-volver">
-        <button onClick={onVolver}>Volver</button>
+        <button onClick={onVolver}>
+          Volver
+        </button>
       </div>
     </div>
   );

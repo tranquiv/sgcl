@@ -15,11 +15,18 @@ function Distrito({
 
   const [indiceActual, setIndiceActual] = useState(-1);
 
+  // Código original para poder modificar el código
+  const [codigoOriginal, setCodigoOriginal] =
+    useState("");
+
   // CONSULTA / NUEVO / EDITAR
   const [modo, setModo] = useState("consulta");
 
   // Referencia al campo Código
   const codigoRef = useRef(null);
+
+  // Referencia al campo Nombre
+  const nombreRef = useRef(null);
 
   const [fecha] = useState(
     new Date().toLocaleDateString("es-PY")
@@ -45,14 +52,16 @@ function Distrito({
 
   const codigoExiste = distritos.some(
     (distrito, index) =>
-      distrito.codigo.toUpperCase() ===
-        codigo.toUpperCase() &&
+      distrito.codigo.toString().toUpperCase() ===
+        codigo.toString().toUpperCase() &&
       index !== indiceActual
   );
 
   // Código válido
   const codigoValido =
-    codigo.length === 6 && !codigoExiste;
+    codigo.length === 4 &&
+    /^[A-Z0-9]{4}$/.test(codigo) &&
+    !codigoExiste;
 
   // ==========================================
   // CONTROLAR CÓDIGO
@@ -63,15 +72,109 @@ function Distrito({
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "");
 
-    const nuevoCodigo = valor.slice(0, 6);
+    const nuevoCodigo = valor.slice(0, 4);
 
     setCodigo(nuevoCodigo);
 
     // Si cambia el código, limpiar campos dependientes
-    if (nuevoCodigo.length !== 6) {
+    if (nuevoCodigo.length !== 4) {
       setNombre("");
       setDepartamento("");
     }
+  };
+
+  // ==========================================
+  // CONTROLAR TAB Y ENTER EN CÓDIGO
+  // ==========================================
+
+  const manejarTabCodigo = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+      return;
+    }
+
+    if (!formularioActivo) {
+      return;
+    }
+
+    // Código incompleto
+    if (codigo.length !== 4) {
+      e.preventDefault();
+
+      alert(
+        "El código de distrito debe tener exactamente 4 caracteres."
+      );
+
+      codigoRef.current?.focus();
+
+      return;
+    }
+
+    // Código con caracteres no permitidos
+    if (!/^[A-Z0-9]{4}$/.test(codigo)) {
+      e.preventDefault();
+
+      alert(
+        "El código de distrito debe contener solamente letras o números."
+      );
+
+      codigoRef.current?.focus();
+
+      return;
+    }
+
+    // Código repetido
+    if (codigoExiste) {
+      e.preventDefault();
+
+      alert(
+        `El código de distrito "${codigo}" ya existe.`
+      );
+
+      codigoRef.current?.focus();
+
+      return;
+    }
+
+    // Si presiona Enter con código válido,
+    // pasar directamente al campo Nombre
+    if (e.key === "Enter") {
+      e.preventDefault();
+
+      nombreRef.current?.focus();
+    }
+
+    // Si presiona Tab con código válido,
+    // continúa normalmente al siguiente campo.
+  };
+
+  // ==========================================
+  // CONTROLAR TAB Y ENTER EN NOMBRE
+  // ==========================================
+
+  const manejarTabNombre = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+      return;
+    }
+
+    if (!formularioActivo) {
+      return;
+    }
+
+    // Nombre vacío
+    if (!nombre || nombre.trim() === "") {
+      e.preventDefault();
+
+      alert(
+        "El campo Nombre de Distrito no puede quedar vacío."
+      );
+
+      nombreRef.current?.focus();
+
+      return;
+    }
+
+    // Si presiona Enter con nombre válido,
+    // se permite el comportamiento normal del formulario.
   };
 
   // ==========================================
@@ -84,6 +187,7 @@ function Distrito({
     setDepartamento("");
     setEstado("Sí");
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
@@ -95,7 +199,7 @@ function Distrito({
   // GUARDAR
   // ==========================================
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     if (e) {
       e.preventDefault();
     }
@@ -118,9 +222,18 @@ function Distrito({
     }
 
     // Longitud
-    if (codigo.length !== 6) {
+    if (codigo.length !== 4) {
       alert(
-        "El código de distrito debe tener exactamente 6 caracteres."
+        "El código de distrito debe tener exactamente 4 caracteres."
+      );
+      codigoRef.current?.focus();
+      return;
+    }
+
+    // Formato
+    if (!/^[A-Z0-9]{4}$/.test(codigo)) {
+      alert(
+        "El código de distrito debe contener solamente letras o números."
       );
       codigoRef.current?.focus();
       return;
@@ -140,6 +253,7 @@ function Distrito({
       alert(
         "El campo Nombre de Distrito no puede quedar vacío."
       );
+      nombreRef.current?.focus();
       return;
     }
 
@@ -154,7 +268,9 @@ function Distrito({
 
     // Verificar que el departamento exista
     const departamentoExiste = departamentos.some(
-      (dep) => dep.codigo === departamento
+      (dep) =>
+        dep.codigo.toString().toUpperCase() ===
+        departamento.toString().toUpperCase()
     );
 
     if (!departamentoExiste) {
@@ -170,27 +286,79 @@ function Distrito({
       return;
     }
 
-    const nuevoDistrito = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      departamento: departamento,
-      estado: estado,
-    };
+    try {
+      const respuesta = await fetch(
+        "http://localhost:5000/api/distritos",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            departamento: departamento,
+            estado: estado,
+          }),
+        }
+      );
 
-    setDistritos([
-      ...distritos,
-      nuevoDistrito,
-    ]);
+      const texto = await respuesta.text();
 
-    alert("Distrito guardado correctamente.");
+      let datos = {};
 
-    // Volver a modo consulta
-    setModo("consulta");
-    setIndiceActual(-1);
-    setCodigo("");
-    setNombre("");
-    setDepartamento("");
-    setEstado("Sí");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            datos.error ||
+            "Error al guardar el distrito."
+        );
+        return;
+      }
+
+      const distritoGuardado =
+        datos.distrito || {
+          codigo: codigo.trim(),
+          nombre: nombre.trim(),
+          departamento: departamento,
+          estado: estado,
+        };
+
+      setDistritos([
+        ...distritos,
+        distritoGuardado,
+      ]);
+
+      alert(
+        datos.mensaje ||
+          "Distrito guardado correctamente."
+      );
+
+      // Volver a modo consulta
+      setModo("consulta");
+      setIndiceActual(-1);
+      setCodigo("");
+      setNombre("");
+      setDepartamento("");
+      setEstado("Sí");
+      setCodigoOriginal("");
+
+    } catch (error) {
+      console.error(
+        "Error al guardar distrito:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+      );
+    }
   };
 
   // ==========================================
@@ -200,10 +368,17 @@ function Distrito({
   const cargarDistrito = (indice) => {
     const distrito = distritos[indice];
 
-    setCodigo(distrito.codigo);
+    setCodigo(
+      String(distrito.codigo).toUpperCase()
+    );
+
     setNombre(distrito.nombre);
     setDepartamento(distrito.departamento);
-    setEstado(distrito.estado);
+    setEstado(distrito.estado || "Sí");
+
+    // Guardamos el código original
+    setCodigoOriginal(distrito.codigo);
+
     setIndiceActual(indice);
 
     // Siempre queda en consulta
@@ -260,6 +435,11 @@ function Distrito({
       return;
     }
 
+    // Guardar nuevamente el código original
+    setCodigoOriginal(
+      distritos[indiceActual].codigo
+    );
+
     setModo("editar");
 
     setTimeout(() => {
@@ -271,7 +451,7 @@ function Distrito({
   // ACTUALIZAR DISTRITO
   // ==========================================
 
-  const actualizar = () => {
+  const actualizar = async () => {
     if (modo !== "editar") {
       return;
     }
@@ -286,9 +466,18 @@ function Distrito({
     }
 
     // Longitud
-    if (codigo.length !== 6) {
+    if (codigo.length !== 4) {
       alert(
-        "El código de distrito debe tener exactamente 6 caracteres."
+        "El código de distrito debe tener exactamente 4 caracteres."
+      );
+      codigoRef.current?.focus();
+      return;
+    }
+
+    // Formato
+    if (!/^[A-Z0-9]{4}$/.test(codigo)) {
+      alert(
+        "El código de distrito debe contener solamente letras o números."
       );
       codigoRef.current?.focus();
       return;
@@ -308,6 +497,7 @@ function Distrito({
       alert(
         "El campo Nombre de Distrito no puede quedar vacío."
       );
+      nombreRef.current?.focus();
       return;
     }
 
@@ -322,7 +512,9 @@ function Distrito({
 
     // Verificar que el departamento exista
     const departamentoExiste = departamentos.some(
-      (dep) => dep.codigo === departamento
+      (dep) =>
+        dep.codigo.toString().toUpperCase() ===
+        departamento.toString().toUpperCase()
     );
 
     if (!departamentoExiste) {
@@ -338,22 +530,98 @@ function Distrito({
       return;
     }
 
-    const distritosActualizados = [
-      ...distritos,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/distritos/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            departamento: departamento,
+            estado: estado,
+          }),
+        }
+      );
 
-    distritosActualizados[indiceActual] = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      departamento: departamento,
-      estado: estado,
-    };
+      const texto = await respuesta.text();
 
-    setDistritos(distritosActualizados);
+      let datos = {};
 
-    alert("Distrito modificado correctamente.");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
 
-    setModo("consulta");
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            datos.error ||
+            "Error al modificar el distrito."
+        );
+        return;
+      }
+
+      const distritoActualizado =
+        datos.distrito || {
+          codigo: codigo.trim(),
+          nombre: nombre.trim(),
+          departamento: departamento,
+          estado: estado,
+        };
+
+      const distritosActualizados = [
+        ...distritos,
+      ];
+
+      distritosActualizados[indiceActual] =
+        distritoActualizado;
+
+      setDistritos(distritosActualizados);
+
+      // Actualizar todos los campos
+      setCodigo(
+        distritoActualizado.codigo
+      );
+
+      setNombre(
+        distritoActualizado.nombre
+      );
+
+      setDepartamento(
+        distritoActualizado.departamento
+      );
+
+      setEstado(
+        distritoActualizado.estado || estado
+      );
+
+      // Actualizar el código original
+      setCodigoOriginal(
+        distritoActualizado.codigo
+      );
+
+      alert(
+        datos.mensaje ||
+          "Distrito modificado correctamente."
+      );
+
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(
+        "Error al modificar distrito:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+      );
+    }
   };
 
   // ==========================================
@@ -362,7 +630,10 @@ function Distrito({
 
   const deshacer = () => {
     // Si estamos editando
-    if (modo === "editar" && indiceActual !== -1) {
+    if (
+      modo === "editar" &&
+      indiceActual !== -1
+    ) {
       cargarDistrito(indiceActual);
       return;
     }
@@ -374,6 +645,7 @@ function Distrito({
       setDepartamento("");
       setEstado("Sí");
       setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
       return;
     }
@@ -385,31 +657,82 @@ function Distrito({
   // ACTIVAR / DESACTIVAR
   // ==========================================
 
-  const activarDesactivar = () => {
+  const activarDesactivar = async () => {
     if (indiceActual === -1) {
       alert("Seleccione un distrito.");
       return;
     }
 
-    const nuevoEstado = estado === "Sí" ? "No" : "Sí";
+    const nuevoEstado =
+      estado === "Sí" ? "No" : "Sí";
 
-    const distritosActualizados = [
-      ...distritos,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/distritos/${codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
 
-    distritosActualizados[indiceActual] = {
-      ...distritosActualizados[indiceActual],
-      estado: nuevoEstado,
-    };
+      const texto = await respuesta.text();
 
-    setDistritos(distritosActualizados);
-    setEstado(nuevoEstado);
+      let datos = {};
 
-    alert(
-      nuevoEstado === "Sí"
-        ? "Distrito activado correctamente."
-        : "Distrito desactivado correctamente."
-    );
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            datos.error ||
+            "Error al cambiar el estado."
+        );
+        return;
+      }
+
+      const estadoActualizado =
+        datos.estado || nuevoEstado;
+
+      const distritosActualizados = [
+        ...distritos,
+      ];
+
+      distritosActualizados[indiceActual] = {
+        ...distritosActualizados[indiceActual],
+        estado: estadoActualizado,
+      };
+
+      setDistritos(
+        distritosActualizados
+      );
+
+      setEstado(estadoActualizado);
+
+      alert(
+        estadoActualizado === "Sí"
+          ? "Distrito activado correctamente."
+          : "Distrito desactivado correctamente."
+      );
+
+    } catch (error) {
+      console.error(
+        "Error al cambiar estado:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+      );
+    }
   };
 
   // ==========================================
@@ -425,7 +748,10 @@ function Distrito({
   // ==========================================
 
   const volver = () => {
-    if (modo === "nuevo" || modo === "editar") {
+    if (
+      modo === "nuevo" ||
+      modo === "editar"
+    ) {
       const confirmar = window.confirm(
         "Hay cambios sin finalizar. ¿Desea volver sin guardar?"
       );
@@ -501,34 +827,37 @@ function Distrito({
               ref={codigoRef}
               id="codigoDistrito"
               type="text"
+              inputMode="text"
               value={codigo}
               onChange={manejarCodigo}
-              placeholder="Ej: DIS001"
-              maxLength={6}
+              onKeyDown={manejarTabCodigo}
+              placeholder="Ej: A1B2"
+              maxLength={4}
               disabled={!formularioActivo}
             />
 
             {formularioActivo &&
               codigo.length > 0 &&
-              codigo.length < 6 && (
+              codigo.length < 4 && (
                 <small className="mensaje">
-                  El código debe tener 6 caracteres.
+                  El código debe tener 4 caracteres.
                 </small>
               )}
 
             {formularioActivo &&
               codigoExiste &&
-              codigo.length === 6 && (
+              codigo.length === 4 && (
                 <small className="error">
                   ⚠ El código "{codigo}" ya existe.
                 </small>
               )}
 
-            {formularioActivo && codigoValido && (
-              <small className="mensaje">
-                ✓ Código disponible.
-              </small>
-            )}
+            {formularioActivo &&
+              codigoValido && (
+                <small className="mensaje">
+                  ✓ Código disponible.
+                </small>
+              )}
 
           </div>
 
@@ -541,12 +870,14 @@ function Distrito({
             </label>
 
             <input
+              ref={nombreRef}
               id="nombreDistrito"
               type="text"
               value={nombre}
               onChange={(e) =>
                 setNombre(e.target.value)
               }
+              onKeyDown={manejarTabNombre}
               placeholder={
                 codigoValido
                   ? "Ej: Villarrica"
@@ -565,11 +896,12 @@ function Distrito({
               </small>
             )}
 
-            {formularioActivo && !codigoValido && (
-              <small className="mensaje">
-                Complete un código válido de 6 caracteres para habilitar este campo.
-              </small>
-            )}
+            {formularioActivo &&
+              !codigoValido && (
+                <small className="mensaje">
+                  Complete un código válido de 4 caracteres para habilitar este campo.
+                </small>
+              )}
 
             {formularioActivo &&
               codigoValido &&
@@ -580,11 +912,12 @@ function Distrito({
                 </small>
               )}
 
-            {formularioActivo && codigoValido && (
-              <small className="contador">
-                {nombre.length}/100 caracteres
-              </small>
-            )}
+            {formularioActivo &&
+              codigoValido && (
+                <small className="contador">
+                  {nombre.length}/100 caracteres
+                </small>
+              )}
 
           </div>
 
@@ -798,6 +1131,7 @@ function Distrito({
         {distritos.length === 0 ? (
 
           <div className="lista-vacia">
+
             <p>
               No hay distritos registrados.
             </p>
@@ -805,6 +1139,7 @@ function Distrito({
             <small>
               Presione "Nuevo" para registrar el primer distrito.
             </small>
+
           </div>
 
         ) : (
@@ -833,8 +1168,8 @@ function Distrito({
                     const departamentoEncontrado =
                       departamentos.find(
                         (dep) =>
-                          dep.codigo ===
-                          distrito.departamento
+                          dep.codigo.toString().toUpperCase() ===
+                          distrito.departamento.toString().toUpperCase()
                       );
 
                     return (

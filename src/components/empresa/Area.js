@@ -14,6 +14,9 @@ function Area({
 
   const [indiceActual, setIndiceActual] = useState(-1);
 
+  // Guarda el código original cuando se entra en modo editar
+  const [codigoOriginal, setCodigoOriginal] = useState("");
+
   // consulta | nuevo | editar
   const [modo, setModo] = useState("consulta");
 
@@ -61,8 +64,6 @@ function Area({
 
     setCodigo(codigoNuevo);
 
-    // Si el código deja de ser válido,
-    // se limpian los campos dependientes.
     if (codigoNuevo.length !== 4) {
       setNombre("");
       setEmpresa("");
@@ -81,6 +82,7 @@ function Area({
     setEstado("Sí");
 
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
@@ -92,7 +94,7 @@ function Area({
   // GUARDAR NUEVA ÁREA
   // ==============================
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     if (e) {
       e.preventDefault();
     }
@@ -147,27 +149,70 @@ function Area({
       return;
     }
 
-    const nuevaArea = {
-      codigo,
-      nombre: nombre.trim(),
-      empresa,
-      estado,
-    };
+    try {
+      const respuesta = await fetch(
+        "http://localhost:5000/api/areas",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            empresa,
+            estado,
+          }),
+        }
+      );
 
-    setAreas([
-      ...areas,
-      nuevaArea,
-    ]);
+      const texto = await respuesta.text();
 
-    alert("Área registrada correctamente.");
+      let datos = {};
 
-    setCodigo("");
-    setNombre("");
-    setEmpresa("");
-    setEstado("Sí");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
 
-    setIndiceActual(-1);
-    setModo("consulta");
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al registrar el área."
+        );
+        return;
+      }
+
+      const nuevaArea = {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        empresa,
+        estado,
+      };
+
+      setAreas([
+        ...areas,
+        nuevaArea,
+      ]);
+
+      alert("Área registrada correctamente.");
+
+      setCodigo("");
+      setNombre("");
+      setEmpresa("");
+      setEstado("Sí");
+
+      setIndiceActual(-1);
+      setCodigoOriginal("");
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(error);
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // ==============================
@@ -183,6 +228,7 @@ function Area({
     setEstado(area.estado || "Sí");
 
     setIndiceActual(indice);
+    setCodigoOriginal(area.codigo);
     setModo("consulta");
   };
 
@@ -227,6 +273,10 @@ function Area({
       return;
     }
 
+    setCodigoOriginal(
+      areas[indiceActual].codigo
+    );
+
     setModo("editar");
 
     setTimeout(() => {
@@ -238,7 +288,7 @@ function Area({
   // ACTUALIZAR
   // ==============================
 
-  const actualizar = (e) => {
+  const actualizar = async (e) => {
     if (e) {
       e.preventDefault();
     }
@@ -298,24 +348,74 @@ function Area({
       return;
     }
 
-    const areasActualizadas = [
-      ...areas,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/areas/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            empresa,
+          }),
+        }
+      );
 
-    areasActualizadas[indiceActual] = {
-      codigo,
-      nombre: nombre.trim(),
-      empresa,
-      estado,
-    };
+      const texto = await respuesta.text();
 
-    setAreas(areasActualizadas);
+      let datos = {};
 
-    alert(
-      "Datos del área actualizados correctamente."
-    );
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
 
-    setModo("consulta");
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al modificar el área."
+        );
+        return;
+      }
+
+      const areasActualizadas = [
+        ...areas,
+      ];
+
+      areasActualizadas[indiceActual] = {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        empresa,
+        estado: datos.estado || estado,
+      };
+
+      setAreas(areasActualizadas);
+
+      setCodigo(datos.codigo || codigo.trim());
+      setNombre(datos.nombre || nombre.trim());
+      setEmpresa(datos.empresa || empresa);
+      setEstado(datos.estado || estado);
+
+      setCodigoOriginal(
+        datos.codigo || codigo.trim()
+      );
+
+      alert(
+        "Datos del área actualizados correctamente."
+      );
+
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(error);
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // ==============================
@@ -338,6 +438,7 @@ function Area({
       setEstado("Sí");
 
       setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
 
       return;
@@ -350,7 +451,7 @@ function Area({
   // ACTIVAR / DESACTIVAR
   // ==============================
 
-  const activarDesactivar = () => {
+  const activarDesactivar = async () => {
     if (indiceActual === -1) {
       alert(
         "Seleccione un área para activar o desactivar."
@@ -361,22 +462,61 @@ function Area({
     const nuevoEstado =
       estado === "Sí" ? "No" : "Sí";
 
-    const areasActualizadas = [
-      ...areas,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/areas/${codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
 
-    areasActualizadas[indiceActual] = {
-      ...areasActualizadas[indiceActual],
-      estado: nuevoEstado,
-    };
+      const texto = await respuesta.text();
 
-    setAreas(areasActualizadas);
-    setEstado(nuevoEstado);
+      let datos = {};
 
-    if (nuevoEstado === "Sí") {
-      alert("Área activada correctamente.");
-    } else {
-      alert("Área desactivada correctamente.");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al cambiar el estado del área."
+        );
+        return;
+      }
+
+      const areasActualizadas = [
+        ...areas,
+      ];
+
+      areasActualizadas[indiceActual] = {
+        ...areasActualizadas[indiceActual],
+        estado: nuevoEstado,
+      };
+
+      setAreas(areasActualizadas);
+      setEstado(nuevoEstado);
+
+      if (nuevoEstado === "Sí") {
+        alert("Área activada correctamente.");
+      } else {
+        alert("Área desactivada correctamente.");
+      }
+
+    } catch (error) {
+      console.error(error);
+      alert(
+        "No se pudo conectar con el servidor."
+      );
     }
   };
 

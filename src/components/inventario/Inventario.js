@@ -15,20 +15,13 @@ function Inventario({
 
   const [modo, setModo] = useState("consulta");
   const [indiceActual, setIndiceActual] = useState(-1);
+  const [codigoOriginal, setCodigoOriginal] = useState("");
   const [mensaje, setMensaje] = useState("");
 
   const codigoRef = useRef(null);
   const productoRef = useRef(null);
   const stockActualRef = useRef(null);
   const stockMinimoRef = useRef(null);
-
-  const obtenerFechaHora = () => {
-    const ahora = new Date();
-
-    return `${ahora.toLocaleDateString("es-PY")} ${ahora.toLocaleTimeString(
-      "es-PY"
-    )}`;
-  };
 
   useEffect(() => {
     if (modo === "consulta") {
@@ -44,6 +37,7 @@ function Inventario({
     setFechaActualizacion("");
     setMensaje("");
     setIndiceActual(-1);
+    setCodigoOriginal("");
   };
 
   const cargarInventario = (indice) => {
@@ -60,6 +54,7 @@ function Inventario({
     setFechaActualizacion(inventario.fechaActualizacion || "");
 
     setIndiceActual(indice);
+    setCodigoOriginal(inventario.codigo);
     setMensaje("");
     setModo("consulta");
   };
@@ -79,6 +74,7 @@ function Inventario({
       return;
     }
 
+    setCodigoOriginal(inventarios[indiceActual].codigo);
     setModo("editar");
     setMensaje("");
 
@@ -88,6 +84,17 @@ function Inventario({
   };
 
   const deshacer = () => {
+    if (modo === "editar" && indiceActual >= 0) {
+      cargarInventario(indiceActual);
+      return;
+    }
+
+    if (modo === "nuevo") {
+      limpiarFormulario();
+      setModo("consulta");
+      return;
+    }
+
     if (indiceActual >= 0) {
       cargarInventario(indiceActual);
     } else {
@@ -96,7 +103,7 @@ function Inventario({
     }
   };
 
-  const guardar = () => {
+  const validarFormulario = () => {
     setMensaje("");
 
     const codigoLimpio = codigo.trim().toUpperCase();
@@ -105,25 +112,31 @@ function Inventario({
     if (!codigoLimpio) {
       setMensaje("Ingrese el código del inventario.");
       codigoRef.current?.focus();
-      return;
+      return false;
+    }
+
+    if (codigoLimpio.length > 10) {
+      setMensaje("El código no puede superar los 10 caracteres.");
+      codigoRef.current?.focus();
+      return false;
     }
 
     if (!productoLimpio) {
       setMensaje("Seleccione un producto.");
       productoRef.current?.focus();
-      return;
+      return false;
     }
 
     if (stockActual === "") {
       setMensaje("Ingrese el stock actual.");
       stockActualRef.current?.focus();
-      return;
+      return false;
     }
 
     if (stockMinimo === "") {
       setMensaje("Ingrese el stock mínimo.");
       stockMinimoRef.current?.focus();
-      return;
+      return false;
     }
 
     const stockActualNumero = Number(stockActual);
@@ -133,18 +146,22 @@ function Inventario({
       !Number.isInteger(stockActualNumero) ||
       stockActualNumero < 0
     ) {
-      setMensaje("El stock actual debe ser un número entero mayor o igual a 0.");
+      setMensaje(
+        "El stock actual debe ser un número entero mayor o igual a 0."
+      );
       stockActualRef.current?.focus();
-      return;
+      return false;
     }
 
     if (
       !Number.isInteger(stockMinimoNumero) ||
       stockMinimoNumero < 0
     ) {
-      setMensaje("El stock mínimo debe ser un número entero mayor o igual a 0.");
+      setMensaje(
+        "El stock mínimo debe ser un número entero mayor o igual a 0."
+      );
       stockMinimoRef.current?.focus();
-      return;
+      return false;
     }
 
     if (stockMinimoNumero > stockActualNumero) {
@@ -152,7 +169,7 @@ function Inventario({
         "El stock mínimo no puede ser mayor que el stock actual."
       );
       stockMinimoRef.current?.focus();
-      return;
+      return false;
     }
 
     const codigoExiste = inventarios.some(
@@ -164,7 +181,7 @@ function Inventario({
     if (codigoExiste) {
       setMensaje(`El código ${codigoLimpio} ya existe.`);
       codigoRef.current?.focus();
-      return;
+      return false;
     }
 
     const productoExiste = productos.some(
@@ -174,7 +191,7 @@ function Inventario({
     if (!productoExiste) {
       setMensaje("El producto seleccionado no existe.");
       productoRef.current?.focus();
-      return;
+      return false;
     }
 
     const productoYaTieneInventario = inventarios.some(
@@ -184,38 +201,128 @@ function Inventario({
     );
 
     if (productoYaTieneInventario) {
-      setMensaje("El producto seleccionado ya posee un registro de inventario.");
+      setMensaje(
+        "El producto seleccionado ya posee un registro de inventario."
+      );
       productoRef.current?.focus();
-      return;
+      return false;
     }
 
-    const ahora = obtenerFechaHora();
+    return true;
+  };
 
-    const nuevoInventario = {
+  const guardar = async () => {
+    if (!validarFormulario()) return;
+
+    const codigoLimpio = codigo.trim().toUpperCase();
+    const productoLimpio = producto.trim();
+
+    const datosFormulario = {
       codigo: codigoLimpio,
       producto: productoLimpio,
-      stockActual: stockActualNumero,
-      stockMinimo: stockMinimoNumero,
-      fechaActualizacion: ahora,
+      stockActual: Number(stockActual),
+      stockMinimo: Number(stockMinimo),
     };
 
-    if (modo === "nuevo") {
-      setInventarios([...inventarios, nuevoInventario]);
+    try {
+      if (modo === "nuevo") {
+        const respuesta = await fetch(
+          "http://localhost:5000/api/inventario",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(datosFormulario),
+          }
+        );
 
-      setMensaje("Inventario registrado correctamente.");
-      setFechaActualizacion(ahora);
-      setIndiceActual(inventarios.length);
-      setModo("consulta");
-    } else if (modo === "editar") {
-      const nuevosInventarios = [...inventarios];
+        const texto = await respuesta.text();
 
-      nuevosInventarios[indiceActual] = nuevoInventario;
+        let datos = {};
 
-      setInventarios(nuevosInventarios);
+        try {
+          datos = JSON.parse(texto);
+        } catch {
+          datos = {};
+        }
 
-      setMensaje("Inventario actualizado correctamente.");
-      setFechaActualizacion(ahora);
-      setModo("consulta");
+        if (!respuesta.ok) {
+          setMensaje(
+            datos.mensaje || "Error al registrar el inventario."
+          );
+          return;
+        }
+
+        const nuevoInventario = {
+          codigo: datos.inventario.codigo,
+          producto: datos.inventario.producto,
+          stockActual: Number(datos.inventario.stockActual),
+          stockMinimo: Number(datos.inventario.stockMinimo),
+          fechaActualizacion: datos.inventario.fechaActualizacion,
+        };
+
+        setInventarios([...inventarios, nuevoInventario]);
+        setIndiceActual(inventarios.length);
+        setCodigoOriginal(nuevoInventario.codigo);
+        setFechaActualizacion(
+          nuevoInventario.fechaActualizacion || ""
+        );
+        setModo("consulta");
+        setMensaje("Inventario registrado correctamente.");
+      }
+
+      if (modo === "editar") {
+        const respuesta = await fetch(
+          `http://localhost:5000/api/inventario/${codigoOriginal}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(datosFormulario),
+          }
+        );
+
+        const texto = await respuesta.text();
+
+        let datos = {};
+
+        try {
+          datos = JSON.parse(texto);
+        } catch {
+          datos = {};
+        }
+
+        if (!respuesta.ok) {
+          setMensaje(
+            datos.mensaje || "Error al actualizar el inventario."
+          );
+          return;
+        }
+
+        const inventariosActualizados = [...inventarios];
+
+        inventariosActualizados[indiceActual] = {
+          codigo: datos.inventario.codigo,
+          producto: datos.inventario.producto,
+          stockActual: Number(datos.inventario.stockActual),
+          stockMinimo: Number(datos.inventario.stockMinimo),
+          fechaActualizacion:
+            datos.inventario.fechaActualizacion,
+        };
+
+        setInventarios(inventariosActualizados);
+        setCodigoOriginal(datos.inventario.codigo);
+        setFechaActualizacion(
+          datos.inventario.fechaActualizacion || ""
+        );
+        setModo("consulta");
+        setMensaje("Inventario actualizado correctamente.");
+      }
+    } catch (error) {
+      console.error(error);
+      setMensaje("No se pudo conectar con el servidor.");
     }
   };
 
@@ -289,6 +396,7 @@ function Inventario({
       <div className="form-header">
         <div>
           <label>Código de Inventario</label>
+
           <input
             ref={codigoRef}
             type="text"
@@ -309,6 +417,7 @@ function Inventario({
 
         <div>
           <label>Fecha de Actualización</label>
+
           <input
             type="text"
             value={fechaActualizacion}
@@ -333,11 +442,13 @@ function Inventario({
           >
             <option value="">Seleccione un producto</option>
 
-            {productos.map((item) => (
-              <option key={item.codigo} value={item.codigo}>
-                {item.codigo} - {item.nombre}
-              </option>
-            ))}
+            {productos
+              .filter((item) => item.estado === "Sí")
+              .map((item) => (
+                <option key={item.codigo} value={item.codigo}>
+                  {item.codigo} - {item.nombre}
+                </option>
+              ))}
           </select>
         </div>
 
@@ -391,16 +502,20 @@ function Inventario({
 
       <div className="botones-operacion">
         <button onClick={iniciarNuevo}>Nuevo</button>
+
         <button onClick={guardar} disabled={modo === "consulta"}>
           Guardar
         </button>
+
         <button
           onClick={iniciarEditar}
           disabled={indiceActual === -1}
         >
           Editar
         </button>
+
         <button onClick={deshacer}>Deshacer</button>
+
         <button onClick={imprimir}>Imprimir</button>
       </div>
 
@@ -428,7 +543,8 @@ function Inventario({
             <tbody>
               {inventarios.map((item, index) => {
                 const stockBajo =
-                  Number(item.stockActual) <= Number(item.stockMinimo);
+                  Number(item.stockActual) <=
+                  Number(item.stockMinimo);
 
                 return (
                   <tr
@@ -460,7 +576,9 @@ function Inventario({
                             : "stock-normal"
                         }
                       >
-                        {stockBajo ? "Stock bajo" : "Stock normal"}
+                        {stockBajo
+                          ? "Stock bajo"
+                          : "Stock normal"}
                       </span>
                     </td>
 

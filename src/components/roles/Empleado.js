@@ -29,6 +29,7 @@ function Empleado({
 
   const [modo, setModo] = useState("consulta");
   const [indiceActual, setIndiceActual] = useState(-1);
+  const [codigoOriginal, setCodigoOriginal] = useState("");
 
   const codigoRef = useRef(null);
 
@@ -104,6 +105,7 @@ function Empleado({
     setRol("");
     setDistrito("");
     setIndiceActual(-1);
+    setCodigoOriginal("");
   };
 
   // =========================
@@ -205,7 +207,7 @@ function Empleado({
   // GUARDAR
   // =========================
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     if (e) {
       e.preventDefault();
     }
@@ -222,7 +224,7 @@ function Empleado({
     }
 
     const nuevoEmpleado = {
-      codigo,
+      codigo: codigo.trim(),
       nombre: nombre.trim(),
       apellido: apellido.trim(),
       cedula: cedula.trim(),
@@ -234,15 +236,56 @@ function Empleado({
       distrito,
     };
 
-    setEmpleados([
-      ...empleados,
-      nuevoEmpleado,
-    ]);
+    try {
+      const respuesta = await fetch(
+        "http://localhost:5000/api/empleados",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(nuevoEmpleado),
+        }
+      );
 
-    alert("Empleado registrado correctamente.");
+      const texto = await respuesta.text();
 
-    limpiarFormulario();
-    setModo("consulta");
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al registrar el empleado."
+        );
+        return;
+      }
+
+      setEmpleados([
+        ...empleados,
+        datos.empleado || nuevoEmpleado,
+      ]);
+
+      alert("Empleado registrado correctamente.");
+
+      limpiarFormulario();
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(
+        "Error al registrar empleado:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // =========================
@@ -266,6 +309,8 @@ function Empleado({
     setContrasena(empleado.contrasena);
     setRol(empleado.rol);
     setDistrito(empleado.distrito);
+
+    setCodigoOriginal(empleado.codigo);
 
     setIndiceActual(indice);
     setModo("consulta");
@@ -312,6 +357,7 @@ function Empleado({
       return;
     }
 
+    setCodigoOriginal(codigo);
     setModo("editar");
 
     setTimeout(() => {
@@ -323,7 +369,11 @@ function Empleado({
   // ACTUALIZAR
   // =========================
 
-  const actualizar = () => {
+  const actualizar = async (e) => {
+    if (e) {
+      e.preventDefault();
+    }
+
     if (indiceActual === -1) {
       alert("Seleccione un empleado para editar.");
       return;
@@ -333,12 +383,8 @@ function Empleado({
       return;
     }
 
-    const empleadosActualizados = [
-      ...empleados,
-    ];
-
-    empleadosActualizados[indiceActual] = {
-      codigo,
+    const empleadoActualizado = {
+      codigo: codigo.trim(),
       nombre: nombre.trim(),
       apellido: apellido.trim(),
       cedula: cedula.trim(),
@@ -350,11 +396,66 @@ function Empleado({
       distrito,
     };
 
-    setEmpleados(empleadosActualizados);
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/empleados/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(empleadoActualizado),
+        }
+      );
 
-    alert("Empleado actualizado correctamente.");
+      const texto = await respuesta.text();
 
-    setModo("consulta");
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al actualizar el empleado."
+        );
+        return;
+      }
+
+      const empleadosActualizados = [
+        ...empleados,
+      ];
+
+      empleadosActualizados[indiceActual] =
+        datos.empleado || empleadoActualizado;
+
+      setEmpleados(empleadosActualizados);
+
+      setCodigoOriginal(
+        datos.empleado?.codigo ||
+          empleadoActualizado.codigo
+      );
+
+      alert(
+        "Empleado actualizado correctamente."
+      );
+
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(
+        "Error al actualizar empleado:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // =========================
@@ -485,7 +586,13 @@ function Empleado({
 
         <h2>Gestión de Empleados</h2>
 
-        <form onSubmit={modo === "nuevo" ? guardar : actualizar}>
+        <form
+          onSubmit={
+            modo === "editar"
+              ? actualizar
+              : guardar
+          }
+        >
 
           {/* CÓDIGO */}
 

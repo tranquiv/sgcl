@@ -18,6 +18,10 @@ function Empresa({
 
   const [indiceActual, setIndiceActual] = useState(-1);
 
+  // Código original para permitir modificar el código
+  const [codigoOriginal, setCodigoOriginal] =
+    useState("");
+
   // consulta | nuevo | editar
   const [modo, setModo] = useState("consulta");
 
@@ -40,7 +44,6 @@ function Empresa({
 
   // Verificar si el código ya existe
   // Se excluye el registro actualmente seleccionado
-  // para permitir editarlo sin marcarlo como duplicado.
   const codigoExiste = empresas.some(
     (empresa, index) =>
       empresa.codigo.toUpperCase() ===
@@ -92,6 +95,7 @@ function Empresa({
     setEstado("Sí");
 
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
@@ -103,7 +107,7 @@ function Empresa({
   // GUARDAR NUEVA EMPRESA
   // ==============================
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     if (e) {
       e.preventDefault();
     }
@@ -178,34 +182,86 @@ function Empresa({
       return;
     }
 
-    const nuevaEmpresa = {
-      codigo,
-      nombre: nombre.trim(),
-      ruc: ruc.trim(),
-      direccion: direccion.trim(),
-      telefono: telefono.trim(),
-      correo: correo.trim(),
-      distrito,
-      estado,
-    };
+    try {
+      const respuesta = await fetch(
+        "http://localhost:5000/api/empresas",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            ruc: ruc.trim(),
+            direccion: direccion.trim(),
+            telefono: telefono.trim(),
+            correo: correo.trim(),
+            distrito: distrito,
+            estado: estado,
+          }),
+        }
+      );
 
-    setEmpresas([
-      ...empresas,
-      nuevaEmpresa,
-    ]);
+      const texto = await respuesta.text();
 
-    alert("Empresa registrada correctamente.");
+      let datos = {};
 
-    setCodigo("");
-    setNombre("");
-    setRuc("");
-    setDireccion("");
-    setTelefono("");
-    setCorreo("");
-    setDistrito("");
-    setEstado("Sí");
-    setIndiceActual(-1);
-    setModo("consulta");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al guardar la empresa."
+        );
+        return;
+      }
+
+      const empresaGuardada =
+        datos.empresa || {
+          codigo: codigo.trim(),
+          nombre: nombre.trim(),
+          ruc: ruc.trim(),
+          direccion: direccion.trim(),
+          telefono: telefono.trim(),
+          correo: correo.trim(),
+          distrito: distrito,
+          estado: estado,
+        };
+
+      setEmpresas([
+        ...empresas,
+        empresaGuardada,
+      ]);
+
+      alert(
+        datos.mensaje ||
+          "Empresa registrada correctamente."
+      );
+
+      setCodigo("");
+      setNombre("");
+      setRuc("");
+      setDireccion("");
+      setTelefono("");
+      setCorreo("");
+      setDistrito("");
+      setEstado("Sí");
+      setIndiceActual(-1);
+      setCodigoOriginal("");
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // ==============================
@@ -217,12 +273,15 @@ function Empresa({
 
     setCodigo(empresa.codigo);
     setNombre(empresa.nombre);
-    setRuc(empresa.ruc);
-    setDireccion(empresa.direccion);
-    setTelefono(empresa.telefono);
-    setCorreo(empresa.correo);
-    setDistrito(empresa.distrito);
+    setRuc(empresa.ruc || "");
+    setDireccion(empresa.direccion || "");
+    setTelefono(empresa.telefono || "");
+    setCorreo(empresa.correo || "");
+    setDistrito(empresa.distrito || "");
     setEstado(empresa.estado || "Sí");
+
+    // Guardamos el código original
+    setCodigoOriginal(empresa.codigo);
 
     setIndiceActual(indice);
     setModo("consulta");
@@ -269,6 +328,10 @@ function Empresa({
       return;
     }
 
+    setCodigoOriginal(
+      empresas[indiceActual].codigo
+    );
+
     setModo("editar");
 
     setTimeout(() => {
@@ -280,7 +343,7 @@ function Empresa({
   // ACTUALIZAR
   // ==============================
 
-  const actualizar = (e) => {
+  const actualizar = async (e) => {
     if (e) {
       e.preventDefault();
     }
@@ -360,28 +423,87 @@ function Empresa({
       return;
     }
 
-    const empresasActualizadas = [
-      ...empresas,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/empresas/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            ruc: ruc.trim(),
+            direccion: direccion.trim(),
+            telefono: telefono.trim(),
+            correo: correo.trim(),
+            distrito: distrito,
+          }),
+        }
+      );
 
-    empresasActualizadas[indiceActual] = {
-      codigo,
-      nombre: nombre.trim(),
-      ruc: ruc.trim(),
-      direccion: direccion.trim(),
-      telefono: telefono.trim(),
-      correo: correo.trim(),
-      distrito,
-      estado,
-    };
+      const texto = await respuesta.text();
 
-    setEmpresas(empresasActualizadas);
+      let datos = {};
 
-    alert(
-      "Datos de la empresa actualizados correctamente."
-    );
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
 
-    setModo("consulta");
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al modificar la empresa."
+        );
+        return;
+      }
+
+      const empresaActualizada =
+        datos.empresa || {
+          codigo: codigo.trim(),
+          nombre: nombre.trim(),
+          ruc: ruc.trim(),
+          direccion: direccion.trim(),
+          telefono: telefono.trim(),
+          correo: correo.trim(),
+          distrito: distrito,
+          estado: estado,
+        };
+
+      const empresasActualizadas = [
+        ...empresas,
+      ];
+
+      empresasActualizadas[indiceActual] =
+        empresaActualizada;
+
+      setEmpresas(empresasActualizadas);
+
+      setCodigoOriginal(
+        empresaActualizada.codigo
+      );
+
+      setEstado(
+        empresaActualizada.estado || estado
+      );
+
+      alert(
+        datos.mensaje ||
+          "Datos de la empresa actualizados correctamente."
+      );
+
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // ==============================
@@ -408,6 +530,7 @@ function Empresa({
       setEstado("Sí");
 
       setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
 
       return;
@@ -420,7 +543,7 @@ function Empresa({
   // ACTIVAR / DESACTIVAR
   // ==============================
 
-  const activarDesactivar = () => {
+  const activarDesactivar = async () => {
     if (indiceActual === -1) {
       alert(
         "Seleccione una empresa para activar o desactivar."
@@ -431,22 +554,62 @@ function Empresa({
     const nuevoEstado =
       estado === "Sí" ? "No" : "Sí";
 
-    const empresasActualizadas = [
-      ...empresas,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/empresas/${codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
 
-    empresasActualizadas[indiceActual] = {
-      ...empresasActualizadas[indiceActual],
-      estado: nuevoEstado,
-    };
+      const texto = await respuesta.text();
 
-    setEmpresas(empresasActualizadas);
-    setEstado(nuevoEstado);
+      let datos = {};
 
-    if (nuevoEstado === "Sí") {
-      alert("Empresa activada correctamente.");
-    } else {
-      alert("Empresa desactivada correctamente.");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al cambiar el estado."
+        );
+        return;
+      }
+
+      const empresasActualizadas = [
+        ...empresas,
+      ];
+
+      empresasActualizadas[indiceActual] = {
+        ...empresasActualizadas[indiceActual],
+        estado: nuevoEstado,
+      };
+
+      setEmpresas(empresasActualizadas);
+      setEstado(nuevoEstado);
+
+      if (nuevoEstado === "Sí") {
+        alert("Empresa activada correctamente.");
+      } else {
+        alert("Empresa desactivada correctamente.");
+      }
+
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
     }
   };
 

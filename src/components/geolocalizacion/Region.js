@@ -7,12 +7,13 @@ function Region({ regiones, setRegiones, onVolver }) {
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
-
-  // CONSULTA / NUEVO / EDITAR
   const [modo, setModo] = useState("consulta");
 
-  // Referencia al campo Código
   const codigoRef = useRef(null);
+  const nombreRef = useRef(null);
+
+  const [codigoOriginal, setCodigoOriginal] = useState("");
+  const [errores, setErrores] = useState({});
 
   const [fecha] = useState(
     new Date().toLocaleDateString("es-PY")
@@ -25,560 +26,878 @@ function Region({ regiones, setRegiones, onVolver }) {
     })
   );
 
-  // ==========================================
-  // ESTADOS DEL FORMULARIO
-  // ==========================================
-
   const formularioActivo =
     modo === "nuevo" || modo === "editar";
 
-  // ==========================================
-  // VERIFICAR CÓDIGO REPETIDO
-  // ==========================================
+  // ============================================================
+  // VALIDACIÓN DE CÓDIGO DUPLICADO
+  // ============================================================
 
   const codigoExiste = regiones.some(
     (region, index) =>
-      region.codigo.toUpperCase() === codigo.toUpperCase() &&
+      String(region.codigo).toUpperCase() === codigo.toUpperCase() &&
       index !== indiceActual
   );
 
-  // Código válido
-  const codigoValido =
-    codigo.length === 4 && !codigoExiste;
+  // ============================================================
+  // VALIDACIÓN DE CÓDIGO
+  // ============================================================
 
-  // ==========================================
-  // CONTROLAR CÓDIGO
-  // ==========================================
+  const codigoValido =
+    codigo.length === 1 &&
+    /^[A-Z0-9]$/.test(codigo) &&
+    !codigoExiste;
 
   const manejarCodigo = (e) => {
-    const valor = e.target.value
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "");
+    let valor = e.target.value;
 
-    const nuevoCodigo = valor.slice(0, 4);
+    // Convertir a mayúsculas
+    valor = valor.toUpperCase();
 
-    setCodigo(nuevoCodigo);
+    // Permitir solamente letras y números
+    valor = valor.replace(/[^A-Z0-9]/g, "");
 
-    // Si cambia el código, limpiar nombre
-    if (nuevoCodigo.length !== 4) {
+    // Máximo 1 carácter
+    valor = valor.slice(0, 1);
+
+    setCodigo(valor);
+
+    // Si el código todavía no está completo,
+    // se limpia el nombre para obligar a validarlo nuevamente.
+    if (valor.length !== 1) {
       setNombre("");
+    }
+
+    // Limpiar solamente el error del código mientras se escribe
+    setErrores((prev) => ({
+      ...prev,
+      codigo: "",
+    }));
+  };
+
+  // ============================================================
+  // VALIDAR CÓDIGO AL SALIR DEL CAMPO
+  // ============================================================
+
+  const validarCodigoAlSalir = () => {
+    if (!formularioActivo) return;
+
+    let mensaje = "";
+
+    if (codigo.length === 0) {
+      mensaje = "El código es obligatorio.";
+    } else if (codigo.length !== 1) {
+      mensaje = "El código debe tener 1 carácter.";
+    } else if (!/^[A-Z0-9]$/.test(codigo)) {
+      mensaje = "El código solo puede contener letras y números.";
+    } else if (codigoExiste) {
+      mensaje = `El código de región "${codigo}" ya existe.`;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      codigo: mensaje,
+    }));
+  };
+
+  // ============================================================
+  // VALIDAR CÓDIGO ANTES DE PERMITIR PASAR AL NOMBRE
+  // ============================================================
+
+  const validarCodigoParaMover = () => {
+    let mensaje = "";
+
+    if (codigo.length === 0) {
+      mensaje = "El código es obligatorio.";
+    } else if (codigo.length !== 1) {
+      mensaje = "El código debe tener 1 carácter.";
+    } else if (!/^[A-Z0-9]$/.test(codigo)) {
+      mensaje = "El código solo puede contener letras y números.";
+    } else if (codigoExiste) {
+      mensaje = `El código de región "${codigo}" ya existe.`;
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: mensaje,
+      }));
+
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
+
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      codigo: "",
+    }));
+
+    return true;
+  };
+
+  // ============================================================
+  // INTENTO DE ENTRAR AL CAMPO NOMBRE
+  // ============================================================
+
+  const manejarIntentoNombre = (e) => {
+    if (!formularioActivo) return;
+
+    const codigoCorrecto = validarCodigoParaMover();
+
+    if (!codigoCorrecto) {
+      e.preventDefault();
+
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
     }
   };
 
-  // ==========================================
+  // ============================================================
+  // VALIDACIÓN DE NOMBRE
+  // ============================================================
+
+  const validarNombreAlSalir = () => {
+    if (!formularioActivo) return;
+
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio.",
+      }));
+    } else {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "",
+      }));
+    }
+  };
+
+  const validarNombreParaMover = () => {
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio.",
+      }));
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      nombre: "",
+    }));
+
+    return true;
+  };
+
+  // ============================================================
+  // INTENTO DE ENTRAR AL ESTADO
+  // ============================================================
+
+  const manejarIntentoEstado = (e) => {
+    if (!formularioActivo) return;
+
+    const codigoCorrecto = validarCodigoParaMover();
+
+    if (!codigoCorrecto) {
+      e.preventDefault();
+
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
+
+      return;
+    }
+
+    const nombreCorrecto = validarNombreParaMover();
+
+    if (!nombreCorrecto) {
+      e.preventDefault();
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+    }
+  };
+
+  // ============================================================
+  // VALIDACIÓN CON TAB / ENTER EN CÓDIGO
+  // ============================================================
+
+  const validarCodigo = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+      return;
+    }
+
+    const codigoCorrecto = validarCodigoParaMover();
+
+    if (!codigoCorrecto) {
+      e.preventDefault();
+
+      alert(
+        codigo.length === 0
+          ? "Debe ingresar un código."
+          : codigoExiste
+          ? `El código de región "${codigo}" ya existe.`
+          : "El código debe tener exactamente 1 carácter."
+      );
+
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
+
+      return;
+    }
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+    }
+  };
+
+  // ============================================================
+  // VALIDACIÓN CON TAB / ENTER EN NOMBRE
+  // ============================================================
+
+  const validarNombre = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+      return;
+    }
+
+    if (!nombre.trim()) {
+      e.preventDefault();
+
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio.",
+      }));
+
+      alert("Debe ingresar el nombre de la región.");
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+
+      return;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      nombre: "",
+    }));
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+
+      document.getElementById("estado")?.focus();
+    }
+  };
+
+  // ============================================================
   // NUEVO
-  // ==========================================
+  // ============================================================
 
   const nuevo = () => {
     setCodigo("");
     setNombre("");
     setEstado("Sí");
+    setErrores({});
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
       codigoRef.current?.focus();
-    }, 0);
+    }, 100);
   };
 
-  // ==========================================
+  // ============================================================
   // GUARDAR
-  // ==========================================
+  // ============================================================
 
-  const guardar = (e) => {
-    if (e) {
-      e.preventDefault();
+  const guardar = async () => {
+    let erroresValidacion = {};
+
+    if (!codigo || codigo.length !== 1) {
+      erroresValidacion.codigo =
+        "El código debe tener exactamente 1 carácter.";
     }
 
-    // Solo guardar en modo nuevo
-    if (modo !== "nuevo") {
-      alert("Presione Nuevo para registrar una nueva región.");
-      return;
+    if (!nombre.trim()) {
+      erroresValidacion.nombre =
+        "El nombre es obligatorio.";
     }
 
-    // Código vacío
-    if (!codigo || codigo.trim() === "") {
-      alert(
-        "El campo Código de Región no puede quedar vacío."
-      );
-      codigoRef.current?.focus();
-      return;
-    }
-
-    // Longitud
-    if (codigo.length !== 4) {
-      alert(
-        "El código de región debe tener exactamente 4 caracteres."
-      );
-      codigoRef.current?.focus();
-      return;
-    }
-
-    // Código repetido
     if (codigoExiste) {
-      alert(`El código de región "${codigo}" ya existe.`);
-      codigoRef.current?.focus();
+      erroresValidacion.codigo =
+        `El código de región "${codigo}" ya existe.`;
+    }
+
+    if (Object.keys(erroresValidacion).length > 0) {
+      setErrores(erroresValidacion);
+
+      if (erroresValidacion.codigo) {
+        codigoRef.current?.focus();
+      } else if (erroresValidacion.nombre) {
+        nombreRef.current?.focus();
+      }
+
       return;
     }
 
-    // Nombre vacío
-    if (!nombre || nombre.trim() === "") {
-      alert(
-        "El campo Nombre de Región no puede quedar vacío."
+    try {
+      const respuesta = await fetch(
+        "http://localhost:5000/api/regiones",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo,
+            nombre,
+            estado,
+          }),
+        }
       );
-      return;
+
+      const datos = await respuesta.json();
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "No se pudo guardar la región."
+        );
+        return;
+      }
+
+      setRegiones((prev) => [
+        ...prev,
+        datos.region || {
+          codigo,
+          nombre,
+          estado,
+        },
+      ]);
+
+      alert("Región guardada correctamente.");
+
+      setModo("consulta");
+      setErrores({});
+    } catch (error) {
+      console.error(error);
+      alert(
+        "No se pudo conectar con el servidor."
+      );
     }
-
-    // Estado
-    if (!estado || estado.trim() === "") {
-      alert("Debe seleccionar un estado.");
-      return;
-    }
-
-    const nuevaRegion = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      estado: estado,
-    };
-
-    setRegiones([...regiones, nuevaRegion]);
-
-    alert("Región guardada correctamente.");
-
-    // Volver a modo consulta
-    setModo("consulta");
-    setIndiceActual(-1);
-    setCodigo("");
-    setNombre("");
-    setEstado("Sí");
   };
 
-  // ==========================================
+  // ============================================================
   // CARGAR REGIÓN
-  // ==========================================
+  // ============================================================
 
   const cargarRegion = (indice) => {
+    if (
+      indice < 0 ||
+      indice >= regiones.length
+    ) {
+      return;
+    }
+
     const region = regiones[indice];
 
     setCodigo(region.codigo);
     setNombre(region.nombre);
-    setEstado(region.estado);
+    setEstado(region.estado || "Sí");
     setIndiceActual(indice);
-
-    // Siempre queda en consulta
+    setCodigoOriginal(region.codigo);
+    setErrores({});
     setModo("consulta");
   };
 
-  // ==========================================
+  // ============================================================
   // PRIMERO
-  // ==========================================
+  // ============================================================
 
   const primero = () => {
-    if (regiones.length > 0) {
-      cargarRegion(0);
-    }
+    if (regiones.length === 0) return;
+
+    cargarRegion(0);
   };
 
-  // ==========================================
+  // ============================================================
   // ANTERIOR
-  // ==========================================
+  // ============================================================
 
   const anterior = () => {
+    if (regiones.length === 0) return;
+
     if (indiceActual > 0) {
       cargarRegion(indiceActual - 1);
     }
   };
 
-  // ==========================================
+  // ============================================================
   // SIGUIENTE
-  // ==========================================
+  // ============================================================
 
   const siguiente = () => {
-    if (indiceActual < regiones.length - 1) {
+    if (regiones.length === 0) return;
+
+    if (
+      indiceActual < regiones.length - 1
+    ) {
       cargarRegion(indiceActual + 1);
     }
   };
 
-  // ==========================================
+  // ============================================================
   // ÚLTIMO
-  // ==========================================
+  // ============================================================
 
   const ultimo = () => {
-    if (regiones.length > 0) {
-      cargarRegion(regiones.length - 1);
-    }
+    if (regiones.length === 0) return;
+
+    cargarRegion(regiones.length - 1);
   };
 
-  // ==========================================
+  // ============================================================
   // EDITAR
-  // ==========================================
+  // ============================================================
 
   const editar = () => {
     if (indiceActual === -1) {
-      alert("Seleccione una región para editar.");
+      alert(
+        "Debe seleccionar una región para editar."
+      );
       return;
     }
 
+    setCodigoOriginal(codigo);
     setModo("editar");
+    setErrores({});
 
     setTimeout(() => {
       codigoRef.current?.focus();
-    }, 0);
+    }, 100);
   };
 
-  // ==========================================
-  // ACTUALIZAR REGIÓN
-  // ==========================================
+  // ============================================================
+  // ACTUALIZAR
+  // ============================================================
 
-  const actualizar = () => {
-    if (modo !== "editar") {
+  const actualizar = async () => {
+    let erroresValidacion = {};
+
+    if (!codigo || codigo.length !== 1) {
+      erroresValidacion.codigo =
+        "El código debe tener exactamente 1 carácter.";
+    }
+
+    if (!nombre.trim()) {
+      erroresValidacion.nombre =
+        "El nombre es obligatorio.";
+    }
+
+    const codigoDuplicado = regiones.some(
+      (region, index) =>
+        String(region.codigo).toUpperCase() ===
+          codigo.toUpperCase() &&
+        index !== indiceActual
+    );
+
+    if (codigoDuplicado) {
+      erroresValidacion.codigo =
+        `El código de región "${codigo}" ya existe.`;
+    }
+
+    if (Object.keys(erroresValidacion).length > 0) {
+      setErrores(erroresValidacion);
+
+      if (erroresValidacion.codigo) {
+        codigoRef.current?.focus();
+      } else if (erroresValidacion.nombre) {
+        nombreRef.current?.focus();
+      }
+
       return;
     }
 
-    // Código vacío
-    if (!codigo || codigo.trim() === "") {
-      alert(
-        "El campo Código de Región no puede quedar vacío."
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/regiones/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo,
+            nombre,
+            estado,
+          }),
+        }
       );
-      codigoRef.current?.focus();
-      return;
-    }
 
-    // Longitud
-    if (codigo.length !== 4) {
+      const texto = await respuesta.text();
+
+      let datos = {};
+
+      try {
+        datos = texto ? JSON.parse(texto) : {};
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "No se pudo actualizar la región."
+        );
+        return;
+      }
+
+      const regionesActualizadas = [
+        ...regiones,
+      ];
+
+      regionesActualizadas[indiceActual] =
+        datos.region || {
+          codigo,
+          nombre,
+          estado,
+        };
+
+      setRegiones(regionesActualizadas);
+
+      setCodigoOriginal(codigo);
+
       alert(
-        "El código de región debe tener exactamente 4 caracteres."
+        "Región actualizada correctamente."
       );
-      codigoRef.current?.focus();
-      return;
-    }
 
-    // Código repetido
-    if (codigoExiste) {
-      alert(`El código de región "${codigo}" ya existe.`);
-      codigoRef.current?.focus();
-      return;
-    }
-
-    // Nombre vacío
-    if (!nombre || nombre.trim() === "") {
+      setModo("consulta");
+      setErrores({});
+    } catch (error) {
+      console.error(error);
       alert(
-        "El campo Nombre de Región no puede quedar vacío."
+        "No se pudo conectar con el servidor."
       );
-      return;
     }
-
-    // Estado
-    if (!estado || estado.trim() === "") {
-      alert("Debe seleccionar un estado.");
-      return;
-    }
-
-    const regionesActualizadas = [...regiones];
-
-    regionesActualizadas[indiceActual] = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      estado: estado,
-    };
-
-    setRegiones(regionesActualizadas);
-
-    alert("Región modificada correctamente.");
-
-    setModo("consulta");
   };
 
-  // ==========================================
+  // ============================================================
   // DESHACER
-  // ==========================================
+  // ============================================================
 
   const deshacer = () => {
-    // Si estamos editando
     if (modo === "editar" && indiceActual !== -1) {
-      cargarRegion(indiceActual);
-      return;
-    }
+      const region = regiones[indiceActual];
 
-    // Si estamos creando
-    if (modo === "nuevo") {
+      setCodigo(region.codigo);
+      setNombre(region.nombre);
+      setEstado(region.estado || "Sí");
+    } else {
       setCodigo("");
       setNombre("");
       setEstado("Sí");
-      setIndiceActual(-1);
-      setModo("consulta");
-      return;
     }
 
-    alert("No hay cambios para deshacer.");
+    setErrores({});
+    setModo("consulta");
   };
 
-  // ==========================================
+  // ============================================================
   // ACTIVAR / DESACTIVAR
-  // ==========================================
+  // ============================================================
 
-  const activarDesactivar = () => {
+  const activarDesactivar = async () => {
     if (indiceActual === -1) {
-      alert("Seleccione una región.");
+      alert(
+        "Debe seleccionar una región."
+      );
       return;
     }
 
-    const nuevoEstado = estado === "Sí" ? "No" : "Sí";
+    const nuevoEstado =
+      estado === "Sí" ? "No" : "Sí";
 
-    const regionesActualizadas = [...regiones];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/regiones/${codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
 
-    regionesActualizadas[indiceActual] = {
-      ...regionesActualizadas[indiceActual],
-      estado: nuevoEstado,
-    };
+      const datos = await respuesta.json();
 
-    setRegiones(regionesActualizadas);
-    setEstado(nuevoEstado);
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "No se pudo cambiar el estado."
+        );
+        return;
+      }
 
-    alert(
-      nuevoEstado === "Sí"
-        ? "Región activada correctamente."
-        : "Región desactivada correctamente."
-    );
+      const regionesActualizadas = [
+        ...regiones,
+      ];
+
+      regionesActualizadas[indiceActual] =
+        datos.region || {
+          ...regiones[indiceActual],
+          estado: nuevoEstado,
+        };
+
+      setRegiones(regionesActualizadas);
+      setEstado(nuevoEstado);
+
+      alert(
+        `Región ${
+          nuevoEstado === "Sí"
+            ? "activada"
+            : "desactivada"
+        } correctamente.`
+      );
+    } catch (error) {
+      console.error(error);
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
-  // ==========================================
+  // ============================================================
   // IMPRIMIR
-  // ==========================================
+  // ============================================================
 
   const imprimir = () => {
     window.print();
   };
 
-  // ==========================================
+  // ============================================================
   // VOLVER
-  // ==========================================
+  // ============================================================
 
   const volver = () => {
-    if (modo === "nuevo" || modo === "editar") {
-      const confirmar = window.confirm(
-        "Hay cambios sin finalizar. ¿Desea volver sin guardar?"
-      );
-
-      if (!confirmar) {
-        return;
-      }
-    }
-
     if (onVolver) {
       onVolver();
     }
   };
 
-  // ==========================================
+  // ============================================================
   // RENDER
-  // ==========================================
+  // ============================================================
 
   return (
     <div className="region-container">
 
-      {/* ======================================
-          ENCABEZADO
-      ====================================== */}
+      {/* ENCABEZADO */}
 
       <div className="form-header">
-
         <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
+          <strong>Datos de la Empresa</strong>
+          <p>Librería Ciclo</p>
         </div>
 
         <div>
-          <strong>MÓDULO</strong>
-          <p>Geolocalización - Regiones</p>
+          <strong>Módulo</strong>
+          <p>Localización</p>
         </div>
 
         <div>
-          <strong>FECHA</strong>
+          <strong>Fecha</strong>
           <p>{fecha}</p>
         </div>
 
         <div>
-          <strong>HORA</strong>
+          <strong>Hora</strong>
           <p>{hora}</p>
         </div>
-
       </div>
 
-      {/* ======================================
-          FORMULARIO
-      ====================================== */}
+      {/* FORMULARIO */}
 
       <div className="region-formulario">
 
         <h2>Registro de Regiones</h2>
 
-        <form onSubmit={guardar}>
+        {/* CÓDIGO */}
 
-          {/* CÓDIGO */}
+        <div className="campo">
+          <label htmlFor="codigo">
+            Código:
+          </label>
 
-          <div className="campo">
+          <input
+            ref={codigoRef}
+            id="codigo"
+            type="text"
+            inputMode="text"
+            value={codigo}
+            onChange={manejarCodigo}
+            onKeyDown={validarCodigo}
+            onBlur={validarCodigoAlSalir}
+            placeholder="Ej: A"
+            maxLength={1}
+            disabled={!formularioActivo}
+            className={
+              errores.codigo
+                ? "campo-error"
+                : ""
+            }
+          />
 
-            <label htmlFor="codigo">
-              Código de Región
-            </label>
+          {/* VALIDACIÓN EN TIEMPO REAL DEL CÓDIGO */}
 
-            <input
-              ref={codigoRef}
-              id="codigo"
-              type="text"
-              value={codigo}
-              onChange={manejarCodigo}
-              placeholder="Ej: REG1"
-              maxLength={4}
-              disabled={!formularioActivo}
-            />
+          {formularioActivo &&
+            codigo.length === 0 && (
+              <small className="mensaje">
+                El código debe tener 1 carácter.
+              </small>
+            )}
 
-            {formularioActivo &&
-              codigo.length > 0 &&
-              codigo.length < 4 && (
-                <small className="mensaje">
-                  El código debe tener 4 caracteres.
-                </small>
-              )}
+          {formularioActivo &&
+            codigo.length === 1 &&
+            codigoExiste && (
+              <small className="error">
+                ⚠ El código de región "{codigo}" ya existe.
+              </small>
+            )}
 
-            {formularioActivo &&
-              codigoExiste &&
-              codigo.length === 4 && (
-                <small className="error">
-                  ⚠ El código "{codigo}" ya existe.
-                </small>
-              )}
-
-            {formularioActivo && codigoValido && (
+          {formularioActivo &&
+            codigo.length === 1 &&
+            !codigoExiste &&
+            /^[A-Z0-9]$/.test(codigo) && (
               <small className="mensaje">
                 ✓ Código disponible.
               </small>
             )}
 
-          </div>
-
-          {/* NOMBRE */}
-
-          <div className="campo">
-
-            <label htmlFor="nombre">
-              Nombre de Región
-            </label>
-
-            <input
-              id="nombre"
-              type="text"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              placeholder={
-                codigoValido
-                  ? "Ej: Oriental"
-                  : "Primero valide el código"
-              }
-              maxLength={100}
-              disabled={!formularioActivo || !codigoValido}
-            />
-
-            {!formularioActivo && (
-              <small className="mensaje">
-                Presione "Nuevo" o "Editar" para modificar los datos.
+          {errores.codigo &&
+            !(
+              codigo.length === 1 &&
+              codigoExiste
+            ) && (
+              <small className="error">
+                ⚠ {errores.codigo}
               </small>
             )}
 
-            {formularioActivo && !codigoValido && (
-              <small className="mensaje">
-                Complete un código válido de 4 caracteres para habilitar este campo.
-              </small>
-            )}
-
-            {formularioActivo &&
-              codigoValido &&
-              nombre.length > 0 &&
-              nombre.trim() === "" && (
-                <small className="error">
-                  ⚠ El campo Nombre de Región no puede estar vacío.
-                </small>
-              )}
-
-            {formularioActivo && codigoValido && (
-              <small className="contador">
-                {nombre.length}/100 caracteres
-              </small>
-            )}
-
+          <div className="contador">
+            {codigo.length}/1
           </div>
+        </div>
 
-          {/* ESTADO */}
+        {/* NOMBRE */}
 
-          <div className="campo">
+        <div className="campo">
+          <label htmlFor="nombre">
+            Nombre:
+          </label>
 
-            <label htmlFor="estado">
-              Estado
-            </label>
+          <input
+            ref={nombreRef}
+            id="nombre"
+            type="text"
+            value={nombre}
+            onChange={(e) => {
+              setNombre(e.target.value);
 
-            <select
-              id="estado"
-              value={estado}
-              onChange={(e) => setEstado(e.target.value)}
-              disabled={!formularioActivo || !codigoValido}
-            >
-              <option value="Sí">Sí</option>
-              <option value="No">No</option>
-            </select>
+              setErrores((prev) => ({
+                ...prev,
+                nombre: "",
+              }));
+            }}
+            onKeyDown={validarNombre}
+            onBlur={validarNombreAlSalir}
+            onMouseDown={manejarIntentoNombre}
+            placeholder={
+              codigoValido
+                ? "Ej: Oriental"
+                : "Primero valide el código"
+            }
+            maxLength={100}
+            disabled={!formularioActivo}
+            className={
+              errores.nombre
+                ? "campo-error"
+                : ""
+            }
+          />
 
+          {errores.nombre && (
+            <small className="error">
+              ⚠ {errores.nombre}
+            </small>
+          )}
+
+          <div className="contador">
+            {nombre.length}/100
           </div>
+        </div>
 
-        </form>
+        {/* ESTADO */}
 
+        <div className="campo">
+          <label htmlFor="estado">
+            Estado:
+          </label>
+
+          <select
+            id="estado"
+            value={estado}
+            onChange={(e) =>
+              setEstado(e.target.value)
+            }
+            onMouseDown={manejarIntentoEstado}
+            disabled={!formularioActivo}
+          >
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
       </div>
 
-      {/* ======================================
-          NAVEGACIÓN DE REGISTROS
-      ====================================== */}
+      {/* BOTONES DE NAVEGACIÓN */}
 
       <div className="botones-navegacion">
-
-        <button
-          onClick={primero}
-          disabled={regiones.length === 0}
-        >
-          ⏮ Primero
+        <button onClick={primero}>
+          Primero
         </button>
 
-        <button
-          onClick={anterior}
-          disabled={
-            regiones.length === 0 ||
-            indiceActual <= 0
-          }
-        >
-          ◀ Anterior
+        <button onClick={anterior}>
+          Anterior
         </button>
 
-        <button
-          onClick={siguiente}
-          disabled={
-            regiones.length === 0 ||
-            indiceActual === -1 ||
-            indiceActual >= regiones.length - 1
-          }
-        >
-          Siguiente ▶
+        <button onClick={siguiente}>
+          Siguiente
         </button>
 
-        <button
-          onClick={ultimo}
-          disabled={regiones.length === 0}
-        >
-          Último ⏭
+        <button onClick={ultimo}>
+          Último
         </button>
-
       </div>
 
-      {/* ======================================
-          OPERACIONES
-      ====================================== */}
+      {/* BOTONES DE OPERACIÓN */}
 
       <div className="botones-operacion">
 
@@ -592,10 +911,7 @@ function Region({ regiones, setRegiones, onVolver }) {
               ? actualizar
               : guardar
           }
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
+          disabled={!formularioActivo}
         >
           Guardar
         </button>
@@ -604,8 +920,7 @@ function Region({ regiones, setRegiones, onVolver }) {
           onClick={editar}
           disabled={
             indiceActual === -1 ||
-            modo === "nuevo" ||
-            modo === "editar"
+            formularioActivo
           }
         >
           Editar
@@ -613,10 +928,7 @@ function Region({ regiones, setRegiones, onVolver }) {
 
         <button
           onClick={deshacer}
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
+          disabled={!formularioActivo}
         >
           Deshacer
         </button>
@@ -625,124 +937,75 @@ function Region({ regiones, setRegiones, onVolver }) {
           onClick={activarDesactivar}
           disabled={indiceActual === -1}
         >
-          {estado === "Sí"
-            ? "Desactivar"
-            : "Activar"}
+          Activar/Desactivar
+        </button>
+
+        <button onClick={imprimir}>
+          Imprimir
+        </button>
+
+        <button
+          className="btn-salir"
+          onClick={volver}
+        >
+          Salir
         </button>
 
       </div>
 
-      {/* ======================================
-          LISTADO
-      ====================================== */}
+      {/* LISTADO */}
 
       <div className="region-listado">
 
-        <div className="listado-header">
-
-          <div>
-            <h2>Regiones Registradas</h2>
-
-            <p>
-              Seleccione un registro para consultar sus datos.
-            </p>
-          </div>
-
-          <button
-            className="btn-imprimir"
-            onClick={imprimir}
-            disabled={regiones.length === 0}
-          >
-            🖨 Imprimir listado
-          </button>
-
-        </div>
+        <h2>Listado de Regiones</h2>
 
         {regiones.length === 0 ? (
-
-          <div className="lista-vacia">
-            <p>No hay regiones registradas.</p>
-            <small>
-              Presione "Nuevo" para registrar la primera región.
-            </small>
-          </div>
-
+          <p>
+            No hay regiones registradas.
+          </p>
         ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
 
-          <div className="tabla-contenedor">
-
-            <table>
-
-              <thead>
-
-                <tr>
-                  <th>#</th>
-                  <th>Código</th>
-                  <th>Nombre</th>
-                  <th>Estado</th>
-                </tr>
-
-              </thead>
-
-              <tbody>
-
-                {regiones.map((region, index) => (
-
+            <tbody>
+              {regiones.map(
+                (region, index) => (
                   <tr
-                    key={region.codigo}
-                    onClick={() => cargarRegion(index)}
+                    key={index}
+                    onClick={() =>
+                      cargarRegion(index)
+                    }
                     className={
-                      indiceActual === index
+                      index === indiceActual
                         ? "fila-seleccionada"
                         : ""
                     }
                   >
-
-                    <td>{index + 1}</td>
-                    <td>{region.codigo}</td>
-                    <td>{region.nombre}</td>
-
                     <td>
-                      <span
-                        className={
-                          region.estado === "Sí"
-                            ? "estado-activo"
-                            : "estado-inactivo"
-                        }
-                      >
-                        {region.estado}
-                      </span>
+                      {region.codigo}
                     </td>
 
+                    <td>
+                      {region.nombre}
+                    </td>
+
+                    <td>
+                      {region.estado}
+                    </td>
                   </tr>
-
-                ))}
-
-              </tbody>
-
-            </table>
-
-          </div>
-
+                )
+              )}
+            </tbody>
+          </table>
         )}
 
       </div>
-
-      {/* ======================================
-          VOLVER
-      ====================================== */}
-
-      <div className="boton-volver">
-
-        <button
-          className="btn-volver"
-          onClick={volver}
-        >
-          ← Volver
-        </button>
-
-      </div>
-
     </div>
   );
 }

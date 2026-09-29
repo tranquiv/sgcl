@@ -21,6 +21,8 @@ function Proveedor({
   const [distrito, setDistrito] = useState("");
   const [estado, setEstado] = useState("Sí");
 
+  const [codigoOriginal, setCodigoOriginal] = useState("");
+
   const [indiceActual, setIndiceActual] = useState(-1);
   const [modo, setModo] = useState("consulta");
 
@@ -89,6 +91,7 @@ function Proveedor({
     setCorreo("");
     setDistrito("");
     setEstado("Sí");
+    setCodigoOriginal("");
 
     setIndiceActual(-1);
     setModo("nuevo");
@@ -104,7 +107,7 @@ function Proveedor({
   // GUARDAR
   // =========================
 
-  const guardar = () => {
+  const guardar = async () => {
 
     if (modo !== "nuevo") {
       alert("Debe seleccionar Nuevo para registrar un proveedor.");
@@ -170,35 +173,86 @@ function Proveedor({
       return;
     }
 
-    const nuevoProveedor = {
-      codigo,
-      nombre: nombre.trim(),
-      ruc: ruc.trim(),
-      direccion: direccion.trim(),
-      telefono: telefono.trim(),
-      correo: correo.trim(),
-      distrito,
-      estado,
-    };
+    try {
 
-    setProveedores([
-      ...proveedores,
-      nuevoProveedor
-    ]);
+      const respuesta = await fetch(
+        "http://localhost:5000/api/proveedores",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo,
+            nombre: nombre.trim(),
+            ruc: ruc.trim(),
+            direccion: direccion.trim(),
+            telefono: telefono.trim(),
+            correo: correo.trim(),
+            distrito,
+            estado,
+          }),
+        }
+      );
 
-    alert("Proveedor registrado correctamente.");
+      const texto = await respuesta.text();
 
-    setCodigo("");
-    setNombre("");
-    setRuc("");
-    setDireccion("");
-    setTelefono("");
-    setCorreo("");
-    setDistrito("");
-    setEstado("Sí");
+      let datos = {};
 
-    setIndiceActual(-1);
-    setModo("consulta");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al registrar el proveedor."
+        );
+        return;
+      }
+
+      const nuevoProveedor = {
+        codigo,
+        nombre: nombre.trim(),
+        ruc: ruc.trim(),
+        direccion: direccion.trim(),
+        telefono: telefono.trim(),
+        correo: correo.trim(),
+        distrito,
+        estado,
+      };
+
+      setProveedores([
+        ...proveedores,
+        nuevoProveedor,
+      ]);
+
+      alert("Proveedor registrado correctamente.");
+
+      setCodigo("");
+      setNombre("");
+      setRuc("");
+      setDireccion("");
+      setTelefono("");
+      setCorreo("");
+      setDistrito("");
+      setEstado("Sí");
+      setCodigoOriginal("");
+
+      setIndiceActual(-1);
+      setModo("consulta");
+
+    } catch (error) {
+
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+
+    }
 
   };
 
@@ -219,6 +273,8 @@ function Proveedor({
     setCorreo(proveedor.correo);
     setDistrito(proveedor.distrito);
     setEstado(proveedor.estado);
+
+    setCodigoOriginal(proveedor.codigo);
 
     setIndiceActual(index);
     setModo("consulta");
@@ -296,6 +352,7 @@ function Proveedor({
       return;
     }
 
+    setCodigoOriginal(codigo);
     setModo("editar");
 
     setTimeout(() => {
@@ -309,7 +366,7 @@ function Proveedor({
   // ACTUALIZAR
   // =========================
 
-  const actualizar = () => {
+  const actualizar = async () => {
 
     if (modo !== "editar") {
       alert("Debe seleccionar Editar para modificar un proveedor.");
@@ -375,24 +432,75 @@ function Proveedor({
       return;
     }
 
-    const proveedoresActualizados = [...proveedores];
+    try {
 
-    proveedoresActualizados[indiceActual] = {
-      codigo,
-      nombre: nombre.trim(),
-      ruc: ruc.trim(),
-      direccion: direccion.trim(),
-      telefono: telefono.trim(),
-      correo: correo.trim(),
-      distrito,
-      estado,
-    };
+      const respuesta = await fetch(
+        `http://localhost:5000/api/proveedores/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo,
+            nombre: nombre.trim(),
+            ruc: ruc.trim(),
+            direccion: direccion.trim(),
+            telefono: telefono.trim(),
+            correo: correo.trim(),
+            distrito,
+          }),
+        }
+      );
 
-    setProveedores(proveedoresActualizados);
+      const texto = await respuesta.text();
 
-    alert("Proveedor actualizado correctamente.");
+      let datos = {};
 
-    setModo("consulta");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al modificar el proveedor."
+        );
+        return;
+      }
+
+      const proveedoresActualizados = [...proveedores];
+
+      proveedoresActualizados[indiceActual] = {
+        codigo,
+        nombre: nombre.trim(),
+        ruc: ruc.trim(),
+        direccion: direccion.trim(),
+        telefono: telefono.trim(),
+        correo: correo.trim(),
+        distrito,
+        estado,
+      };
+
+      setProveedores(proveedoresActualizados);
+
+      setCodigoOriginal(codigo);
+
+      alert("Proveedor actualizado correctamente.");
+
+      setModo("consulta");
+
+    } catch (error) {
+
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+
+    }
 
   };
 
@@ -423,6 +531,7 @@ function Proveedor({
       setCorreo("");
       setDistrito("");
       setEstado("Sí");
+      setCodigoOriginal("");
 
       setIndiceActual(-1);
       setModo("consulta");
@@ -442,7 +551,7 @@ function Proveedor({
   // ACTIVAR / DESACTIVAR
   // =========================
 
-  const activarDesactivar = () => {
+  const activarDesactivar = async () => {
 
     if (indiceActual < 0) {
       alert("Debe seleccionar un proveedor.");
@@ -452,21 +561,64 @@ function Proveedor({
     const nuevoEstado =
       estado === "Sí" ? "No" : "Sí";
 
-    const proveedoresActualizados = [...proveedores];
+    try {
 
-    proveedoresActualizados[indiceActual] = {
-      ...proveedoresActualizados[indiceActual],
-      estado: nuevoEstado,
-    };
+      const respuesta = await fetch(
+        `http://localhost:5000/api/proveedores/${codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
 
-    setProveedores(proveedoresActualizados);
-    setEstado(nuevoEstado);
+      const texto = await respuesta.text();
 
-    alert(
-      nuevoEstado === "Sí"
-        ? "Proveedor activado correctamente."
-        : "Proveedor desactivado correctamente."
-    );
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al cambiar el estado del proveedor."
+        );
+        return;
+      }
+
+      const proveedoresActualizados = [...proveedores];
+
+      proveedoresActualizados[indiceActual] = {
+        ...proveedoresActualizados[indiceActual],
+        estado: nuevoEstado,
+      };
+
+      setProveedores(proveedoresActualizados);
+      setEstado(nuevoEstado);
+
+      alert(
+        nuevoEstado === "Sí"
+          ? "Proveedor activado correctamente."
+          : "Proveedor desactivado correctamente."
+      );
+
+    } catch (error) {
+
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+
+    }
 
   };
 

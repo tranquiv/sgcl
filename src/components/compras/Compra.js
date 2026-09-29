@@ -7,6 +7,7 @@ function Compra({
   proveedores,
   empleados,
   productos,
+  pedidosProveedor,
   onVolver
 }) {
 
@@ -22,6 +23,7 @@ function Compra({
   const [indiceSeleccionado, setIndiceSeleccionado] = useState(0);
 
   const [codigo, setCodigo] = useState("");
+  const [pedidoProveedor, setPedidoProveedor] = useState("");
   const [proveedor, setProveedor] = useState("");
   const [empleado, setEmpleado] = useState("");
   const [totalCompra, setTotalCompra] = useState("");
@@ -30,8 +32,15 @@ function Compra({
   const [detalles, setDetalles] = useState([]);
   const [productoDetalle, setProductoDetalle] = useState("");
 
+  /*
+  ============================================================
+  LIMPIAR FORMULARIO
+  ============================================================
+  */
+
   const limpiarFormulario = () => {
     setCodigo("");
+    setPedidoProveedor("");
     setProveedor("");
     setEmpleado("");
     setTotalCompra("");
@@ -39,6 +48,12 @@ function Compra({
     setDetalles([]);
     setProductoDetalle("");
   };
+
+  /*
+  ============================================================
+  CARGAR COMPRA
+  ============================================================
+  */
 
   const cargarCompra = (indice) => {
 
@@ -56,22 +71,83 @@ function Compra({
     setIndiceSeleccionado(indice);
 
     setCodigo(compra.codigo || "");
+    setPedidoProveedor(
+      compra.pedidoProveedor || ""
+    );
     setProveedor(compra.proveedor || "");
     setEmpleado(compra.empleado || "");
-    setTotalCompra(compra.totalCompra || "");
-    setEstado(compra.estado || "REGISTRADA");
+    setTotalCompra(
+      compra.totalCompra || ""
+    );
+    setEstado(
+      compra.estado || "REGISTRADA"
+    );
 
-    setDetalles(compra.detalles || []);
+    setDetalles(
+      (compra.detalles || []).map(
+        (detalle) => ({
+          idDetalle:
+            detalle.idDetalle ||
+            `${compra.codigo}-${detalle.producto}`,
+
+          producto:
+            detalle.producto || "",
+
+          nombreProducto:
+            detalle.nombreProducto ||
+            detalle.producto ||
+            "",
+
+          cantidad:
+            Number(
+              detalle.cantidad ||
+              detalle.cantidadRecibida ||
+              1
+            ),
+
+          cantidadRecibida:
+            Number(
+              detalle.cantidadRecibida ||
+              detalle.cantidad ||
+              1
+            ),
+
+          precioUnitario:
+            Number(
+              detalle.precioUnitario || 0
+            ),
+
+          subtotal:
+            Number(
+              detalle.subtotal || 0
+            )
+        })
+      )
+    );
+
     setProductoDetalle("");
   };
+
+  /*
+  ============================================================
+  NUEVA COMPRA
+  ============================================================
+  */
 
   const nuevaCompra = () => {
 
     limpiarFormulario();
 
     setIndiceSeleccionado(compras.length);
+
     setModo("nuevo");
   };
+
+  /*
+  ============================================================
+  DESHACER
+  ============================================================
+  */
 
   const cancelarEdicion = () => {
 
@@ -84,175 +160,956 @@ function Compra({
     setModo("consulta");
   };
 
+  /*
+  ============================================================
+  CÓDIGO EXISTENTE
+  ============================================================
+  */
+
   const codigoExiste = () => {
+
+    const codigoMayuscula =
+      codigo.trim().toUpperCase();
 
     return compras.some(
       (item, index) =>
-        item.codigo === codigo &&
+        String(item.codigo || "")
+          .toUpperCase() ===
+          codigoMayuscula &&
         index !== indiceSeleccionado
     );
   };
 
-  const guardar = () => {
+  /*
+  ============================================================
+  CAMBIAR PEDIDO A PROVEEDOR
+  ============================================================
+  */
 
-    if (!codigo.trim()) {
-      alert("Debe ingresar el código de la compra.");
+  const seleccionarPedido = (codigoPedido) => {
+
+    setPedidoProveedor(codigoPedido);
+
+    if (!codigoPedido) {
+      setProveedor("");
+      setEmpleado("");
+      setDetalles([]);
+      setTotalCompra("");
       return;
     }
 
-    if (!proveedor) {
-      alert("Debe seleccionar un proveedor.");
+    const pedido =
+      pedidosProveedor.find(
+        item =>
+          item.codigo === codigoPedido
+      );
+
+    if (!pedido) {
+      setProveedor("");
+      setEmpleado("");
+      setDetalles([]);
+      setTotalCompra("");
       return;
     }
 
-    if (!empleado) {
-      alert("Debe seleccionar un empleado.");
+    setProveedor(
+      pedido.proveedor || ""
+    );
+
+    setEmpleado(
+      pedido.empleado || ""
+    );
+
+    const nuevosDetalles =
+      (pedido.detalles || []).map(
+        (detalle, index) => {
+
+          const cantidad =
+            Number(
+              detalle.cantidad ||
+              detalle.cantidadSolicitada ||
+              0
+            );
+
+          return {
+            idDetalle:
+              detalle.idDetalle ||
+              `${codigoPedido}-${String(
+                index + 1
+              ).padStart(5, "0")}`,
+
+            producto:
+              detalle.producto || "",
+
+            nombreProducto:
+              detalle.nombreProducto ||
+              detalle.producto ||
+              "",
+
+            cantidad:
+              cantidad,
+
+            cantidadRecibida:
+              cantidad,
+
+            precioUnitario:
+              Number(
+                detalle.precioUnitario || 0
+              ),
+
+            subtotal:
+              Number(
+                detalle.precioUnitario || 0
+              ) * cantidad
+          };
+        }
+      );
+
+    setDetalles(nuevosDetalles);
+
+    calcularTotal(nuevosDetalles);
+  };
+
+  /*
+  ============================================================
+  CALCULAR TOTAL
+  ============================================================
+  */
+
+  const calcularTotal = (listaDetalles) => {
+
+    const total =
+      listaDetalles.reduce(
+        (acumulado, detalle) =>
+          acumulado +
+          (
+            Number(
+              detalle.cantidadRecibida ||
+              detalle.cantidad ||
+              0
+            ) *
+            Number(
+              detalle.precioUnitario || 0
+            )
+          ),
+        0
+      );
+
+    setTotalCompra(
+      total.toFixed(2)
+    );
+
+    return total;
+  };
+
+  /*
+  ============================================================
+  CAMBIAR CANTIDAD
+  ============================================================
+  */
+
+  const cambiarCantidad = (
+    indice,
+    valor
+  ) => {
+
+    let cantidad =
+      Number(valor);
+
+    if (
+      isNaN(cantidad) ||
+      cantidad < 0
+    ) {
+      cantidad = 0;
+    }
+
+    const nuevosDetalles =
+      [...detalles];
+
+    const detalle =
+      nuevosDetalles[indice];
+
+    if (!detalle) {
       return;
     }
 
-    if (!totalCompra || Number(totalCompra) <= 0) {
-      alert("Debe ingresar un total de compra válido.");
-      return;
+    const cantidadMaxima =
+      Number(
+        detalle.cantidad ||
+        detalle.cantidadSolicitada ||
+        0
+      );
+
+    if (
+      cantidadMaxima > 0 &&
+      cantidad > cantidadMaxima
+    ) {
+      cantidad =
+        cantidadMaxima;
     }
 
-    if (detalles.length === 0) {
-      alert("Debe agregar al menos un producto a la compra.");
-      return;
-    }
+    const precio =
+      Number(
+        detalle.precioUnitario || 0
+      );
 
-    if (codigoExiste()) {
-      alert(`El Código ${codigo} ya existe.`);
-      return;
-    }
+    nuevosDetalles[indice] = {
+      ...detalle,
 
-    const nuevaCompraData = {
-      codigo: codigo.toUpperCase(),
-      proveedor,
-      empleado,
-      totalCompra: Number(totalCompra),
-      estado,
-      detalles
+      cantidad:
+        cantidad,
+
+      cantidadRecibida:
+        cantidad,
+
+      subtotal:
+        cantidad * precio
     };
 
-    if (modo === "nuevo") {
+    setDetalles(
+      nuevosDetalles
+    );
 
-      setCompras([
-        ...compras,
-        nuevaCompraData
-      ]);
-
-      setIndiceSeleccionado(compras.length);
-
-      alert("Compra registrada correctamente.");
-
-    } else if (modo === "editar") {
-
-      const copia = [...compras];
-
-      copia[indiceSeleccionado] = nuevaCompraData;
-
-      setCompras(copia);
-
-      alert("Compra modificada correctamente.");
-    }
-
-    setModo("consulta");
+    calcularTotal(
+      nuevosDetalles
+    );
   };
 
-  const editar = () => {
+  /*
+  ============================================================
+  CAMBIAR PRECIO
+  ============================================================
+  */
 
-    if (compras.length === 0) {
-      alert("No existen compras para editar.");
+  const cambiarPrecio = (
+    indice,
+    valor
+  ) => {
+
+    let precio =
+      Number(valor);
+
+    if (
+      isNaN(precio) ||
+      precio < 0
+    ) {
+      precio = 0;
+    }
+
+    const nuevosDetalles =
+      [...detalles];
+
+    const detalle =
+      nuevosDetalles[indice];
+
+    if (!detalle) {
       return;
     }
 
-    setModo("editar");
+    const cantidad =
+      Number(
+        detalle.cantidadRecibida ||
+        detalle.cantidad ||
+        0
+      );
+
+    nuevosDetalles[indice] = {
+      ...detalle,
+
+      precioUnitario:
+        precio,
+
+      subtotal:
+        cantidad * precio
+    };
+
+    setDetalles(
+      nuevosDetalles
+    );
+
+    calcularTotal(
+      nuevosDetalles
+    );
   };
+
+  /*
+  ============================================================
+  AGREGAR DETALLE
+  ============================================================
+  */
 
   const agregarDetalle = () => {
 
     if (!productoDetalle) {
-      alert("Seleccione un producto.");
+      alert(
+        "Seleccione un producto."
+      );
       return;
     }
 
-    const existe = detalles.some(
-      item => item.producto === productoDetalle
-    );
+    const existe =
+      detalles.some(
+        item =>
+          item.producto ===
+          productoDetalle
+      );
 
     if (existe) {
-      alert("El producto ya fue agregado a esta compra.");
+      alert(
+        "El producto ya fue agregado a esta compra."
+      );
       return;
     }
 
-    const productoEncontrado = productos.find(
-      item => item.codigo === productoDetalle
-    );
+    const productoEncontrado =
+      productos.find(
+        item =>
+          item.codigo ===
+          productoDetalle
+      );
 
     const nuevoDetalle = {
+
       idDetalle:
         `${codigo || "DET"}${Date.now()}`,
-      producto: productoDetalle,
+
+      producto:
+        productoDetalle,
+
       nombreProducto:
-        productoEncontrado?.nombre || productoDetalle
+        productoEncontrado?.nombre ||
+        productoDetalle,
+
+      cantidad: 1,
+
+      cantidadRecibida: 1,
+
+      precioUnitario: 0,
+
+      subtotal: 0
     };
 
-    setDetalles([
+    const nuevosDetalles = [
       ...detalles,
       nuevoDetalle
-    ]);
-
-    setProductoDetalle("");
-  };
-
-  const eliminarDetalle = (idDetalle) => {
+    ];
 
     setDetalles(
-      detalles.filter(
-        item => item.idDetalle !== idDetalle
-      )
+      nuevosDetalles
+    );
+
+    setProductoDetalle("");
+
+    calcularTotal(
+      nuevosDetalles
     );
   };
+
+  /*
+  ============================================================
+  ELIMINAR DETALLE
+  ============================================================
+  */
+
+  const eliminarDetalle = (
+    idDetalle
+  ) => {
+
+    const nuevosDetalles =
+      detalles.filter(
+        item =>
+          item.idDetalle !==
+          idDetalle
+      );
+
+    setDetalles(
+      nuevosDetalles
+    );
+
+    calcularTotal(
+      nuevosDetalles
+    );
+  };
+
+  /*
+  ============================================================
+  GUARDAR / MODIFICAR
+  ============================================================
+  */
+
+  const guardar = async () => {
+
+    const codigoMayuscula =
+      codigo.trim().toUpperCase();
+
+    /*
+    ------------------------------------------------------------
+    VALIDACIONES
+    ------------------------------------------------------------
+    */
+
+    if (!codigoMayuscula) {
+      alert(
+        "Debe ingresar el código de la compra."
+      );
+      return;
+    }
+
+    if (
+      codigoMayuscula.length !== 10
+    ) {
+      alert(
+        "El código de la compra debe tener exactamente 10 caracteres."
+      );
+      return;
+    }
+
+    /*
+    El código solamente se verifica
+    como duplicado al crear.
+    Durante edición se mantiene
+    el código original.
+    */
+
+    if (
+      modo === "nuevo" &&
+      codigoExiste()
+    ) {
+      alert(
+        `El Código ${codigoMayuscula} ya existe.`
+      );
+      return;
+    }
+
+    if (!pedidoProveedor) {
+      alert(
+        "Debe seleccionar un pedido a proveedor."
+      );
+      return;
+    }
+
+    if (!proveedor) {
+      alert(
+        "Debe seleccionar un proveedor."
+      );
+      return;
+    }
+
+    if (!empleado) {
+      alert(
+        "Debe seleccionar un empleado."
+      );
+      return;
+    }
+
+    if (
+      detalles.length === 0
+    ) {
+      alert(
+        "Debe agregar al menos un producto a la compra."
+      );
+      return;
+    }
+
+    /*
+    ------------------------------------------------------------
+    VALIDAR DETALLES
+    ------------------------------------------------------------
+    */
+
+    for (
+      const detalle of detalles
+    ) {
+
+      const cantidad =
+        Number(
+          detalle.cantidadRecibida ||
+          detalle.cantidad ||
+          0
+        );
+
+      const precio =
+        Number(
+          detalle.precioUnitario ||
+          0
+        );
+
+      if (
+        cantidad <= 0
+      ) {
+        alert(
+          `La cantidad del producto ${detalle.nombreProducto || detalle.producto} debe ser mayor a cero.`
+        );
+        return;
+      }
+
+      if (
+        precio <= 0
+      ) {
+        alert(
+          `Debe ingresar un precio unitario válido para ${detalle.nombreProducto || detalle.producto}.`
+        );
+        return;
+      }
+    }
+
+    /*
+    ------------------------------------------------------------
+    CALCULAR TOTAL
+    ------------------------------------------------------------
+    */
+
+    const totalCalculado =
+      detalles.reduce(
+        (total, detalle) =>
+          total +
+          (
+            Number(
+              detalle.cantidadRecibida ||
+              detalle.cantidad ||
+              0
+            ) *
+            Number(
+              detalle.precioUnitario ||
+              0
+            )
+          ),
+        0
+      );
+
+    /*
+    ------------------------------------------------------------
+    DATOS QUE SE ENVÍAN AL BACKEND
+    ------------------------------------------------------------
+    */
+
+    const compraData = {
+
+      codigo:
+        codigoMayuscula,
+
+      pedidoProveedor:
+        pedidoProveedor,
+
+      proveedor:
+        proveedor,
+
+      empleado:
+        empleado,
+
+      totalCompra:
+        totalCalculado,
+
+      estado:
+        estado,
+
+      detalles:
+        detalles.map(
+          detalle => ({
+
+            producto:
+              detalle.producto,
+
+            cantidadRecibida:
+              Number(
+                detalle.cantidadRecibida ||
+                detalle.cantidad ||
+                0
+              ),
+
+            precioUnitario:
+              Number(
+                detalle.precioUnitario ||
+                0
+              )
+          })
+        )
+    };
+
+    console.log(
+      "Datos enviados de Compra:",
+      compraData
+    );
+
+    /*
+    ============================================================
+    CONEXIÓN CON BACKEND
+    ============================================================
+    */
+
+    try {
+
+      let respuesta;
+
+      /*
+      ----------------------------------------------------------
+      NUEVO
+      ----------------------------------------------------------
+      */
+
+      if (
+        modo === "nuevo"
+      ) {
+
+        respuesta =
+          await fetch(
+            "http://localhost:5000/api/compras",
+            {
+              method: "POST",
+
+              headers: {
+                "Content-Type":
+                  "application/json"
+              },
+
+              body:
+                JSON.stringify(
+                  compraData
+                )
+            }
+          );
+      }
+
+      /*
+      ----------------------------------------------------------
+      EDITAR
+      ----------------------------------------------------------
+      */
+
+      if (
+        modo === "editar"
+      ) {
+
+        const compraOriginal =
+          compras[
+            indiceSeleccionado
+          ];
+
+        if (!compraOriginal) {
+
+          alert(
+            "No se encontró la compra que desea modificar."
+          );
+
+          return;
+        }
+
+        /*
+        IMPORTANTE:
+        Se utiliza el código original
+        para localizar la compra en MySQL.
+        */
+
+        respuesta =
+          await fetch(
+            `http://localhost:5000/api/compras/${encodeURIComponent(
+              compraOriginal.codigo
+            )}`,
+            {
+              method: "PUT",
+
+              headers: {
+                "Content-Type":
+                  "application/json"
+              },
+
+              body:
+                JSON.stringify(
+                  compraData
+                )
+            }
+          );
+      }
+
+      /*
+      ----------------------------------------------------------
+      LEER RESPUESTA DEL SERVIDOR
+      ----------------------------------------------------------
+      */
+
+      const texto =
+        await respuesta.text();
+
+      let datos = {};
+
+      try {
+
+        datos =
+          texto
+            ? JSON.parse(texto)
+            : {};
+
+      } catch {
+
+        datos = {};
+      }
+
+      console.log(
+        "Respuesta servidor Compra:",
+        {
+          status:
+            respuesta.status,
+
+          ok:
+            respuesta.ok,
+
+          datos:
+            datos
+        }
+      );
+
+      /*
+      ----------------------------------------------------------
+      ERROR
+      ----------------------------------------------------------
+      */
+
+      if (
+        !respuesta.ok
+      ) {
+
+        alert(
+          datos.error ||
+          datos.mensaje ||
+          "No se pudo guardar la compra."
+        );
+
+        return;
+      }
+
+      /*
+      ----------------------------------------------------------
+      VOLVER A CONSULTAR MYSQL
+      ----------------------------------------------------------
+      */
+
+      const respuestaCompras =
+        await fetch(
+          "http://localhost:5000/api/compras"
+        );
+
+      if (
+        respuestaCompras.ok
+      ) {
+
+        const comprasActualizadas =
+          await respuestaCompras.json();
+
+        console.log(
+          "Compras actualizadas desde MySQL:",
+          comprasActualizadas
+        );
+
+        setCompras(
+          comprasActualizadas
+        );
+
+        /*
+        Buscar nuevamente la compra
+        modificada/creada.
+        */
+
+        const indice =
+          comprasActualizadas.findIndex(
+            compra =>
+              compra.codigo ===
+              codigoMayuscula
+          );
+
+        if (
+          indice >= 0
+        ) {
+
+          setIndiceSeleccionado(
+            indice
+          );
+        }
+
+      } else {
+
+        /*
+        Si falla solamente la recarga,
+        mantenemos la información local.
+        */
+
+        const compraRespuesta =
+          datos.compra || datos;
+
+        if (
+          modo === "nuevo"
+        ) {
+
+          setCompras([
+            ...compras,
+            compraRespuesta
+          ]);
+
+        } else {
+
+          const copia =
+            [...compras];
+
+          copia[
+            indiceSeleccionado
+          ] =
+            compraRespuesta;
+
+          setCompras(
+            copia
+          );
+        }
+      }
+
+      /*
+      ----------------------------------------------------------
+      FINALIZAR
+      ----------------------------------------------------------
+      */
+
+      setModo(
+        "consulta"
+      );
+
+      if (
+        modo === "nuevo"
+      ) {
+
+        alert(
+          "Compra registrada correctamente."
+        );
+
+      } else {
+
+        alert(
+          "Compra modificada correctamente."
+        );
+      }
+
+    } catch (error) {
+
+      console.error(
+        "Error al guardar/modificar compra:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
+  };
+
+  /*
+  ============================================================
+  EDITAR
+  ============================================================
+  */
+
+  const editar = () => {
+
+    if (
+      compras.length === 0
+    ) {
+
+      alert(
+        "No existen compras para editar."
+      );
+
+      return;
+    }
+
+    setModo(
+      "editar"
+    );
+  };
+
+  /*
+  ============================================================
+  ACTIVAR / DESACTIVAR
+  ============================================================
+  */
 
   const activarDesactivar = () => {
 
-    if (compras.length === 0) {
-      alert("No existen compras registradas.");
+    if (
+      compras.length === 0
+    ) {
+
+      alert(
+        "No existen compras registradas."
+      );
+
       return;
     }
 
-    const copia = [...compras];
+    const compra =
+      compras[
+        indiceSeleccionado
+      ];
 
-    copia[indiceSeleccionado] = {
-      ...copia[indiceSeleccionado],
+    const nuevoEstado =
+      compra.estado ===
+      "CANCELADA"
+        ? "REGISTRADA"
+        : "CANCELADA";
+
+    const copia =
+      [...compras];
+
+    copia[
+      indiceSeleccionado
+    ] = {
+
+      ...compra,
+
       estado:
-        copia[indiceSeleccionado].estado === "CANCELADA"
-          ? "REGISTRADA"
-          : "CANCELADA"
+        nuevoEstado
     };
 
-    setCompras(copia);
+    setCompras(
+      copia
+    );
 
-    setEstado(copia[indiceSeleccionado].estado);
+    setEstado(
+      nuevoEstado
+    );
   };
+
+  /*
+  ============================================================
+  IMPRIMIR
+  ============================================================
+  */
 
   const imprimir = () => {
     window.print();
   };
 
+  /*
+  ============================================================
+  NAVEGACIÓN
+  ============================================================
+  */
+
   const primero = () => {
 
-    if (compras.length === 0) {
+    if (
+      compras.length === 0
+    ) {
       return;
     }
 
     cargarCompra(0);
-    setModo("consulta");
+
+    setModo(
+      "consulta"
+    );
   };
 
   const anterior = () => {
 
-    if (compras.length === 0) {
+    if (
+      compras.length === 0
+    ) {
       return;
     }
 
@@ -261,50 +1118,93 @@ function Compra({
         ? indiceSeleccionado - 1
         : 0;
 
-    cargarCompra(nuevoIndice);
-    setModo("consulta");
+    cargarCompra(
+      nuevoIndice
+    );
+
+    setModo(
+      "consulta"
+    );
   };
 
   const siguiente = () => {
 
-    if (compras.length === 0) {
+    if (
+      compras.length === 0
+    ) {
       return;
     }
 
     const nuevoIndice =
-      indiceSeleccionado < compras.length - 1
+      indiceSeleccionado <
+      compras.length - 1
         ? indiceSeleccionado + 1
         : compras.length - 1;
 
-    cargarCompra(nuevoIndice);
-    setModo("consulta");
+    cargarCompra(
+      nuevoIndice
+    );
+
+    setModo(
+      "consulta"
+    );
   };
 
   const ultimo = () => {
 
-    if (compras.length === 0) {
+    if (
+      compras.length === 0
+    ) {
       return;
     }
 
-    cargarCompra(compras.length - 1);
-    setModo("consulta");
+    cargarCompra(
+      compras.length - 1
+    );
+
+    setModo(
+      "consulta"
+    );
   };
 
-  const seleccionarCompra = (indice) => {
+  const seleccionarCompra = (
+    indice
+  ) => {
 
-    cargarCompra(indice);
-    setModo("consulta");
+    cargarCompra(
+      indice
+    );
+
+    setModo(
+      "consulta"
+    );
   };
+
+  /*
+  ============================================================
+  INFORMACIÓN
+  ============================================================
+  */
 
   const proveedorSeleccionado =
     proveedores.find(
-      item => item.codigo === proveedor
+      item =>
+        item.codigo ===
+        proveedor
     );
 
   const empleadoSeleccionado =
     empleados.find(
-      item => item.codigo === empleado
+      item =>
+        item.codigo ===
+        empleado
     );
+
+  /*
+  ============================================================
+  RENDER
+  ============================================================
+  */
 
   return (
     <div className="compra-container">
@@ -316,23 +1216,43 @@ function Compra({
       <div className="form-header">
 
         <div>
-          <label>DATOS DE LA EMPRESA</label>
-          <span>Librería Ciclo</span>
+          <label>
+            DATOS DE LA EMPRESA
+          </label>
+
+          <span>
+            Librería Ciclo
+          </span>
         </div>
 
         <div>
-          <label>MÓDULO</label>
-          <span>Compras</span>
+          <label>
+            MÓDULO
+          </label>
+
+          <span>
+            Compras
+          </span>
         </div>
 
         <div>
-          <label>FECHA</label>
-          <span>{obtenerFecha()}</span>
+          <label>
+            FECHA
+          </label>
+
+          <span>
+            {obtenerFecha()}
+          </span>
         </div>
 
         <div>
-          <label>HORA</label>
-          <span>{obtenerHora()}</span>
+          <label>
+            HORA
+          </label>
+
+          <span>
+            {obtenerHora()}
+          </span>
         </div>
 
       </div>
@@ -345,21 +1265,33 @@ function Compra({
 
         <div className="form-group">
 
-          <label>Código de Compra</label>
+          <label>
+            Código de Compra
+          </label>
 
           <input
             type="text"
             value={codigo}
             maxLength={10}
-            disabled={modo === "consulta"}
+
+            disabled={
+              modo === "consulta" ||
+              modo === "editar"
+            }
+
             onChange={(e) => {
 
               const valor =
                 e.target.value
                   .toUpperCase()
-                  .replace(/[^A-Z0-9]/g, "");
+                  .replace(
+                    /[^A-Z0-9]/g,
+                    ""
+                  );
 
-              setCodigo(valor);
+              setCodigo(
+                valor
+              );
             }}
           />
 
@@ -367,30 +1299,92 @@ function Compra({
 
         <div className="form-group">
 
-          <label>Proveedor</label>
+          <label>
+            Pedido a Proveedor
+          </label>
 
           <select
-            value={proveedor}
-            disabled={modo === "consulta"}
+            value={
+              pedidoProveedor
+            }
+
+            disabled={
+              modo === "consulta" ||
+              modo === "editar"
+            }
+
             onChange={(e) =>
-              setProveedor(e.target.value)
+              seleccionarPedido(
+                e.target.value
+              )
             }
           >
 
             <option value="">
-              Seleccione un proveedor
+              Seleccione un pedido
+            </option>
+
+            {pedidosProveedor
+              ?.filter(
+                pedido =>
+                  pedido.estado !==
+                    "CANCELADO" &&
+                  pedido.estado !==
+                    "CANCELADA"
+              )
+              .map(
+                pedido => (
+                  <option
+                    key={
+                      pedido.codigo
+                    }
+                    value={
+                      pedido.codigo
+                    }
+                  >
+                    {pedido.codigo}
+                  </option>
+                )
+              )}
+
+          </select>
+
+        </div>
+
+        <div className="form-group">
+
+          <label>
+            Proveedor
+          </label>
+
+          <select
+            value={
+              proveedor
+            }
+
+            disabled
+          >
+
+            <option value="">
+              Seleccione
             </option>
 
             {proveedores
-              .filter(item => item.estado !== "No")
-              .map(item => (
-                <option
-                  key={item.codigo}
-                  value={item.codigo}
-                >
-                  {item.codigo} - {item.nombre}
-                </option>
-              ))}
+              .map(
+                item => (
+                  <option
+                    key={
+                      item.codigo
+                    }
+                    value={
+                      item.codigo
+                    }
+                  >
+                    {item.codigo} -{" "}
+                    {item.nombre}
+                  </option>
+                )
+              )}
 
           </select>
 
@@ -398,30 +1392,39 @@ function Compra({
 
         <div className="form-group">
 
-          <label>Empleado</label>
+          <label>
+            Empleado
+          </label>
 
           <select
-            value={empleado}
-            disabled={modo === "consulta"}
-            onChange={(e) =>
-              setEmpleado(e.target.value)
+            value={
+              empleado
             }
+
+            disabled
           >
 
             <option value="">
-              Seleccione un empleado
+              Seleccione
             </option>
 
             {empleados
-              .filter(item => item.estado !== "No")
-              .map(item => (
-                <option
-                  key={item.codigo}
-                  value={item.codigo}
-                >
-                  {item.codigo} - {item.nombre}
-                </option>
-              ))}
+              .map(
+                item => (
+                  <option
+                    key={
+                      item.codigo
+                    }
+                    value={
+                      item.codigo
+                    }
+                  >
+                    {item.codigo} -{" "}
+                    {item.nombre}{" "}
+                    {item.apellido}
+                  </option>
+                )
+              )}
 
           </select>
 
@@ -429,30 +1432,39 @@ function Compra({
 
         <div className="form-group">
 
-          <label>Total de Compra</label>
+          <label>
+            Total de Compra
+          </label>
 
           <input
             type="number"
-            min="0"
-            step="0.01"
-            value={totalCompra}
-            disabled={modo === "consulta"}
-            onChange={(e) =>
-              setTotalCompra(e.target.value)
+            value={
+              totalCompra
             }
+            disabled
           />
 
         </div>
 
         <div className="form-group">
 
-          <label>Estado</label>
+          <label>
+            Estado
+          </label>
 
           <select
-            value={estado}
-            disabled={modo === "consulta"}
+            value={
+              estado
+            }
+
+            disabled={
+              modo === "consulta"
+            }
+
             onChange={(e) =>
-              setEstado(e.target.value)
+              setEstado(
+                e.target.value
+              )
             }
           >
 
@@ -462,6 +1474,10 @@ function Compra({
 
             <option value="RECIBIDA">
               RECIBIDA
+            </option>
+
+            <option value="PARCIAL">
+              PARCIAL
             </option>
 
             <option value="CANCELADA">
@@ -480,15 +1496,26 @@ function Compra({
 
       <div className="detalle-container">
 
-        <h3>Detalle de Compra</h3>
+        <h3>
+          Detalle de Compra
+        </h3>
 
         <div className="detalle-form">
 
           <select
-            value={productoDetalle}
-            disabled={modo === "consulta"}
+            value={
+              productoDetalle
+            }
+
+            disabled={
+              modo === "consulta" ||
+              modo === "editar"
+            }
+
             onChange={(e) =>
-              setProductoDetalle(e.target.value)
+              setProductoDetalle(
+                e.target.value
+              )
             }
           >
 
@@ -497,22 +1524,39 @@ function Compra({
             </option>
 
             {productos
-              .filter(item => item.estado !== "No")
-              .map(item => (
-                <option
-                  key={item.codigo}
-                  value={item.codigo}
-                >
-                  {item.codigo} - {item.nombre}
-                </option>
-              ))}
+              .filter(
+                item =>
+                  item.estado !==
+                  "No"
+              )
+              .map(
+                item => (
+                  <option
+                    key={
+                      item.codigo
+                    }
+                    value={
+                      item.codigo
+                    }
+                  >
+                    {item.codigo} -{" "}
+                    {item.nombre}
+                  </option>
+                )
+              )}
 
           </select>
 
           <button
             type="button"
-            onClick={agregarDetalle}
-            disabled={modo === "consulta"}
+            onClick={
+              agregarDetalle
+            }
+
+            disabled={
+              modo === "consulta" ||
+              modo === "editar"
+            }
           >
             + Agregar Producto
           </button>
@@ -522,11 +1566,33 @@ function Compra({
         <table>
 
           <thead>
+
             <tr>
-              <th>ID Detalle</th>
-              <th>Producto</th>
-              <th>Acción</th>
+              <th>
+                ID Detalle
+              </th>
+
+              <th>
+                Producto
+              </th>
+
+              <th>
+                Cantidad
+              </th>
+
+              <th>
+                Precio Unitario
+              </th>
+
+              <th>
+                Subtotal
+              </th>
+
+              <th>
+                Acción
+              </th>
             </tr>
+
           </thead>
 
           <tbody>
@@ -534,43 +1600,133 @@ function Compra({
             {detalles.length === 0 ? (
 
               <tr>
-                <td colSpan="3">
+
+                <td colSpan="6">
                   No existen productos agregados.
                 </td>
+
               </tr>
 
             ) : (
 
-              detalles.map((detalle) => (
-                <tr key={detalle.idDetalle}>
+              detalles.map(
+                (
+                  detalle,
+                  indice
+                ) => (
 
-                  <td>
-                    {detalle.idDetalle}
-                  </td>
+                  <tr
+                    key={
+                      detalle.idDetalle
+                    }
+                  >
 
-                  <td>
-                    {detalle.producto} -{" "}
-                    {detalle.nombreProducto}
-                  </td>
-
-                  <td>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        eliminarDetalle(
-                          detalle.idDetalle
-                        )
+                    <td>
+                      {
+                        detalle.idDetalle
                       }
-                      disabled={modo === "consulta"}
-                    >
-                      Eliminar
-                    </button>
+                    </td>
 
-                  </td>
+                    <td>
+                      {
+                        detalle.producto
+                      }{" "}
+                      -{" "}
+                      {
+                        detalle.nombreProducto
+                      }
+                    </td>
 
-                </tr>
-              ))
+                    <td>
+
+                      <input
+                        type="number"
+                        min="1"
+
+                        value={
+                          detalle.cantidadRecibida ||
+                          detalle.cantidad ||
+                          0
+                        }
+
+                        disabled={
+                          modo === "consulta"
+                        }
+
+                        onChange={
+                          (e) =>
+                            cambiarCantidad(
+                              indice,
+                              e.target.value
+                            )
+                        }
+                      />
+
+                    </td>
+
+                    <td>
+
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+
+                        value={
+                          detalle.precioUnitario
+                        }
+
+                        disabled={
+                          modo === "consulta"
+                        }
+
+                        onChange={
+                          (e) =>
+                            cambiarPrecio(
+                              indice,
+                              e.target.value
+                            )
+                        }
+                      />
+
+                    </td>
+
+                    <td>
+
+                      {Number(
+                        detalle.subtotal ||
+                        0
+                      ).toLocaleString(
+                        "es-PY",
+                        {
+                          minimumFractionDigits: 2
+                        }
+                      )}
+
+                    </td>
+
+                    <td>
+
+                      <button
+                        type="button"
+
+                        onClick={() =>
+                          eliminarDetalle(
+                            detalle.idDetalle
+                          )
+                        }
+
+                        disabled={
+                          modo === "consulta"
+                        }
+                      >
+                        Eliminar
+                      </button>
+
+                    </td>
+
+                  </tr>
+                )
+              )
 
             )}
 
@@ -585,21 +1741,35 @@ function Compra({
       ===================================================== */}
 
       {proveedorSeleccionado && (
+
         <div className="info-mensaje">
+
           Proveedor seleccionado:{" "}
+
           <strong>
-            {proveedorSeleccionado.nombre}
+            {
+              proveedorSeleccionado.nombre
+            }
           </strong>
+
         </div>
+
       )}
 
       {empleadoSeleccionado && (
+
         <div className="info-mensaje">
+
           Empleado responsable:{" "}
+
           <strong>
-            {empleadoSeleccionado.nombre}
+            {
+              empleadoSeleccionado.nombre
+            }
           </strong>
+
         </div>
+
       )}
 
       {/* =====================================================
@@ -608,19 +1778,35 @@ function Compra({
 
       <div className="navegacion-botones">
 
-        <button onClick={primero}>
+        <button
+          onClick={
+            primero
+          }
+        >
           ⏮ Primero
         </button>
 
-        <button onClick={anterior}>
+        <button
+          onClick={
+            anterior
+          }
+        >
           ◀ Anterior
         </button>
 
-        <button onClick={siguiente}>
+        <button
+          onClick={
+            siguiente
+          }
+        >
           Siguiente ▶
         </button>
 
-        <button onClick={ultimo}>
+        <button
+          onClick={
+            ultimo
+          }
+        >
           Último ⏭
         </button>
 
@@ -632,19 +1818,31 @@ function Compra({
 
       <div className="operaciones-botones">
 
-        <button onClick={nuevaCompra}>
+        <button
+          onClick={
+            nuevaCompra
+          }
+        >
           Nuevo
         </button>
 
         <button
-          onClick={guardar}
-          disabled={modo === "consulta"}
+          onClick={
+            guardar
+          }
+
+          disabled={
+            modo === "consulta"
+          }
         >
           Guardar
         </button>
 
         <button
-          onClick={editar}
+          onClick={
+            editar
+          }
+
           disabled={
             modo !== "consulta" ||
             compras.length === 0
@@ -654,20 +1852,34 @@ function Compra({
         </button>
 
         <button
-          onClick={cancelarEdicion}
-          disabled={modo === "consulta"}
+          onClick={
+            cancelarEdicion
+          }
+
+          disabled={
+            modo === "consulta"
+          }
         >
           Deshacer
         </button>
 
         <button
-          onClick={activarDesactivar}
-          disabled={compras.length === 0}
+          onClick={
+            activarDesactivar
+          }
+
+          disabled={
+            compras.length === 0
+          }
         >
           Activar / Desactivar
         </button>
 
-        <button onClick={imprimir}>
+        <button
+          onClick={
+            imprimir
+          }
+        >
           Imprimir
         </button>
 
@@ -679,19 +1891,44 @@ function Compra({
 
       <div className="listado-container">
 
-        <h3>Compras Registradas</h3>
+        <h3>
+          Compras Registradas
+        </h3>
 
         <table>
 
           <thead>
 
             <tr>
-              <th>Código</th>
-              <th>Proveedor</th>
-              <th>Empleado</th>
-              <th>Total</th>
-              <th>Estado</th>
-              <th>Detalles</th>
+
+              <th>
+                Código
+              </th>
+
+              <th>
+                Pedido
+              </th>
+
+              <th>
+                Proveedor
+              </th>
+
+              <th>
+                Empleado
+              </th>
+
+              <th>
+                Total
+              </th>
+
+              <th>
+                Estado
+              </th>
+
+              <th>
+                Detalles
+              </th>
+
             </tr>
 
           </thead>
@@ -701,82 +1938,122 @@ function Compra({
             {compras.length === 0 ? (
 
               <tr>
-                <td colSpan="6">
+
+                <td colSpan="7">
                   No existen compras registradas.
                 </td>
+
               </tr>
 
             ) : (
 
-              compras.map((compra, index) => {
+              compras.map(
+                (
+                  compra,
+                  index
+                ) => {
 
-                const proveedorFila =
-                  proveedores.find(
-                    item =>
-                      item.codigo ===
-                      compra.proveedor
-                  );
+                  const proveedorFila =
+                    proveedores.find(
+                      item =>
+                        item.codigo ===
+                        compra.proveedor
+                    );
 
-                const empleadoFila =
-                  empleados.find(
-                    item =>
-                      item.codigo ===
-                      compra.empleado
-                  );
+                  const empleadoFila =
+                    empleados.find(
+                      item =>
+                        item.codigo ===
+                        compra.empleado
+                    );
 
-                return (
-                  <tr
-                    key={compra.codigo}
-                    onClick={() =>
-                      seleccionarCompra(index)
-                    }
-                    className={
-                      index === indiceSeleccionado
-                        ? "fila-seleccionada"
-                        : ""
-                    }
-                  >
+                  return (
 
-                    <td>
-                      {compra.codigo}
-                    </td>
+                    <tr
+                      key={
+                        compra.codigo
+                      }
 
-                    <td>
-                      {compra.proveedor}
-                      {" - "}
-                      {proveedorFila?.nombre ||
-                        "Sin nombre"}
-                    </td>
+                      onClick={() =>
+                        seleccionarCompra(
+                          index
+                        )
+                      }
 
-                    <td>
-                      {compra.empleado}
-                      {" - "}
-                      {empleadoFila?.nombre ||
-                        "Sin nombre"}
-                    </td>
+                      className={
+                        index ===
+                        indiceSeleccionado
+                          ? "fila-seleccionada"
+                          : ""
+                      }
+                    >
 
-                    <td>
-                      {Number(
-                        compra.totalCompra || 0
-                      ).toLocaleString(
-                        "es-PY",
+                      <td>
                         {
-                          minimumFractionDigits: 2
+                          compra.codigo
                         }
-                      )}
-                    </td>
+                      </td>
 
-                    <td>
-                      {compra.estado}
-                    </td>
+                      <td>
+                        {
+                          compra.pedidoProveedor ||
+                          "-"
+                        }
+                      </td>
 
-                    <td>
-                      {compra.detalles?.length || 0}
-                    </td>
+                      <td>
+                        {
+                          compra.proveedor
+                        }{" "}
+                        -{" "}
+                        {
+                          proveedorFila?.nombre ||
+                          "Sin nombre"
+                        }
+                      </td>
 
-                  </tr>
-                );
-              })
+                      <td>
+                        {
+                          compra.empleado
+                        }{" "}
+                        -{" "}
+                        {
+                          empleadoFila?.nombre ||
+                          "Sin nombre"
+                        }
+                      </td>
+
+                      <td>
+
+                        {Number(
+                          compra.totalCompra ||
+                          0
+                        ).toLocaleString(
+                          "es-PY",
+                          {
+                            minimumFractionDigits: 2
+                          }
+                        )}
+
+                      </td>
+
+                      <td>
+                        {
+                          compra.estado
+                        }
+                      </td>
+
+                      <td>
+                        {
+                          compra.detalles?.length ||
+                          0
+                        }
+                      </td>
+
+                    </tr>
+                  );
+                }
+              )
 
             )}
 
@@ -792,7 +2069,11 @@ function Compra({
 
       <div className="salir-container">
 
-        <button onClick={onVolver}>
+        <button
+          onClick={
+            onVolver
+          }
+        >
           ↩ Volver
         </button>
 

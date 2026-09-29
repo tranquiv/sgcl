@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import Region from "./components/geolocalizacion/Region";
 import Departamento from "./components/geolocalizacion/Departamento";
@@ -20,7 +20,7 @@ import Producto from "./components/productos/Producto";
 import Inventario from "./components/inventario/Inventario";
 import MovimientoInventario from "./components/inventario/MovimientoInventario";
 
-import PedidoProveedor from "./components/compras/PedidoProveedor";
+import PedidoProveedor from "./components/compras/PedidoProveedor.js";
 import Compra from "./components/compras/Compra";
 
 import MenuPrincipal from "./components/MenuPrincipal";
@@ -60,21 +60,461 @@ function App() {
 
   const [compras, setCompras] = useState([]);
 
+
+  // =========================================================
+  // CARGAR DATOS DESDE MYSQL
+  // =========================================================
+
+  useEffect(() => {
+
+    const cargarDatos = async () => {
+
+      try {
+
+        // =====================================================
+        // REGIONES
+        // =====================================================
+
+        const respuestaRegiones = await fetch(
+          "http://localhost:5000/api/regiones"
+        );
+
+        const datosRegiones = await respuestaRegiones.json();
+
+        if (!respuestaRegiones.ok) {
+          throw new Error(
+            datosRegiones.mensaje ||
+            "Error al cargar las regiones."
+          );
+        }
+
+        setRegiones(
+          datosRegiones.map((region) => ({
+            codigo:
+              region.codigo ??
+              region.id_region,
+
+            nombre:
+              region.nombre ??
+              region.nombre_region,
+
+            estado: "Sí",
+          }))
+        );
+
+
+        // =====================================================
+        // DEPARTAMENTOS
+        // =====================================================
+
+        const respuestaDepartamentos = await fetch(
+          "http://localhost:5000/api/departamentos"
+        );
+
+        const datosDepartamentos =
+          await respuestaDepartamentos.json();
+
+        if (!respuestaDepartamentos.ok) {
+          throw new Error(
+            datosDepartamentos.mensaje ||
+            "Error al cargar los departamentos."
+          );
+        }
+
+        setDepartamentos(
+          datosDepartamentos.map((departamento) => ({
+            codigo:
+              departamento.codigo ??
+              departamento.id_departamento,
+
+            nombre:
+              departamento.nombre ??
+              departamento.nombre_departamento,
+
+            region:
+              departamento.region ??
+              departamento.id_region,
+
+            estado: "Sí",
+          }))
+        );
+
+
+        // =====================================================
+        // DISTRITOS
+        // =====================================================
+
+        const respuestaDistritos = await fetch(
+          "http://localhost:5000/api/distritos"
+        );
+
+        const datosDistritos =
+          await respuestaDistritos.json();
+
+        if (!respuestaDistritos.ok) {
+          throw new Error(
+            datosDistritos.mensaje ||
+            "Error al cargar los distritos."
+          );
+        }
+
+        setDistritos(
+          datosDistritos.map((distrito) => ({
+            codigo:
+              distrito.codigo ??
+              distrito.id_distrito,
+
+            nombre:
+              distrito.nombre ??
+              distrito.nombre_distrito,
+
+            departamento:
+              distrito.departamento ??
+              distrito.id_departamento,
+
+            estado: "Sí",
+          }))
+        );
+
+
+        // =====================================================
+        // EMPRESAS
+        // =====================================================
+
+        const respuestaEmpresas = await fetch(
+          "http://localhost:5000/api/empresas"
+        );
+
+        const datosEmpresas =
+          await respuestaEmpresas.json();
+
+        if (!respuestaEmpresas.ok) {
+          throw new Error(
+            datosEmpresas.mensaje ||
+            "Error al cargar las empresas."
+          );
+        }
+
+        setEmpresas(datosEmpresas);
+
+
+        // =====================================================
+        // ÁREAS
+        // =====================================================
+
+        const respuestaAreas = await fetch(
+          "http://localhost:5000/api/areas"
+        );
+
+        const datosAreas =
+          await respuestaAreas.json();
+
+        if (!respuestaAreas.ok) {
+          throw new Error(
+            datosAreas.mensaje ||
+            "Error al cargar las áreas."
+          );
+        }
+
+        setAreas(datosAreas);
+
+
+        // =====================================================
+        // ROLES
+        // =====================================================
+
+        const respuestaRoles = await fetch(
+          "http://localhost:5000/api/roles"
+        );
+
+        const datosRoles =
+          await respuestaRoles.json();
+
+        if (!respuestaRoles.ok) {
+          throw new Error(
+            datosRoles.mensaje ||
+            "Error al cargar los roles."
+          );
+        }
+
+        setRoles(datosRoles);
+
+
+        // =====================================================
+        // EMPLEADOS
+        // =====================================================
+
+        const respuestaEmpleados = await fetch(
+          "http://localhost:5000/api/empleados"
+        );
+
+        const datosEmpleados =
+          await respuestaEmpleados.json();
+
+        if (!respuestaEmpleados.ok) {
+          throw new Error(
+            datosEmpleados.mensaje ||
+            "Error al cargar los empleados."
+          );
+        }
+
+        setEmpleados(datosEmpleados);
+
+
+        // =====================================================
+        // CLIENTES
+        // =====================================================
+
+        const respuestaClientes = await fetch(
+          "http://localhost:5000/api/clientes"
+        );
+
+        const datosClientes =
+          await respuestaClientes.json();
+
+        if (!respuestaClientes.ok) {
+          throw new Error(
+            datosClientes.mensaje ||
+            "Error al cargar los clientes."
+          );
+        }
+
+        setClientes(datosClientes);
+
+
+        // =====================================================
+        // PROVEEDORES
+        // =====================================================
+
+        const respuestaProveedores = await fetch(
+          "http://localhost:5000/api/proveedores"
+        );
+
+        const datosProveedores =
+          await respuestaProveedores.json();
+
+        if (!respuestaProveedores.ok) {
+          throw new Error(
+            datosProveedores.mensaje ||
+            "Error al cargar los proveedores."
+          );
+        }
+
+        setProveedores(datosProveedores);
+
+
+        // =====================================================
+        // FAMILIAS
+        // =====================================================
+
+        const respuestaFamilias = await fetch(
+          "http://localhost:5000/api/familias"
+        );
+
+        const datosFamilias =
+          await respuestaFamilias.json();
+
+        if (!respuestaFamilias.ok) {
+          throw new Error(
+            datosFamilias.mensaje ||
+            "Error al cargar las familias."
+          );
+        }
+
+        setFamilias(datosFamilias);
+
+
+        // =====================================================
+        // CATEGORÍAS
+        // =====================================================
+
+        const respuestaCategorias = await fetch(
+          "http://localhost:5000/api/categorias"
+        );
+
+        const datosCategorias =
+          await respuestaCategorias.json();
+
+        if (!respuestaCategorias.ok) {
+          throw new Error(
+            datosCategorias.mensaje ||
+            "Error al cargar las categorías."
+          );
+        }
+
+        setCategorias(datosCategorias);
+
+
+        // =====================================================
+        // PRODUCTOS
+        // =====================================================
+
+        const respuestaProductos = await fetch(
+          "http://localhost:5000/api/productos"
+        );
+
+        const datosProductos =
+          await respuestaProductos.json();
+
+        if (!respuestaProductos.ok) {
+          throw new Error(
+            datosProductos.mensaje ||
+            "Error al cargar los productos."
+          );
+        }
+
+        setProductos(datosProductos);
+
+
+        // =====================================================
+        // INVENTARIO
+        // =====================================================
+
+        const respuestaInventario = await fetch(
+          "http://localhost:5000/api/inventario"
+        );
+
+        const datosInventario =
+          await respuestaInventario.json();
+
+        if (!respuestaInventario.ok) {
+          throw new Error(
+            datosInventario.mensaje ||
+            "Error al cargar el inventario."
+          );
+        }
+
+        setInventarios(datosInventario);
+
+
+        // =====================================================
+        // MOVIMIENTOS DE INVENTARIO
+        // =====================================================
+
+        const respuestaMovimientosInventario =
+          await fetch(
+            "http://localhost:5000/api/movimientos-inventario"
+          );
+
+        const datosMovimientosInventario =
+          await respuestaMovimientosInventario.json();
+
+        if (!respuestaMovimientosInventario.ok) {
+          throw new Error(
+            datosMovimientosInventario.mensaje ||
+            "Error al cargar los movimientos de inventario."
+          );
+        }
+
+        setMovimientosInventario(
+          datosMovimientosInventario
+        );
+
+
+        // =====================================================
+        // PEDIDOS A PROVEEDORES
+        // =====================================================
+
+        const respuestaPedidosProveedor =
+          await fetch(
+            "http://localhost:5000/api/pedidos-proveedor"
+          );
+
+        const datosPedidosProveedor =
+          await respuestaPedidosProveedor.json();
+
+        if (!respuestaPedidosProveedor.ok) {
+          throw new Error(
+            datosPedidosProveedor.mensaje ||
+            "Error al cargar los pedidos a proveedores."
+          );
+        }
+
+        setPedidosProveedor(
+          datosPedidosProveedor
+        );
+
+
+        // =====================================================
+        // COMPRAS
+        // =====================================================
+
+        const respuestaCompras =
+          await fetch(
+            "http://localhost:5000/api/compras"
+          );
+
+        const datosCompras =
+          await respuestaCompras.json();
+
+        if (!respuestaCompras.ok) {
+          throw new Error(
+            datosCompras.mensaje ||
+            "Error al cargar las compras."
+          );
+        }
+
+        setCompras(datosCompras);
+
+
+        console.log(
+          "Datos cargados correctamente desde MySQL."
+        );
+
+      } catch (error) {
+
+        console.error(
+          "Error al cargar datos desde MySQL:",
+          error
+        );
+
+        alert(
+          "No se pudieron cargar todos los datos desde MySQL. Verifique que el backend esté ejecutándose."
+        );
+      }
+
+    };
+
+    cargarDatos();
+
+  }, []);
+
+
+  // =========================================================
+  // SELECCIONAR MÓDULO
+  // =========================================================
+
   const seleccionarModulo = (modulo) => {
     setVista(modulo);
     setSubvista(null);
   };
+
+
+  // =========================================================
+  // VOLVER AL MENÚ PRINCIPAL
+  // =========================================================
 
   const volverMenuPrincipal = () => {
     setVista("menu");
     setSubvista(null);
   };
 
+
+  // =========================================================
+  // VOLVER AL MÓDULO
+  // =========================================================
+
   const volverModulo = () => {
     setSubvista(null);
   };
 
+
+  // =========================================================
+  // BARRA DE NAVEGACIÓN
+  // =========================================================
+
   const BarraNavegacion = ({ modulo, formulario }) => {
+
     return (
       <div className="barra-navegacion">
 
@@ -86,6 +526,7 @@ function App() {
 
         {formulario ? (
           <>
+
             <button onClick={volverModulo}>
               {modulo}
             </button>
@@ -93,6 +534,7 @@ function App() {
             <span>›</span>
 
             <strong>{formulario}</strong>
+
           </>
         ) : (
           <strong>{modulo}</strong>
@@ -102,11 +544,13 @@ function App() {
     );
   };
 
-  /* =========================================================
-     MENÚ PRINCIPAL
-  ========================================================= */
+
+  // =========================================================
+  // MENÚ PRINCIPAL
+  // =========================================================
 
   if (vista === "menu") {
+
     return (
       <div className="App">
 
@@ -123,13 +567,15 @@ function App() {
     );
   }
 
-  /* =========================================================
-     LOCALIZACIÓN
-  ========================================================= */
+
+  // =========================================================
+  // LOCALIZACIÓN
+  // =========================================================
 
   if (vista === "localizacion") {
 
     if (!subvista) {
+
       return (
         <div className="App">
 
@@ -138,7 +584,9 @@ function App() {
             <p>Gestión de Localización</p>
           </header>
 
-          <BarraNavegacion modulo="Localización" />
+          <BarraNavegacion
+            modulo="Localización"
+          />
 
           <div className="submodulo-container">
 
@@ -151,33 +599,54 @@ function App() {
             <div className="submodulo-grid">
 
               <button
-                onClick={() => setSubvista("region")}
+                onClick={() =>
+                  setSubvista("region")
+                }
               >
                 🌎
-                <strong>Regiones</strong>
+
+                <strong>
+                  Regiones
+                </strong>
+
                 <small>
                   Gestión de regiones
                 </small>
+
               </button>
 
               <button
-                onClick={() => setSubvista("departamento")}
+                onClick={() =>
+                  setSubvista("departamento")
+                }
               >
                 🗺️
-                <strong>Departamentos</strong>
+
+                <strong>
+                  Departamentos
+                </strong>
+
                 <small>
                   Gestión de departamentos
                 </small>
+
               </button>
 
               <button
-                onClick={() => setSubvista("distrito")}
+                onClick={() =>
+                  setSubvista("distrito")
+                }
               >
                 📍
-                <strong>Distritos</strong>
+
+                <strong>
+                  Distritos
+                </strong>
+
                 <small>
                   Gestión de distritos
                 </small>
+
               </button>
 
             </div>
@@ -188,7 +657,9 @@ function App() {
       );
     }
 
+
     if (subvista === "region") {
+
       return (
         <div className="App">
 
@@ -212,7 +683,9 @@ function App() {
       );
     }
 
+
     if (subvista === "departamento") {
+
       return (
         <div className="App">
 
@@ -237,7 +710,9 @@ function App() {
       );
     }
 
+
     if (subvista === "distrito") {
+
       return (
         <div className="App">
 
@@ -263,13 +738,15 @@ function App() {
     }
   }
 
-  /* =========================================================
-     EMPRESA
-  ========================================================= */
+
+  // =========================================================
+  // EMPRESA
+  // =========================================================
 
   if (vista === "empresa") {
 
     if (!subvista) {
+
       return (
         <div className="App">
 
@@ -278,7 +755,9 @@ function App() {
             <p>Gestión de Empresa</p>
           </header>
 
-          <BarraNavegacion modulo="Empresa" />
+          <BarraNavegacion
+            modulo="Empresa"
+          />
 
           <div className="submodulo-container">
 
@@ -291,23 +770,37 @@ function App() {
             <div className="submodulo-grid">
 
               <button
-                onClick={() => setSubvista("empresa")}
+                onClick={() =>
+                  setSubvista("empresa")
+                }
               >
                 🏢
-                <strong>Datos de la Empresa</strong>
+
+                <strong>
+                  Datos de la Empresa
+                </strong>
+
                 <small>
                   Gestión de datos de la empresa
                 </small>
+
               </button>
 
               <button
-                onClick={() => setSubvista("area")}
+                onClick={() =>
+                  setSubvista("area")
+                }
               >
                 🗂️
-                <strong>Áreas</strong>
+
+                <strong>
+                  Áreas
+                </strong>
+
                 <small>
                   Gestión de áreas de la empresa
                 </small>
+
               </button>
 
             </div>
@@ -318,7 +811,9 @@ function App() {
       );
     }
 
+
     if (subvista === "empresa") {
+
       return (
         <div className="App">
 
@@ -343,7 +838,9 @@ function App() {
       );
     }
 
+
     if (subvista === "area") {
+
       return (
         <div className="App">
 
@@ -369,13 +866,15 @@ function App() {
     }
   }
 
-  /* =========================================================
-     ROLES
-  ========================================================= */
+
+  // =========================================================
+  // ROLES
+  // =========================================================
 
   if (vista === "roles") {
 
     if (!subvista) {
+
       return (
         <div className="App">
 
@@ -384,11 +883,15 @@ function App() {
             <p>Gestión de Roles y Empleados</p>
           </header>
 
-          <BarraNavegacion modulo="Roles y Empleados" />
+          <BarraNavegacion
+            modulo="Roles y Empleados"
+          />
 
           <div className="submodulo-container">
 
-            <h2>Roles y Empleados</h2>
+            <h2>
+              Roles y Empleados
+            </h2>
 
             <p>
               Seleccione la gestión que desea realizar.
@@ -397,23 +900,37 @@ function App() {
             <div className="submodulo-grid">
 
               <button
-                onClick={() => setSubvista("rol")}
+                onClick={() =>
+                  setSubvista("rol")
+                }
               >
                 👤
-                <strong>Roles del Sistema</strong>
+
+                <strong>
+                  Roles del Sistema
+                </strong>
+
                 <small>
                   Gestión de roles
                 </small>
+
               </button>
 
               <button
-                onClick={() => setSubvista("empleado")}
+                onClick={() =>
+                  setSubvista("empleado")
+                }
               >
                 👨‍💼
-                <strong>Empleados</strong>
+
+                <strong>
+                  Empleados
+                </strong>
+
                 <small>
                   Gestión de empleados
                 </small>
+
               </button>
 
             </div>
@@ -424,7 +941,9 @@ function App() {
       );
     }
 
+
     if (subvista === "rol") {
+
       return (
         <div className="App">
 
@@ -449,7 +968,9 @@ function App() {
       );
     }
 
+
     if (subvista === "empleado") {
+
       return (
         <div className="App">
 
@@ -476,13 +997,15 @@ function App() {
     }
   }
 
-  /* =========================================================
-     CLIENTES Y PROVEEDORES
-  ========================================================= */
+
+  // =========================================================
+  // CLIENTES Y PROVEEDORES
+  // =========================================================
 
   if (vista === "clientesProveedores") {
 
     if (!subvista) {
+
       return (
         <div className="App">
 
@@ -491,11 +1014,15 @@ function App() {
             <p>Gestión de Clientes y Proveedores</p>
           </header>
 
-          <BarraNavegacion modulo="Clientes y Proveedores" />
+          <BarraNavegacion
+            modulo="Clientes y Proveedores"
+          />
 
           <div className="submodulo-container">
 
-            <h2>Clientes y Proveedores</h2>
+            <h2>
+              Clientes y Proveedores
+            </h2>
 
             <p>
               Seleccione la gestión que desea realizar.
@@ -504,23 +1031,37 @@ function App() {
             <div className="submodulo-grid">
 
               <button
-                onClick={() => setSubvista("cliente")}
+                onClick={() =>
+                  setSubvista("cliente")
+                }
               >
                 👥
-                <strong>Clientes</strong>
+
+                <strong>
+                  Clientes
+                </strong>
+
                 <small>
                   Gestión de clientes
                 </small>
+
               </button>
 
               <button
-                onClick={() => setSubvista("proveedor")}
+                onClick={() =>
+                  setSubvista("proveedor")
+                }
               >
                 🚚
-                <strong>Proveedores</strong>
+
+                <strong>
+                  Proveedores
+                </strong>
+
                 <small>
                   Gestión de proveedores
                 </small>
+
               </button>
 
             </div>
@@ -531,7 +1072,9 @@ function App() {
       );
     }
 
+
     if (subvista === "cliente") {
+
       return (
         <div className="App">
 
@@ -556,7 +1099,9 @@ function App() {
       );
     }
 
+
     if (subvista === "proveedor") {
+
       return (
         <div className="App">
 
@@ -582,13 +1127,15 @@ function App() {
     }
   }
 
-  /* =========================================================
-     PRODUCTOS
-  ========================================================= */
+
+  // =========================================================
+  // PRODUCTOS
+  // =========================================================
 
   if (vista === "productos") {
 
     if (!subvista) {
+
       return (
         <div className="App">
 
@@ -597,11 +1144,15 @@ function App() {
             <p>Gestión de Productos</p>
           </header>
 
-          <BarraNavegacion modulo="Productos" />
+          <BarraNavegacion
+            modulo="Productos"
+          />
 
           <div className="submodulo-container">
 
-            <h2>Productos</h2>
+            <h2>
+              Productos
+            </h2>
 
             <p>
               Seleccione la gestión que desea realizar.
@@ -610,33 +1161,54 @@ function App() {
             <div className="submodulo-grid">
 
               <button
-                onClick={() => setSubvista("familia")}
+                onClick={() =>
+                  setSubvista("familia")
+                }
               >
                 📚
-                <strong>Familias</strong>
+
+                <strong>
+                  Familias
+                </strong>
+
                 <small>
                   Gestión de familias
                 </small>
+
               </button>
 
               <button
-                onClick={() => setSubvista("categoria")}
+                onClick={() =>
+                  setSubvista("categoria")
+                }
               >
                 🗂️
-                <strong>Categorías</strong>
+
+                <strong>
+                  Categorías
+                </strong>
+
                 <small>
                   Gestión de categorías
                 </small>
+
               </button>
 
               <button
-                onClick={() => setSubvista("producto")}
+                onClick={() =>
+                  setSubvista("producto")
+                }
               >
                 📦
-                <strong>Productos</strong>
+
+                <strong>
+                  Productos
+                </strong>
+
                 <small>
                   Gestión de productos
                 </small>
+
               </button>
 
             </div>
@@ -647,7 +1219,9 @@ function App() {
       );
     }
 
+
     if (subvista === "familia") {
+
       return (
         <div className="App">
 
@@ -671,7 +1245,9 @@ function App() {
       );
     }
 
+
     if (subvista === "categoria") {
+
       return (
         <div className="App">
 
@@ -696,7 +1272,9 @@ function App() {
       );
     }
 
+
     if (subvista === "producto") {
+
       return (
         <div className="App">
 
@@ -723,13 +1301,15 @@ function App() {
     }
   }
 
-  /* =========================================================
-     INVENTARIO
-  ========================================================= */
+
+  // =========================================================
+  // INVENTARIO
+  // =========================================================
 
   if (vista === "inventario") {
 
     if (!subvista) {
+
       return (
         <div className="App">
 
@@ -738,11 +1318,15 @@ function App() {
             <p>Gestión de Inventario</p>
           </header>
 
-          <BarraNavegacion modulo="Inventario" />
+          <BarraNavegacion
+            modulo="Inventario"
+          />
 
           <div className="submodulo-container">
 
-            <h2>Inventario</h2>
+            <h2>
+              Inventario
+            </h2>
 
             <p>
               Seleccione la gestión que desea realizar.
@@ -751,13 +1335,20 @@ function App() {
             <div className="submodulo-grid">
 
               <button
-                onClick={() => setSubvista("inventario")}
+                onClick={() =>
+                  setSubvista("inventario")
+                }
               >
                 📦
-                <strong>Inventario</strong>
+
+                <strong>
+                  Inventario
+                </strong>
+
                 <small>
                   Control de existencias
                 </small>
+
               </button>
 
               <button
@@ -766,10 +1357,15 @@ function App() {
                 }
               >
                 🔄
-                <strong>Movimientos de Inventario</strong>
+
+                <strong>
+                  Movimientos de Inventario
+                </strong>
+
                 <small>
                   Registro de movimientos
                 </small>
+
               </button>
 
             </div>
@@ -780,7 +1376,9 @@ function App() {
       );
     }
 
+
     if (subvista === "inventario") {
+
       return (
         <div className="App">
 
@@ -805,39 +1403,44 @@ function App() {
       );
     }
 
-    if (subvista === "movimientoInventario") {
-      return (
-        <div className="App">
 
-          <header>
-            <h1>Sistema de Gestión Ciclo Librería</h1>
-            <p>Movimientos de Inventario</p>
-          </header>
+if (subvista === "movimientoInventario") {
 
-          <BarraNavegacion
-            modulo="Inventario"
-            formulario="Movimientos de Inventario"
-          />
+  return (
+    <div className="App">
 
-          <MovimientoInventario
-            movimientos={movimientosInventario}
-            setMovimientos={setMovimientosInventario}
-            productos={productos}
-            onVolver={volverModulo}
-          />
+      <header>
+        <h1>Sistema de Gestión Ciclo Librería</h1>
+        <p>Movimientos de Inventario</p>
+      </header>
 
-        </div>
-      );
-    }
+      <BarraNavegacion
+        modulo="Inventario"
+        formulario="Movimientos de Inventario"
+      />
+
+      <MovimientoInventario
+        movimientos={movimientosInventario}
+        setMovimientos={setMovimientosInventario}
+        productos={productos}
+        empleados={empleados}
+        onVolver={volverModulo}
+      />
+
+    </div>
+  );
+}
   }
 
-  /* =========================================================
-     COMPRAS
-  ========================================================= */
+
+  // =========================================================
+  // COMPRAS
+  // =========================================================
 
   if (vista === "compras") {
 
     if (!subvista) {
+
       return (
         <div className="App">
 
@@ -846,11 +1449,15 @@ function App() {
             <p>Gestión de Compras</p>
           </header>
 
-          <BarraNavegacion modulo="Compras" />
+          <BarraNavegacion
+            modulo="Compras"
+          />
 
           <div className="submodulo-container">
 
-            <h2>Compras</h2>
+            <h2>
+              Compras
+            </h2>
 
             <p>
               Seleccione la gestión que desea realizar.
@@ -864,10 +1471,15 @@ function App() {
                 }
               >
                 📋
-                <strong>Pedidos a Proveedores</strong>
+
+                <strong>
+                  Pedidos a Proveedores
+                </strong>
+
                 <small>
                   Gestión de pedidos realizados a proveedores
                 </small>
+
               </button>
 
               <button
@@ -876,10 +1488,15 @@ function App() {
                 }
               >
                 🛒
-                <strong>Compras</strong>
+
+                <strong>
+                  Compras
+                </strong>
+
                 <small>
                   Registro de compras realizadas
                 </small>
+
               </button>
 
             </div>
@@ -890,13 +1507,17 @@ function App() {
       );
     }
 
+
     if (subvista === "pedidoProveedor") {
+
       return (
         <div className="App">
 
           <header>
             <h1>Sistema de Gestión Ciclo Librería</h1>
-            <p>Gestión de Pedidos a Proveedores</p>
+            <p>
+              Gestión de Pedidos a Proveedores
+            </p>
           </header>
 
           <BarraNavegacion
@@ -917,13 +1538,17 @@ function App() {
       );
     }
 
+
     if (subvista === "compra") {
+
       return (
         <div className="App">
 
           <header>
             <h1>Sistema de Gestión Ciclo Librería</h1>
-            <p>Gestión de Compras</p>
+            <p>
+              Gestión de Compras
+            </p>
           </header>
 
           <BarraNavegacion
@@ -934,16 +1559,19 @@ function App() {
           <Compra
             compras={compras}
             setCompras={setCompras}
+            pedidosProveedor={pedidosProveedor}
             proveedores={proveedores}
             empleados={empleados}
             productos={productos}
             onVolver={volverModulo}
           />
 
+
         </div>
       );
     }
   }
+
 
   return null;
 }

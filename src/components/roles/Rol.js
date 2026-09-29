@@ -14,6 +14,9 @@ function Rol({
 
   const [indiceActual, setIndiceActual] = useState(-1);
 
+  // Guarda el código original al editar
+  const [codigoOriginal, setCodigoOriginal] = useState("");
+
   // CONSULTA / NUEVO / EDITAR
   const [modo, setModo] = useState("consulta");
 
@@ -100,8 +103,6 @@ function Rol({
 
     setCodigo(nuevoCodigo);
 
-    // Si el código deja de ser válido,
-    // limpiamos los campos dependientes.
     if (nuevoCodigo.length !== 4) {
       setNombre("");
       setDescripcion("");
@@ -119,6 +120,7 @@ function Rol({
     setDescripcion("");
     setArea("");
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
@@ -130,12 +132,11 @@ function Rol({
   // GUARDAR NUEVO
   // ==========================================
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     if (e) {
       e.preventDefault();
     }
 
-    // Solo guardar en modo nuevo
     if (modo !== "nuevo") {
       alert(
         "Presione Nuevo para registrar un nuevo rol."
@@ -185,28 +186,70 @@ function Rol({
       return;
     }
 
-    // CREAR ROL
-    const nuevoRol = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim(),
-      area: area.trim(),
-    };
+    try {
+      const respuesta = await fetch(
+        "http://localhost:5000/api/roles",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            descripcion: descripcion.trim(),
+            area: area.trim(),
+          }),
+        }
+      );
 
-    setRoles([
-      ...roles,
-      nuevoRol,
-    ]);
+      const texto = await respuesta.text();
 
-    alert("Rol registrado correctamente.");
+      let datos = {};
 
-    // Volver a consulta
-    setModo("consulta");
-    setIndiceActual(-1);
-    setCodigo("");
-    setNombre("");
-    setDescripcion("");
-    setArea("");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al registrar el rol."
+        );
+        return;
+      }
+
+      const nuevoRol = {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        descripcion: descripcion.trim(),
+        area: area.trim(),
+      };
+
+      setRoles([
+        ...roles,
+        nuevoRol,
+      ]);
+
+      alert("Rol registrado correctamente.");
+
+      setModo("consulta");
+      setIndiceActual(-1);
+      setCodigo("");
+      setNombre("");
+      setDescripcion("");
+      setArea("");
+      setCodigoOriginal("");
+
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // ==========================================
@@ -218,11 +261,11 @@ function Rol({
 
     setCodigo(rol.codigo);
     setNombre(rol.nombre);
-    setDescripcion(rol.descripcion);
+    setDescripcion(rol.descripcion || "");
     setArea(rol.area);
     setIndiceActual(indice);
+    setCodigoOriginal(rol.codigo);
 
-    // Siempre cargar en modo consulta
     setModo("consulta");
   };
 
@@ -279,6 +322,10 @@ function Rol({
       return;
     }
 
+    setCodigoOriginal(
+      roles[indiceActual].codigo
+    );
+
     setModo("editar");
 
     setTimeout(() => {
@@ -290,7 +337,11 @@ function Rol({
   // ACTUALIZAR ROL
   // ==========================================
 
-  const actualizar = () => {
+  const actualizar = async (e) => {
+    if (e) {
+      e.preventDefault();
+    }
+
     if (modo !== "editar") {
       return;
     }
@@ -335,21 +386,101 @@ function Rol({
       return;
     }
 
-    // ACTUALIZAR
-    const rolesActualizados = [...roles];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/roles/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            descripcion: descripcion.trim(),
+            area: area.trim(),
+          }),
+        }
+      );
 
-    rolesActualizados[indiceActual] = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim(),
-      area: area.trim(),
-    };
+      const texto = await respuesta.text();
 
-    setRoles(rolesActualizados);
+      let datos = {};
 
-    alert("Rol modificado correctamente.");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
 
-    setModo("consulta");
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+          "Error al modificar el rol."
+        );
+        return;
+      }
+
+      const rolesActualizados = [
+        ...roles,
+      ];
+
+      rolesActualizados[indiceActual] = {
+        codigo:
+          datos.codigo ||
+          codigo.trim(),
+
+        nombre:
+          datos.nombre ||
+          nombre.trim(),
+
+        descripcion:
+          datos.descripcion ||
+          descripcion.trim(),
+
+        area:
+          datos.area ||
+          area.trim(),
+      };
+
+      setRoles(rolesActualizados);
+
+      setCodigo(
+        datos.codigo ||
+        codigo.trim()
+      );
+
+      setNombre(
+        datos.nombre ||
+        nombre.trim()
+      );
+
+      setDescripcion(
+        datos.descripcion ||
+        descripcion.trim()
+      );
+
+      setArea(
+        datos.area ||
+        area.trim()
+      );
+
+      setCodigoOriginal(
+        datos.codigo ||
+        codigo.trim()
+      );
+
+      alert("Rol modificado correctamente.");
+
+      setModo("consulta");
+
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
   };
 
   // ==========================================
@@ -373,6 +504,7 @@ function Rol({
       setDescripcion("");
       setArea("");
       setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
       return;
     }
@@ -458,7 +590,13 @@ function Rol({
 
         <h2>Gestión de Roles del Sistema</h2>
 
-        <form onSubmit={guardar}>
+        <form
+          onSubmit={
+            modo === "editar"
+              ? actualizar
+              : guardar
+          }
+        >
 
           {/* CÓDIGO */}
 
@@ -517,7 +655,9 @@ function Rol({
               type="text"
               value={nombre}
               onChange={(e) =>
-                setNombre(e.target.value)
+                setNombre(
+                  e.target.value.slice(0, 100)
+                )
               }
               placeholder="Ej: Administrador"
               maxLength={100}
@@ -550,7 +690,9 @@ function Rol({
               id="descripcionRol"
               value={descripcion}
               onChange={(e) =>
-                setDescripcion(e.target.value)
+                setDescripcion(
+                  e.target.value.slice(0, 150)
+                )
               }
               placeholder="Descripción de las funciones del rol"
               maxLength={150}

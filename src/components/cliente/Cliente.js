@@ -23,6 +23,7 @@ function Cliente({
 
   const [indiceActual, setIndiceActual] = useState(-1);
   const [modo, setModo] = useState("consulta");
+  const [codigoOriginal, setCodigoOriginal] = useState("");
 
   const codigoRef = useRef(null);
 
@@ -31,7 +32,11 @@ function Cliente({
   // =========================
 
   const fecha = new Date().toLocaleDateString("es-PY");
-  const hora = new Date().toLocaleTimeString("es-PY");
+
+  const hora = new Date().toLocaleTimeString("es-PY", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   // =========================
   // VALIDACIÓN DEL CÓDIGO
@@ -44,8 +49,9 @@ function Cliente({
   );
 
   const codigoValido =
-    codigo.length === 10 && !codigoExiste;
-
+    codigo.length === 10 &&
+    /^[A-Z0-9]{10}$/.test(codigo) &&
+    !codigoExiste;
 
   // =========================
   // MANEJAR CÓDIGO
@@ -74,7 +80,6 @@ function Cliente({
 
   };
 
-
   // =========================
   // NUEVO
   // =========================
@@ -91,6 +96,7 @@ function Cliente({
     setEstado("Sí");
 
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
@@ -99,61 +105,64 @@ function Cliente({
 
   };
 
-
   // =========================
-  // GUARDAR
+  // VALIDAR DATOS
   // =========================
 
-  const guardar = () => {
-
-    if (modo !== "nuevo") {
-      alert("Debe seleccionar Nuevo para registrar un cliente.");
-      return;
-    }
+  const validarDatos = () => {
 
     if (!codigo) {
       alert("Debe ingresar el código del cliente.");
-      return;
+      return false;
     }
 
     if (codigo.length !== 10) {
-      alert("El código debe tener exactamente 10 caracteres.");
-      return;
+      alert(
+        "El código debe tener exactamente 10 caracteres."
+      );
+      return false;
+    }
+
+    if (!/^[A-Z0-9]{10}$/.test(codigo)) {
+      alert(
+        "El código solo puede contener letras y números."
+      );
+      return false;
     }
 
     if (codigoExiste) {
       alert(`El Código ${codigo} ya existe.`);
-      return;
+      return false;
     }
 
     if (!nombre.trim()) {
       alert("Debe ingresar el nombre del cliente.");
-      return;
+      return false;
     }
 
     if (!ruc.trim()) {
       alert("Debe ingresar el RUC del cliente.");
-      return;
+      return false;
     }
 
     if (!direccion.trim()) {
       alert("Debe ingresar la dirección del cliente.");
-      return;
+      return false;
     }
 
     if (!telefono.trim()) {
       alert("Debe ingresar el teléfono del cliente.");
-      return;
+      return false;
     }
 
     if (!correo.trim()) {
       alert("Debe ingresar el correo del cliente.");
-      return;
+      return false;
     }
 
     if (!distrito) {
       alert("Debe seleccionar un distrito.");
-      return;
+      return false;
     }
 
     const distritoExiste = distritos.some(
@@ -162,16 +171,36 @@ function Cliente({
 
     if (!distritoExiste) {
       alert("El distrito seleccionado no existe.");
-      return;
+      return false;
     }
 
     if (!estado) {
       alert("Debe seleccionar el estado.");
+      return false;
+    }
+
+    return true;
+  };
+
+  // =========================
+  // GUARDAR
+  // =========================
+
+  const guardar = async () => {
+
+    if (modo !== "nuevo") {
+      alert(
+        "Debe seleccionar Nuevo para registrar un cliente."
+      );
+      return;
+    }
+
+    if (!validarDatos()) {
       return;
     }
 
     const nuevoCliente = {
-      codigo,
+      codigo: codigo.trim(),
       nombre: nombre.trim(),
       ruc: ruc.trim(),
       direccion: direccion.trim(),
@@ -181,27 +210,71 @@ function Cliente({
       estado,
     };
 
-    setClientes([
-      ...clientes,
-      nuevoCliente
-    ]);
+    try {
 
-    alert("Cliente registrado correctamente.");
+      const respuesta = await fetch(
+        "http://localhost:5000/api/clientes",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(nuevoCliente),
+        }
+      );
 
-    setCodigo("");
-    setNombre("");
-    setRuc("");
-    setDireccion("");
-    setTelefono("");
-    setCorreo("");
-    setDistrito("");
-    setEstado("Sí");
+      const texto = await respuesta.text();
 
-    setIndiceActual(-1);
-    setModo("consulta");
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al registrar el cliente."
+        );
+        return;
+      }
+
+      setClientes([
+        ...clientes,
+        datos.cliente || nuevoCliente,
+      ]);
+
+      alert("Cliente registrado correctamente.");
+
+      setCodigo("");
+      setNombre("");
+      setRuc("");
+      setDireccion("");
+      setTelefono("");
+      setCorreo("");
+      setDistrito("");
+      setEstado("Sí");
+
+      setIndiceActual(-1);
+      setCodigoOriginal("");
+      setModo("consulta");
+
+    } catch (error) {
+
+      console.error(
+        "Error al registrar cliente:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+
+    }
 
   };
-
 
   // =========================
   // CARGAR CLIENTE
@@ -210,6 +283,10 @@ function Cliente({
   const cargarCliente = (index) => {
 
     const cliente = clientes[index];
+
+    if (!cliente) {
+      return;
+    }
 
     setCodigo(cliente.codigo);
     setNombre(cliente.nombre);
@@ -220,11 +297,12 @@ function Cliente({
     setDistrito(cliente.distrito);
     setEstado(cliente.estado);
 
+    setCodigoOriginal(cliente.codigo);
+
     setIndiceActual(index);
     setModo("consulta");
 
   };
-
 
   // =========================
   // PRIMERO
@@ -232,12 +310,13 @@ function Cliente({
 
   const primero = () => {
 
-    if (clientes.length === 0) return;
+    if (clientes.length === 0) {
+      return;
+    }
 
     cargarCliente(0);
 
   };
-
 
   // =========================
   // ANTERIOR
@@ -245,7 +324,9 @@ function Cliente({
 
   const anterior = () => {
 
-    if (clientes.length === 0) return;
+    if (clientes.length === 0) {
+      return;
+    }
 
     if (indiceActual > 0) {
       cargarCliente(indiceActual - 1);
@@ -253,14 +334,15 @@ function Cliente({
 
   };
 
-
   // =========================
   // SIGUIENTE
   // =========================
 
   const siguiente = () => {
 
-    if (clientes.length === 0) return;
+    if (clientes.length === 0) {
+      return;
+    }
 
     if (
       indiceActual >= 0 &&
@@ -271,19 +353,19 @@ function Cliente({
 
   };
 
-
   // =========================
   // ÚLTIMO
   // =========================
 
   const ultimo = () => {
 
-    if (clientes.length === 0) return;
+    if (clientes.length === 0) {
+      return;
+    }
 
     cargarCliente(clientes.length - 1);
 
   };
-
 
   // =========================
   // EDITAR
@@ -296,6 +378,7 @@ function Cliente({
       return;
     }
 
+    setCodigoOriginal(codigo);
     setModo("editar");
 
     setTimeout(() => {
@@ -304,81 +387,30 @@ function Cliente({
 
   };
 
-
   // =========================
   // ACTUALIZAR
   // =========================
 
-  const actualizar = () => {
+  const actualizar = async () => {
 
     if (modo !== "editar") {
-      alert("Debe seleccionar Editar para modificar un cliente.");
+      alert(
+        "Debe seleccionar Editar para modificar un cliente."
+      );
       return;
     }
 
-    if (!codigo) {
-      alert("Debe ingresar el código del cliente.");
+    if (indiceActual < 0) {
+      alert("Debe seleccionar un cliente.");
       return;
     }
 
-    if (codigo.length !== 10) {
-      alert("El código debe tener exactamente 10 caracteres.");
+    if (!validarDatos()) {
       return;
     }
 
-    if (codigoExiste) {
-      alert(`El Código ${codigo} ya existe.`);
-      return;
-    }
-
-    if (!nombre.trim()) {
-      alert("Debe ingresar el nombre del cliente.");
-      return;
-    }
-
-    if (!ruc.trim()) {
-      alert("Debe ingresar el RUC del cliente.");
-      return;
-    }
-
-    if (!direccion.trim()) {
-      alert("Debe ingresar la dirección del cliente.");
-      return;
-    }
-
-    if (!telefono.trim()) {
-      alert("Debe ingresar el teléfono del cliente.");
-      return;
-    }
-
-    if (!correo.trim()) {
-      alert("Debe ingresar el correo del cliente.");
-      return;
-    }
-
-    if (!distrito) {
-      alert("Debe seleccionar un distrito.");
-      return;
-    }
-
-    const distritoExiste = distritos.some(
-      (item) => item.codigo === distrito
-    );
-
-    if (!distritoExiste) {
-      alert("El distrito seleccionado no existe.");
-      return;
-    }
-
-    if (!estado) {
-      alert("Debe seleccionar el estado.");
-      return;
-    }
-
-    const clientesActualizados = [...clientes];
-
-    clientesActualizados[indiceActual] = {
-      codigo,
+    const clienteActualizado = {
+      codigo: codigo.trim(),
       nombre: nombre.trim(),
       ruc: ruc.trim(),
       direccion: direccion.trim(),
@@ -388,14 +420,71 @@ function Cliente({
       estado,
     };
 
-    setClientes(clientesActualizados);
+    try {
 
-    alert("Cliente actualizado correctamente.");
+      const respuesta = await fetch(
+        `http://localhost:5000/api/clientes/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(clienteActualizado),
+        }
+      );
 
-    setModo("consulta");
+      const texto = await respuesta.text();
+
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al actualizar el cliente."
+        );
+        return;
+      }
+
+      const clientesActualizados = [
+        ...clientes,
+      ];
+
+      clientesActualizados[indiceActual] =
+        datos.cliente || clienteActualizado;
+
+      setClientes(clientesActualizados);
+
+      setCodigoOriginal(
+        datos.cliente?.codigo ||
+          clienteActualizado.codigo
+      );
+
+      alert(
+        "Cliente actualizado correctamente."
+      );
+
+      setModo("consulta");
+
+    } catch (error) {
+
+      console.error(
+        "Error al actualizar cliente:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+
+    }
 
   };
-
 
   // =========================
   // DESHACER
@@ -403,7 +492,10 @@ function Cliente({
 
   const deshacer = () => {
 
-    if (modo === "editar" && indiceActual >= 0) {
+    if (
+      modo === "editar" &&
+      indiceActual >= 0
+    ) {
 
       cargarCliente(indiceActual);
 
@@ -425,6 +517,7 @@ function Cliente({
       setEstado("Sí");
 
       setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
 
       alert("Registro nuevo cancelado.");
@@ -437,12 +530,11 @@ function Cliente({
 
   };
 
-
   // =========================
   // ACTIVAR / DESACTIVAR
   // =========================
 
-  const activarDesactivar = () => {
+  const activarDesactivar = async () => {
 
     if (indiceActual < 0) {
       alert("Debe seleccionar un cliente.");
@@ -452,24 +544,71 @@ function Cliente({
     const nuevoEstado =
       estado === "Sí" ? "No" : "Sí";
 
-    const clientesActualizados = [...clientes];
+    try {
 
-    clientesActualizados[indiceActual] = {
-      ...clientesActualizados[indiceActual],
-      estado: nuevoEstado,
-    };
+      const respuesta = await fetch(
+        `http://localhost:5000/api/clientes/${codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
 
-    setClientes(clientesActualizados);
-    setEstado(nuevoEstado);
+      const texto = await respuesta.text();
 
-    alert(
-      nuevoEstado === "Sí"
-        ? "Cliente activado correctamente."
-        : "Cliente desactivado correctamente."
-    );
+      let datos = {};
+
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "Error al cambiar el estado del cliente."
+        );
+        return;
+      }
+
+      const clientesActualizados = [
+        ...clientes,
+      ];
+
+      clientesActualizados[indiceActual] = {
+        ...clientesActualizados[indiceActual],
+        estado: nuevoEstado,
+      };
+
+      setClientes(clientesActualizados);
+      setEstado(nuevoEstado);
+
+      alert(
+        nuevoEstado === "Sí"
+          ? "Cliente activado correctamente."
+          : "Cliente desactivado correctamente."
+      );
+
+    } catch (error) {
+
+      console.error(
+        "Error al cambiar estado:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+
+    }
 
   };
-
 
   // =========================
   // IMPRIMIR
@@ -479,14 +618,16 @@ function Cliente({
     window.print();
   };
 
-
   // =========================
   // VOLVER
   // =========================
 
   const volver = () => {
 
-    if (modo === "nuevo" || modo === "editar") {
+    if (
+      modo === "nuevo" ||
+      modo === "editar"
+    ) {
 
       const confirmar = window.confirm(
         "Hay cambios sin guardar. ¿Desea salir?"
@@ -502,7 +643,6 @@ function Cliente({
 
   };
 
-
   // =========================
   // FORMULARIO ACTIVO
   // =========================
@@ -510,7 +650,6 @@ function Cliente({
   const formularioActivo =
     modo === "nuevo" ||
     modo === "editar";
-
 
   // =========================
   // RENDER
@@ -527,6 +666,7 @@ function Cliente({
 
         <div>
           <strong>DATOS DEL CLIENTE</strong>
+
           <p>
             {formularioActivo
               ? "Registro de cliente"
@@ -550,7 +690,6 @@ function Cliente({
         </div>
 
       </div>
-
 
       {/* =========================
           FORMULARIO
@@ -589,7 +728,6 @@ function Cliente({
 
           </div>
 
-
           {/* NOMBRE */}
 
           <div className="campo">
@@ -604,6 +742,7 @@ function Cliente({
               onChange={(e) =>
                 setNombre(e.target.value)
               }
+              maxLength={100}
               disabled={
                 !formularioActivo ||
                 !codigoValido
@@ -611,7 +750,6 @@ function Cliente({
             />
 
           </div>
-
 
           {/* RUC */}
 
@@ -627,6 +765,7 @@ function Cliente({
               onChange={(e) =>
                 setRuc(e.target.value)
               }
+              maxLength={20}
               disabled={
                 !formularioActivo ||
                 !codigoValido ||
@@ -635,7 +774,6 @@ function Cliente({
             />
 
           </div>
-
 
           {/* TELÉFONO */}
 
@@ -651,6 +789,7 @@ function Cliente({
               onChange={(e) =>
                 setTelefono(e.target.value)
               }
+              maxLength={20}
               disabled={
                 !formularioActivo ||
                 !codigoValido ||
@@ -660,7 +799,6 @@ function Cliente({
             />
 
           </div>
-
 
           {/* DIRECCIÓN */}
 
@@ -676,6 +814,7 @@ function Cliente({
               onChange={(e) =>
                 setDireccion(e.target.value)
               }
+              maxLength={150}
               disabled={
                 !formularioActivo ||
                 !codigoValido ||
@@ -686,7 +825,6 @@ function Cliente({
             />
 
           </div>
-
 
           {/* CORREO */}
 
@@ -702,6 +840,7 @@ function Cliente({
               onChange={(e) =>
                 setCorreo(e.target.value)
               }
+              maxLength={100}
               disabled={
                 !formularioActivo ||
                 !codigoValido ||
@@ -713,7 +852,6 @@ function Cliente({
             />
 
           </div>
-
 
           {/* DISTRITO */}
 
@@ -758,7 +896,6 @@ function Cliente({
 
           </div>
 
-
           {/* ESTADO */}
 
           <div className="campo">
@@ -792,7 +929,6 @@ function Cliente({
 
         </form>
 
-
         {/* =========================
             NAVEGACIÓN
         ========================= */}
@@ -816,7 +952,6 @@ function Cliente({
           </button>
 
         </div>
-
 
         {/* =========================
             OPERACIONES
@@ -858,7 +993,6 @@ function Cliente({
 
       </div>
 
-
       {/* =========================
           LISTADO
       ========================= */}
@@ -899,7 +1033,7 @@ function Cliente({
               return (
 
                 <tr
-                  key={index}
+                  key={cliente.codigo}
                   onClick={() =>
                     cargarCliente(index)
                   }
@@ -955,7 +1089,6 @@ function Cliente({
         </table>
 
       </div>
-
 
       {/* =========================
           VOLVER

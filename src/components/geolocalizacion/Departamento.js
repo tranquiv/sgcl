@@ -14,11 +14,17 @@ function Departamento({
 
   const [indiceActual, setIndiceActual] = useState(-1);
 
+  // Código original utilizado al editar
+  const [codigoOriginal, setCodigoOriginal] = useState("");
+
   // CONSULTA / NUEVO / EDITAR
   const [modo, setModo] = useState("consulta");
 
   // Referencia al campo Código
   const codigoRef = useRef(null);
+
+  // Referencia al campo Nombre
+  const nombreRef = useRef(null);
 
   const [fecha] = useState(
     new Date().toLocaleDateString("es-PY")
@@ -44,14 +50,21 @@ function Departamento({
 
   const codigoExiste = departamentos.some(
     (departamento, index) =>
-      departamento.codigo.toUpperCase() ===
-        codigo.toUpperCase() &&
+      departamento.codigo.toString().toUpperCase() ===
+        codigo.toString().toUpperCase() &&
       index !== indiceActual
   );
 
-  // Código válido
+  // ==========================================
+  // CÓDIGO VÁLIDO
+  // Departamento: exactamente 2 caracteres
+  // Puede contener letras o números
+  // ==========================================
+
   const codigoValido =
-    codigo.length === 4 && !codigoExiste;
+    codigo.length === 2 &&
+    /^[A-Z0-9]{2}$/.test(codigo) &&
+    !codigoExiste;
 
   // ==========================================
   // CONTROLAR CÓDIGO
@@ -62,15 +75,109 @@ function Departamento({
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "");
 
-    const nuevoCodigo = valor.slice(0, 4);
+    const nuevoCodigo = valor.slice(0, 2);
 
     setCodigo(nuevoCodigo);
 
     // Si cambia el código, limpiar campos dependientes
-    if (nuevoCodigo.length !== 4) {
+    if (nuevoCodigo.length !== 2) {
       setNombre("");
       setRegion("");
     }
+  };
+
+  // ==========================================
+  // CONTROLAR TAB Y ENTER EN CÓDIGO
+  // ==========================================
+
+  const manejarTabCodigo = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+      return;
+    }
+
+    if (!formularioActivo) {
+      return;
+    }
+
+    // Código incompleto
+    if (codigo.length !== 2) {
+      e.preventDefault();
+
+      alert(
+        "El código de departamento debe tener exactamente 2 caracteres."
+      );
+
+      codigoRef.current?.focus();
+
+      return;
+    }
+
+    // Código con caracteres no permitidos
+    if (!/^[A-Z0-9]{2}$/.test(codigo)) {
+      e.preventDefault();
+
+      alert(
+        "El código de departamento debe contener solamente letras o números."
+      );
+
+      codigoRef.current?.focus();
+
+      return;
+    }
+
+    // Código repetido
+    if (codigoExiste) {
+      e.preventDefault();
+
+      alert(
+        `El código de departamento "${codigo}" ya existe.`
+      );
+
+      codigoRef.current?.focus();
+
+      return;
+    }
+
+    // Si presiona Enter con código válido,
+    // pasar directamente al campo Nombre
+    if (e.key === "Enter") {
+      e.preventDefault();
+
+      nombreRef.current?.focus();
+    }
+
+    // Si presiona Tab con código válido,
+    // continúa normalmente al siguiente campo.
+  };
+
+  // ==========================================
+  // CONTROLAR TAB Y ENTER EN NOMBRE
+  // ==========================================
+
+  const manejarTabNombre = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+      return;
+    }
+
+    if (!formularioActivo) {
+      return;
+    }
+
+    // Nombre vacío
+    if (!nombre || nombre.trim() === "") {
+      e.preventDefault();
+
+      alert(
+        "El campo Nombre de Departamento no puede quedar vacío."
+      );
+
+      nombreRef.current?.focus();
+
+      return;
+    }
+
+    // Si presiona Enter con nombre válido,
+    // se permite el comportamiento normal del formulario.
   };
 
   // ==========================================
@@ -83,6 +190,7 @@ function Departamento({
     setRegion("");
     setEstado("Sí");
     setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
@@ -94,7 +202,7 @@ function Departamento({
   // GUARDAR
   // ==========================================
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     if (e) {
       e.preventDefault();
     }
@@ -116,10 +224,19 @@ function Departamento({
       return;
     }
 
-    // Longitud
-    if (codigo.length !== 4) {
+    // Código válido
+    if (!/^[A-Z0-9]{2}$/.test(codigo)) {
       alert(
-        "El código de departamento debe tener exactamente 4 caracteres."
+        "El código de departamento debe contener solamente letras o números y tener 2 caracteres."
+      );
+      codigoRef.current?.focus();
+      return;
+    }
+
+    // Longitud
+    if (codigo.length !== 2) {
+      alert(
+        "El código de departamento debe tener exactamente 2 caracteres."
       );
       codigoRef.current?.focus();
       return;
@@ -139,6 +256,7 @@ function Departamento({
       alert(
         "El campo Nombre de Departamento no puede quedar vacío."
       );
+      nombreRef.current?.focus();
       return;
     }
 
@@ -150,7 +268,9 @@ function Departamento({
 
     // Verificar que la región exista
     const regionExiste = regiones.some(
-      (reg) => reg.codigo === region
+      (reg) =>
+        reg.codigo.toString().toUpperCase() ===
+        region.toString().toUpperCase()
     );
 
     if (!regionExiste) {
@@ -164,27 +284,87 @@ function Departamento({
       return;
     }
 
-    const nuevoDepartamento = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      region: region,
-      estado: estado,
-    };
+    try {
+      const respuesta = await fetch(
+        "http://localhost:5000/api/departamentos",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            region: region,
+            estado: estado,
+          }),
+        }
+      );
 
-    setDepartamentos([
-      ...departamentos,
-      nuevoDepartamento,
-    ]);
+      const texto = await respuesta.text();
 
-    alert("Departamento guardado correctamente.");
+      let datos = {};
 
-    // Volver a modo consulta
-    setModo("consulta");
-    setIndiceActual(-1);
-    setCodigo("");
-    setNombre("");
-    setRegion("");
-    setEstado("Sí");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            datos.error ||
+            "Error al guardar el departamento."
+        );
+        return;
+      }
+
+      const departamentoGuardado = {
+        codigo:
+          datos.departamento?.codigo ||
+          codigo.trim(),
+
+        nombre:
+          datos.departamento?.nombre ||
+          nombre.trim(),
+
+        region:
+          datos.departamento?.region ||
+          region,
+
+        estado:
+          datos.departamento?.estado ||
+          estado ||
+          "Sí",
+      };
+
+      setDepartamentos([
+        ...departamentos,
+        departamentoGuardado,
+      ]);
+
+      alert("Departamento guardado correctamente.");
+
+      // Volver a modo consulta
+      setModo("consulta");
+      setIndiceActual(-1);
+      setCodigo("");
+      setNombre("");
+      setRegion("");
+      setEstado("Sí");
+      setCodigoOriginal("");
+
+    } catch (error) {
+      console.error(
+        "Error al guardar departamento:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+      );
+    }
   };
 
   // ==========================================
@@ -194,11 +374,18 @@ function Departamento({
   const cargarDepartamento = (indice) => {
     const departamento = departamentos[indice];
 
-    setCodigo(departamento.codigo);
+    setCodigo(
+      departamento.codigo.toString().toUpperCase()
+    );
+
     setNombre(departamento.nombre);
     setRegion(departamento.region);
-    setEstado(departamento.estado);
+    setEstado(departamento.estado || "Sí");
     setIndiceActual(indice);
+
+    setCodigoOriginal(
+      departamento.codigo
+    );
 
     // Siempre queda en consulta
     setModo("consulta");
@@ -240,7 +427,9 @@ function Departamento({
 
   const ultimo = () => {
     if (departamentos.length > 0) {
-      cargarDepartamento(departamentos.length - 1);
+      cargarDepartamento(
+        departamentos.length - 1
+      );
     }
   };
 
@@ -254,6 +443,10 @@ function Departamento({
       return;
     }
 
+    setCodigoOriginal(
+      departamentos[indiceActual].codigo
+    );
+
     setModo("editar");
 
     setTimeout(() => {
@@ -265,7 +458,7 @@ function Departamento({
   // ACTUALIZAR DEPARTAMENTO
   // ==========================================
 
-  const actualizar = () => {
+  const actualizar = async () => {
     if (modo !== "editar") {
       return;
     }
@@ -279,10 +472,19 @@ function Departamento({
       return;
     }
 
-    // Longitud
-    if (codigo.length !== 4) {
+    // Código válido
+    if (!/^[A-Z0-9]{2}$/.test(codigo)) {
       alert(
-        "El código de departamento debe tener exactamente 4 caracteres."
+        "El código de departamento debe contener solamente letras o números y tener 2 caracteres."
+      );
+      codigoRef.current?.focus();
+      return;
+    }
+
+    // Longitud
+    if (codigo.length !== 2) {
+      alert(
+        "El código de departamento debe tener exactamente 2 caracteres."
       );
       codigoRef.current?.focus();
       return;
@@ -302,6 +504,7 @@ function Departamento({
       alert(
         "El campo Nombre de Departamento no puede quedar vacío."
       );
+      nombreRef.current?.focus();
       return;
     }
 
@@ -313,7 +516,9 @@ function Departamento({
 
     // Verificar que la región exista
     const regionExiste = regiones.some(
-      (reg) => reg.codigo === region
+      (reg) =>
+        reg.codigo.toString().toUpperCase() ===
+        region.toString().toUpperCase()
     );
 
     if (!regionExiste) {
@@ -327,22 +532,108 @@ function Departamento({
       return;
     }
 
-    const departamentosActualizados = [
-      ...departamentos,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/departamentos/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo: codigo.trim(),
+            nombre: nombre.trim(),
+            region: region,
+            estado: estado,
+          }),
+        }
+      );
 
-    departamentosActualizados[indiceActual] = {
-      codigo: codigo.trim(),
-      nombre: nombre.trim(),
-      region: region,
-      estado: estado,
-    };
+      const texto = await respuesta.text();
 
-    setDepartamentos(departamentosActualizados);
+      let datos = {};
 
-    alert("Departamento modificado correctamente.");
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
 
-    setModo("consulta");
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            datos.error ||
+            "Error al modificar el departamento."
+        );
+        return;
+      }
+
+      const departamentoModificado = {
+        codigo:
+          datos.departamento?.codigo ||
+          codigo.trim(),
+
+        nombre:
+          datos.departamento?.nombre ||
+          nombre.trim(),
+
+        region:
+          datos.departamento?.region ||
+          region,
+
+        estado:
+          datos.departamento?.estado ||
+          estado ||
+          "Sí",
+      };
+
+      const departamentosActualizados = [
+        ...departamentos,
+      ];
+
+      departamentosActualizados[indiceActual] =
+        departamentoModificado;
+
+      setDepartamentos(
+        departamentosActualizados
+      );
+
+      setCodigo(
+        departamentoModificado.codigo
+      );
+
+      setNombre(
+        departamentoModificado.nombre
+      );
+
+      setRegion(
+        departamentoModificado.region
+      );
+
+      setEstado(
+        departamentoModificado.estado
+      );
+
+      setCodigoOriginal(
+        departamentoModificado.codigo
+      );
+
+      setModo("consulta");
+
+      alert(
+        "Departamento modificado correctamente."
+      );
+
+    } catch (error) {
+      console.error(
+        "Error al modificar departamento:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+      );
+    }
   };
 
   // ==========================================
@@ -351,7 +642,10 @@ function Departamento({
 
   const deshacer = () => {
     // Si estamos editando
-    if (modo === "editar" && indiceActual !== -1) {
+    if (
+      modo === "editar" &&
+      indiceActual !== -1
+    ) {
       cargarDepartamento(indiceActual);
       return;
     }
@@ -363,6 +657,7 @@ function Departamento({
       setRegion("");
       setEstado("Sí");
       setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
       return;
     }
@@ -374,31 +669,82 @@ function Departamento({
   // ACTIVAR / DESACTIVAR
   // ==========================================
 
-  const activarDesactivar = () => {
+  const activarDesactivar = async () => {
     if (indiceActual === -1) {
       alert("Seleccione un departamento.");
       return;
     }
 
-    const nuevoEstado = estado === "Sí" ? "No" : "Sí";
+    const nuevoEstado =
+      estado === "Sí" ? "No" : "Sí";
 
-    const departamentosActualizados = [
-      ...departamentos,
-    ];
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/departamentos/${codigo}/estado`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+          }),
+        }
+      );
 
-    departamentosActualizados[indiceActual] = {
-      ...departamentosActualizados[indiceActual],
-      estado: nuevoEstado,
-    };
+      const texto = await respuesta.text();
 
-    setDepartamentos(departamentosActualizados);
-    setEstado(nuevoEstado);
+      let datos = {};
 
-    alert(
-      nuevoEstado === "Sí"
-        ? "Departamento activado correctamente."
-        : "Departamento desactivado correctamente."
-    );
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            datos.error ||
+            "Error al cambiar el estado."
+        );
+        return;
+      }
+
+      const estadoActualizado =
+        datos.estado || nuevoEstado;
+
+      const departamentosActualizados = [
+        ...departamentos,
+      ];
+
+      departamentosActualizados[indiceActual] = {
+        ...departamentosActualizados[indiceActual],
+        estado: estadoActualizado,
+      };
+
+      setDepartamentos(
+        departamentosActualizados
+      );
+
+      setEstado(estadoActualizado);
+
+      alert(
+        estadoActualizado === "Sí"
+          ? "Departamento activado correctamente."
+          : "Departamento desactivado correctamente."
+      );
+
+    } catch (error) {
+      console.error(
+        "Error al cambiar estado:",
+        error
+      );
+
+      alert(
+        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+      );
+    }
   };
 
   // ==========================================
@@ -414,7 +760,10 @@ function Departamento({
   // ==========================================
 
   const volver = () => {
-    if (modo === "nuevo" || modo === "editar") {
+    if (
+      modo === "nuevo" ||
+      modo === "editar"
+    ) {
       const confirmar = window.confirm(
         "Hay cambios sin finalizar. ¿Desea volver sin guardar?"
       );
@@ -490,34 +839,37 @@ function Departamento({
               ref={codigoRef}
               id="codigoDepartamento"
               type="text"
+              inputMode="text"
               value={codigo}
               onChange={manejarCodigo}
-              placeholder="Ej: DEP1"
-              maxLength={4}
+              onKeyDown={manejarTabCodigo}
+              placeholder="Ej: AB"
+              maxLength={2}
               disabled={!formularioActivo}
             />
 
             {formularioActivo &&
               codigo.length > 0 &&
-              codigo.length < 4 && (
+              codigo.length < 2 && (
                 <small className="mensaje">
-                  El código debe tener 4 caracteres.
+                  El código debe tener 2 caracteres.
                 </small>
               )}
 
             {formularioActivo &&
               codigoExiste &&
-              codigo.length === 4 && (
+              codigo.length === 2 && (
                 <small className="error">
                   ⚠ El código "{codigo}" ya existe.
                 </small>
               )}
 
-            {formularioActivo && codigoValido && (
-              <small className="mensaje">
-                ✓ Código disponible.
-              </small>
-            )}
+            {formularioActivo &&
+              codigoValido && (
+                <small className="mensaje">
+                  ✓ Código disponible.
+                </small>
+              )}
 
           </div>
 
@@ -530,12 +882,14 @@ function Departamento({
             </label>
 
             <input
+              ref={nombreRef}
               id="nombreDepartamento"
               type="text"
               value={nombre}
               onChange={(e) =>
                 setNombre(e.target.value)
               }
+              onKeyDown={manejarTabNombre}
               placeholder={
                 codigoValido
                   ? "Ej: Central"
@@ -554,11 +908,12 @@ function Departamento({
               </small>
             )}
 
-            {formularioActivo && !codigoValido && (
-              <small className="mensaje">
-                Complete un código válido de 4 caracteres para habilitar este campo.
-              </small>
-            )}
+            {formularioActivo &&
+              !codigoValido && (
+                <small className="mensaje">
+                  Complete un código válido de 2 caracteres para habilitar este campo.
+                </small>
+              )}
 
             {formularioActivo &&
               codigoValido &&
@@ -569,11 +924,12 @@ function Departamento({
                 </small>
               )}
 
-            {formularioActivo && codigoValido && (
-              <small className="contador">
-                {nombre.length}/100 caracteres
-              </small>
-            )}
+            {formularioActivo &&
+              codigoValido && (
+                <small className="contador">
+                  {nombre.length}/100 caracteres
+                </small>
+              )}
 
           </div>
 
@@ -667,7 +1023,9 @@ function Departamento({
 
         <button
           onClick={primero}
-          disabled={departamentos.length === 0}
+          disabled={
+            departamentos.length === 0
+          }
         >
           ⏮ Primero
         </button>
@@ -687,7 +1045,8 @@ function Departamento({
           disabled={
             departamentos.length === 0 ||
             indiceActual === -1 ||
-            indiceActual >= departamentos.length - 1
+            indiceActual >=
+              departamentos.length - 1
           }
         >
           Siguiente ▶
@@ -695,7 +1054,9 @@ function Departamento({
 
         <button
           onClick={ultimo}
-          disabled={departamentos.length === 0}
+          disabled={
+            departamentos.length === 0
+          }
         >
           Último ⏭
         </button>
@@ -777,7 +1138,9 @@ function Departamento({
           <button
             className="btn-imprimir"
             onClick={imprimir}
-            disabled={departamentos.length === 0}
+            disabled={
+              departamentos.length === 0
+            }
           >
             🖨 Imprimir listado
           </button>
@@ -787,6 +1150,7 @@ function Departamento({
         {departamentos.length === 0 ? (
 
           <div className="lista-vacia">
+
             <p>
               No hay departamentos registrados.
             </p>
@@ -794,6 +1158,7 @@ function Departamento({
             <small>
               Presione "Nuevo" para registrar el primer departamento.
             </small>
+
           </div>
 
         ) : (
@@ -822,8 +1187,8 @@ function Departamento({
                     const regionEncontrada =
                       regiones.find(
                         (reg) =>
-                          reg.codigo ===
-                          departamento.region
+                          reg.codigo.toString().toUpperCase() ===
+                          departamento.region.toString().toUpperCase()
                       );
 
                     return (
@@ -861,7 +1226,8 @@ function Departamento({
 
                           <span
                             className={
-                              departamento.estado === "Sí"
+                              departamento.estado ===
+                              "Sí"
                                 ? "estado-activo"
                                 : "estado-inactivo"
                             }
