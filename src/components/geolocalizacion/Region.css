@@ -338,18 +338,177 @@ tbody tr:hover {
 
 /* =========================================================
    IMPRESIÓN
+   Reporte de regiones
 ========================================================= */
 
 @media print {
 
-  .botones-navegacion,
-  .botones-operacion {
-    display: none;
+  /* Mantener colores y fondos al imprimir */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  .region-container {
-    width: 100%;
+  /* Configuración de página */
+  @page {
+    size: A4;
+    margin: 18mm;
   }
+
+  body {
+    background-color: white !important;
+    font-family: "Segoe UI", Arial, sans-serif !important;
+    color: #333 !important;
+  }
+
+  /* =======================================================
+     CONTENEDOR PRINCIPAL
+  ======================================================= */
+
+  .region-container {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background-color: white !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  /* =======================================================
+     OCULTAR ELEMENTOS DE LA INTERFAZ
+  ======================================================= */
+
+  .region-container .form-header,
+  .region-container .region-formulario,
+  .region-container .botones-navegacion,
+  .region-container .botones-operacion {
+    display: none !important;
+  }
+
+  /* =======================================================
+     LISTADO / REPORTE
+  ======================================================= */
+
+  .region-listado {
+    display: block !important;
+
+    width: 100% !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    background-color: white !important;
+
+    border: none !important;
+    border-radius: 0 !important;
+
+    box-shadow: none !important;
+  }
+
+  .region-listado h2 {
+    margin: 0 0 6px 0 !important;
+    padding: 10px 0 !important;
+
+    text-align: center !important;
+
+    background-color: #c5e0b3 !important;
+    color: #222 !important;
+
+    border: 1px solid #9fbd91 !important;
+    border-radius: 6px !important;
+
+    font-size: 20px !important;
+    font-weight: 700 !important;
+  }
+
+  /* =======================================================
+     TABLA
+  ======================================================= */
+
+  .region-listado table {
+    width: 100% !important;
+
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+
+    border: 1px solid #8fae80 !important;
+
+    font-size: 12px !important;
+  }
+
+  /* Encabezado */
+  .region-listado table th {
+    background-color: #c5e0b3 !important;
+    color: #30462a !important;
+
+    border: 1px solid #8fae80 !important;
+
+    padding: 9px 8px !important;
+
+    text-align: center !important;
+
+    font-size: 12px !important;
+    font-weight: 700 !important;
+  }
+
+  /* Celdas */
+  .region-listado table td {
+    background-color: white !important;
+    color: #333 !important;
+
+    border: 1px solid #bdbdbd !important;
+
+    padding: 8px !important;
+
+    font-size: 12px !important;
+  }
+
+  /* Primera columna */
+  .region-listado table th:first-child,
+  .region-listado table td:first-child {
+    text-align: center !important;
+  }
+
+  /* =======================================================
+     ESTADOS
+  ======================================================= */
+
+  .estado-activo {
+    color: #2e7d32 !important;
+    font-weight: 700 !important;
+  }
+
+  .estado-inactivo {
+    color: #c62828 !important;
+    font-weight: 700 !important;
+  }
+
+  /* =======================================================
+     FILA SELECCIONADA
+     No debe conservar el resaltado de pantalla
+  ======================================================= */
+
+  .fila-seleccionada {
+    background-color: white !important;
+    color: #333 !important;
+    font-weight: normal !important;
+  }
+
+  .fila-seleccionada td {
+    background-color: white !important;
+    color: #333 !important;
+  }
+
+  /* =======================================================
+     EVITAR CORTES DE FILAS
+  ======================================================= */
+
+  .region-listado table,
+  .region-listado tr {
+    page-break-inside: avoid !important;
+  }
+
 }
 
 

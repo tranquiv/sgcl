@@ -1,253 +1,242 @@
 .proveedor-container {
-
-  width: 90%;
-
-  max-width: 1200px;
-
-  margin: 40px auto;
-
-  padding: 25px;
-
+  width: 95%;
+  max-width: 1100px;
+  margin: 8px auto;
+  padding: 15px;
   background: white;
-
   border-radius: 10px;
-
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
-
+  font-family: "Segoe UI", Arial, sans-serif;
 }
 
+/* =========================
+   ENCABEZADO
+========================= */
+
 .proveedor-container .form-header {
-
   display: grid;
-
   grid-template-columns: 2fr 1.5fr 1fr 1fr;
-
-  gap: 15px;
-
+  gap: 10px;
   background: #C5E0B3;
-
-  padding: 18px;
-
+  padding: 12px 15px;
   border-radius: 8px;
-
-  margin-bottom: 25px;
-
+  margin-bottom: 15px;
 }
 
 .proveedor-container .form-header div {
-
   border-right: 1px solid #999;
-
   padding-right: 10px;
-
 }
 
 .proveedor-container .form-header div:last-child {
-
   border-right: none;
-
 }
 
 .proveedor-container .form-header p {
-
-  margin: 6px 0 0;
-
+  margin: 4px 0 0;
+  font-size: 13px;
 }
 
+/* =========================
+   FORMULARIO
+========================= */
+
 .proveedor-formulario {
-
-  padding: 10px 20px;
-
+  padding: 5px 10px;
 }
 
 .proveedor-formulario form {
-
   display: grid;
-
   grid-template-columns: repeat(2, 1fr);
-
-  gap: 20px;
-
+  gap: 10px 16px;
 }
 
 .proveedor-container .campo {
-
   display: flex;
-
   flex-direction: column;
-
 }
 
 .proveedor-container .campo label {
-
   font-weight: bold;
-
-  margin-bottom: 7px;
-
+  margin-bottom: 4px;
+  font-size: 14px;
 }
 
 .proveedor-container .campo input,
-
 .proveedor-container .campo select {
-
-  padding: 11px;
-
+  padding: 8px 10px;
   border: 1px solid #aaa;
-
   border-radius: 5px;
-
-  font-size: 15px;
-
+  font-size: 14px;
+  font-family: inherit;
+  background: white;
+  box-sizing: border-box;
 }
 
+/* Campos lógicamente bloqueados */
+.proveedor-container .campo input[readonly],
+.proveedor-container .campo select[aria-disabled="true"] {
+  background: #f3f3f3;
+  color: #777;
+  cursor: not-allowed;
+}
+
+/* Campo que ocupa todo el ancho */
 .proveedor-container .campo-ancho {
-
   grid-column: span 2;
-
 }
+
+/* =========================
+   MENSAJES DE VALIDACIÓN
+========================= */
 
 .proveedor-container .mensaje {
-
   color: #777;
-
-  margin-top: 5px;
-
+  margin-top: 3px;
+  font-size: 12px;
 }
 
 .proveedor-container .error {
-
   color: #c62828;
-
   font-weight: bold;
+  margin-top: 3px;
+  font-size: 12px;
+}
 
-  margin-top: 5px;
-
+.proveedor-container .valido {
+  color: #2e7d32;
+  font-weight: bold;
+  margin-top: 3px;
+  font-size: 12px;
 }
 
 .proveedor-container .contador {
-
   color: #777;
-
   text-align: right;
-
-  margin-top: 5px;
-
+  margin-top: 3px;
+  font-size: 12px;
 }
 
+/* =========================
+   BOTONES
+========================= */
+
 .proveedor-container .botones-navegacion,
-
 .proveedor-container .botones-operacion {
-
   display: flex;
-
   justify-content: center;
-
   flex-wrap: wrap;
-
-  gap: 10px;
-
-  margin-top: 25px;
-
+  gap: 8px;
+  margin-top: 15px;
 }
 
 .proveedor-container button {
-
-  padding: 10px 16px;
-
+  padding: 8px 14px;
   border: none;
-
   border-radius: 5px;
-
   cursor: pointer;
-
   background: #C5E0B3;
-
   font-weight: bold;
-
+  font-size: 13px;
+  font-family: inherit;
 }
 
 .proveedor-container button:hover {
-
   opacity: 0.8;
+}
 
+.proveedor-container button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .proveedor-container .btn-salir {
-
   background: #d88;
-
 }
 
+/* =========================
+   LISTADO
+========================= */
+
 .proveedor-listado {
-
-  margin-top: 30px;
-
+  margin-top: 20px;
   overflow-x: auto;
-
 }
 
 .proveedor-listado table {
-
   width: 100%;
-
   border-collapse: collapse;
-
+  font-size: 13px;
 }
 
 .proveedor-listado th,
-
 .proveedor-listado td {
-
-  padding: 12px;
-
+  padding: 8px 10px;
   border: 1px solid #ccc;
-
   text-align: left;
-
 }
 
 .proveedor-listado th {
-
   background: #C5E0B3;
-
 }
 
 .proveedor-listado tbody tr {
-
   cursor: pointer;
-
 }
 
 .proveedor-listado tbody tr:hover {
-
   background: #f1f1f1;
-
 }
 
 .proveedor-listado .fila-seleccionada {
-
-  background: #e2efd9;
-
+  background: #dcefd3;
 }
 
+/* =========================
+   RESPONSIVE
+========================= */
+
 @media (max-width: 800px) {
+  .proveedor-container {
+    width: 95%;
+    padding: 12px;
+  }
 
   .proveedor-container .form-header {
-
     grid-template-columns: 1fr;
+  }
 
+  .proveedor-container .form-header div {
+    border-right: none;
+    border-bottom: 1px solid #999;
+    padding-bottom: 6px;
+  }
+
+  .proveedor-container .form-header div:last-child {
+    border-bottom: none;
   }
 
   .proveedor-formulario form {
-
     grid-template-columns: 1fr;
-
   }
 
   .proveedor-container .campo-ancho {
-
     grid-column: span 1;
+  }
+}
 
+@media (max-width: 500px) {
+  .proveedor-container {
+    width: 100%;
+    margin: 5px auto;
+    padding: 10px;
   }
 
+  .proveedor-formulario {
+    padding: 5px;
+  }
+
+  .proveedor-container button {
+    width: 100%;
+  }
 }

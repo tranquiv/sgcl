@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState, useRef } from "react";
 import "./Categoria.css";
 
 function Categoria({
@@ -7,6 +7,10 @@ function Categoria({
   setCategorias,
   onVolver,
 }) {
+  // =========================================================
+  // ESTADOS DEL FORMULARIO
+  // =========================================================
+
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [familia, setFamilia] = useState("");
@@ -14,51 +18,476 @@ function Categoria({
 
   const [codigoOriginal, setCodigoOriginal] = useState("");
 
-  const [modo, setModo] = useState("consulta");
   const [indiceActual, setIndiceActual] = useState(-1);
-  const [mensaje, setMensaje] = useState("");
+  const [modo, setModo] = useState("consulta");
 
+  const [errores, setErrores] = useState({});
+
+  const [fecha] = useState(
+    new Date().toLocaleDateString("es-PY")
+  );
+
+  const [hora] = useState(
+    new Date().toLocaleTimeString("es-PY", {
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  );
+
+  // =========================================================
+  // REFERENCIAS
+  // =========================================================
+
+  const codigoRef = useRef(null);
   const nombreRef = useRef(null);
+  const familiaRef = useRef(null);
+  const estadoRef = useRef(null);
 
-  // =========================
+  // =========================================================
+  // FORMULARIO ACTIVO
+  // =========================================================
+
+  const formularioActivo =
+    modo === "nuevo" || modo === "editar";
+
+  // =========================================================
   // VALIDACIÓN DEL CÓDIGO
-  // =========================
+  // =========================================================
 
   const codigoExiste = categorias.some(
     (categoria, index) =>
-      categoria.codigo.toUpperCase() === codigo.toUpperCase() &&
+      String(categoria.codigo).toUpperCase() ===
+        codigo.toUpperCase() &&
       index !== indiceActual
   );
 
   const codigoValido =
-    codigo.length === 6 && !codigoExiste;
+    codigo.length === 6 &&
+    /^[A-Z0-9]{6}$/.test(codigo) &&
+    !codigoExiste;
 
-  // =========================
+  // =========================================================
   // VALIDACIÓN DE FAMILIA
-  // =========================
+  // =========================================================
 
   const familiaValida = familias.some(
     (item) =>
-      item.codigo === familia &&
+      String(item.codigo) === String(familia) &&
       item.estado === "Sí"
   );
 
-  // =========================
-  // ENFOCAR NOMBRE
-  // =========================
+  // =========================================================
+  // VALIDACIÓN DEL CÓDIGO AL SALIR
+  // =========================================================
 
-  useEffect(() => {
-    if (codigoValido && modo !== "consulta") {
+  const validarCodigoAlSalir = () => {
+    if (!formularioActivo) return;
+
+    if (codigo.length === 0) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "El código debe tener 6 caracteres.",
+      }));
+      return;
+    }
+
+    if (codigo.length < 6) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "El código debe tener 6 caracteres.",
+      }));
+      return;
+    }
+
+    if (codigoExiste) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: `El código de categoría "${codigo.toUpperCase()}" ya existe.`,
+      }));
+      return;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.codigo;
+      return nuevosErrores;
+    });
+  };
+
+  // =========================================================
+  // VALIDACIÓN DEL CÓDIGO PARA MOVERSE
+  // =========================================================
+
+  const validarCodigoParaMover = () => {
+    if (!codigoValido) {
+      if (codigoExiste) {
+        setErrores((prev) => ({
+          ...prev,
+          codigo: `El código de categoría "${codigo.toUpperCase()}" ya existe.`,
+        }));
+      } else {
+        setErrores((prev) => ({
+          ...prev,
+          codigo: "El código debe tener 6 caracteres.",
+        }));
+      }
+
+      codigoRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.codigo;
+      return nuevosErrores;
+    });
+
+    return true;
+  };
+
+  // =========================================================
+  // VALIDACIÓN DEL NOMBRE AL SALIR
+  // =========================================================
+
+  const validarNombreAlSalir = () => {
+    if (!formularioActivo) return;
+
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre de la categoría es obligatorio.",
+      }));
+      return;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.nombre;
+      return nuevosErrores;
+    });
+  };
+
+  // =========================================================
+  // VALIDACIÓN DEL NOMBRE PARA MOVERSE
+  // =========================================================
+
+  const validarNombreParaMover = () => {
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre de la categoría es obligatorio.",
+      }));
+
+      nombreRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.nombre;
+      return nuevosErrores;
+    });
+
+    return true;
+  };
+
+  // =========================================================
+  // VALIDACIÓN DE FAMILIA AL SALIR
+  // =========================================================
+
+  const validarFamiliaAlSalir = () => {
+    if (!formularioActivo) return;
+
+    if (!familiaValida) {
+      setErrores((prev) => ({
+        ...prev,
+        familia: "Seleccione una familia válida y activa.",
+      }));
+      return;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.familia;
+      return nuevosErrores;
+    });
+  };
+
+  // =========================================================
+  // VALIDACIÓN DE FAMILIA PARA MOVERSE
+  // =========================================================
+
+  const validarFamiliaParaMover = () => {
+    if (!familiaValida) {
+      setErrores((prev) => ({
+        ...prev,
+        familia: "Seleccione una familia válida y activa.",
+      }));
+
+      familiaRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.familia;
+      return nuevosErrores;
+    });
+
+    return true;
+  };
+
+  // =========================================================
+  // MANEJAR INTENTO DE NOMBRE
+  // =========================================================
+
+  const manejarIntentoNombre = (e) => {
+    if (!formularioActivo) return;
+
+    if (!codigoValido) {
+      e.preventDefault();
+
+      const valido = validarCodigoParaMover();
+
+      if (!valido) {
+        codigoRef.current?.focus();
+      }
+    }
+  };
+
+  // =========================================================
+  // MANEJAR INTENTO DE FAMILIA
+  // =========================================================
+
+  const manejarIntentoFamilia = (e) => {
+    if (!formularioActivo) return;
+
+    if (!codigoValido) {
+      e.preventDefault();
+
+      validarCodigoParaMover();
+      codigoRef.current?.focus();
+      return;
+    }
+
+    if (!nombre.trim()) {
+      e.preventDefault();
+
+      validarNombreParaMover();
       nombreRef.current?.focus();
     }
-  }, [codigoValido, modo]);
+  };
 
-  // =========================
+  // =========================================================
+  // MANEJAR INTENTO DE ESTADO
+  // =========================================================
+
+  const manejarIntentoEstado = (e) => {
+    if (!formularioActivo) return;
+
+    if (!codigoValido) {
+      e.preventDefault();
+
+      validarCodigoParaMover();
+      codigoRef.current?.focus();
+      return;
+    }
+
+    if (!nombre.trim()) {
+      e.preventDefault();
+
+      validarNombreParaMover();
+      nombreRef.current?.focus();
+      return;
+    }
+
+    if (!familiaValida) {
+      e.preventDefault();
+
+      validarFamiliaParaMover();
+      familiaRef.current?.focus();
+    }
+  };
+
+  // =========================================================
+  // VALIDACIÓN DEL CÓDIGO CON TAB / ENTER
+  // =========================================================
+
+  const validarCodigo = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") return;
+
+    if (!codigoValido) {
+      e.preventDefault();
+
+      if (codigoExiste) {
+        setErrores((prev) => ({
+          ...prev,
+          codigo: `El código de categoría "${codigo.toUpperCase()}" ya existe.`,
+        }));
+
+        alert(
+          `El código de categoría "${codigo.toUpperCase()}" ya existe.`
+        );
+      } else {
+        setErrores((prev) => ({
+          ...prev,
+          codigo: "El código debe tener 6 caracteres.",
+        }));
+
+        alert("El código debe tener 6 caracteres.");
+      }
+
+      codigoRef.current?.focus();
+      return;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.codigo;
+      return nuevosErrores;
+    });
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+      nombreRef.current?.focus();
+    }
+  };
+
+  // =========================================================
+  // VALIDACIÓN DEL NOMBRE CON TAB / ENTER
+  // =========================================================
+
+  const validarNombre = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") return;
+
+    if (!nombre.trim()) {
+      e.preventDefault();
+
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre de la categoría es obligatorio.",
+      }));
+
+      alert("Ingrese el nombre de la categoría.");
+      nombreRef.current?.focus();
+      return;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.nombre;
+      return nuevosErrores;
+    });
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+      familiaRef.current?.focus();
+    }
+  };
+
+  // =========================================================
+  // VALIDACIÓN DE FAMILIA CON TAB / ENTER
+  // =========================================================
+
+  const validarFamilia = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") return;
+
+    if (!familiaValida) {
+      e.preventDefault();
+
+      setErrores((prev) => ({
+        ...prev,
+        familia: "Seleccione una familia válida y activa.",
+      }));
+
+      alert("Seleccione una familia válida y activa.");
+      familiaRef.current?.focus();
+      return;
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.familia;
+      return nuevosErrores;
+    });
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+      estadoRef.current?.focus();
+    }
+  };
+
+  // =========================================================
+  // MANEJAR CÓDIGO
+  // =========================================================
+
+  const manejarCodigo = (e) => {
+    const valor = e.target.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 6);
+
+    setCodigo(valor);
+
+    if (valor.length < 6) {
+      setNombre("");
+      setFamilia("");
+      setEstado("Sí");
+    }
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.codigo;
+      delete nuevosErrores.nombre;
+      delete nuevosErrores.familia;
+      return nuevosErrores;
+    });
+  };
+
+  // =========================================================
+  // MANEJAR NOMBRE
+  // =========================================================
+
+  const manejarNombre = (e) => {
+    const valor = e.target.value.slice(0, 100);
+
+    setNombre(valor);
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.nombre;
+      delete nuevosErrores.familia;
+      return nuevosErrores;
+    });
+  };
+
+  // =========================================================
+  // MANEJAR FAMILIA
+  // =========================================================
+
+  const manejarFamilia = (e) => {
+    setFamilia(e.target.value);
+
+    setErrores((prev) => {
+      const nuevosErrores = { ...prev };
+      delete nuevosErrores.familia;
+      return nuevosErrores;
+    });
+  };
+
+  // =========================================================
+  // MANEJAR ESTADO
+  // =========================================================
+
+  const manejarEstado = (e) => {
+    setEstado(e.target.value);
+  };
+
+  // =========================================================
   // LIMPIAR FORMULARIO
-  // =========================
+  // =========================================================
 
   const limpiarFormulario = () => {
-
     setCodigo("");
     setNombre("");
     setFamilia("");
@@ -67,64 +496,54 @@ function Categoria({
     setCodigoOriginal("");
 
     setIndiceActual(-1);
-    setMensaje("");
 
+    setErrores({});
   };
 
-  // =========================
+  // =========================================================
   // NUEVO
-  // =========================
+  // =========================================================
 
   const nuevo = () => {
-
     limpiarFormulario();
 
     setModo("nuevo");
 
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 0);
   };
 
-  // =========================
+  // =========================================================
   // GUARDAR
-  // =========================
+  // =========================================================
 
   const guardar = async () => {
-
     if (modo !== "nuevo") {
-      setMensaje(
-        "Debe seleccionar Nuevo para registrar una categoría."
-      );
+      alert("Debe seleccionar Nuevo para registrar una categoría.");
       return;
     }
 
-    if (!codigoValido) {
-
-      setMensaje(
+    if (!validarCodigoParaMover()) {
+      alert(
         codigoExiste
-          ? `El Código ${codigo.toUpperCase()} ya existe`
+          ? `El código de categoría "${codigo.toUpperCase()}" ya existe.`
           : "El código debe tener 6 caracteres."
       );
-
       return;
     }
 
-    if (!nombre.trim()) {
-      setMensaje(
-        "Ingrese el nombre de la categoría."
-      );
+    if (!validarNombreParaMover()) {
+      alert("Ingrese el nombre de la categoría.");
       return;
     }
 
-    if (!familiaValida) {
-
-      setMensaje(
-        "Seleccione una familia válida y activa."
-      );
-
+    if (!validarFamiliaParaMover()) {
+      alert("Seleccione una familia válida y activa.");
       return;
     }
 
     try {
-
       const respuesta = await fetch(
         "http://localhost:5000/api/categorias",
         {
@@ -152,12 +571,10 @@ function Categoria({
       }
 
       if (!respuesta.ok) {
-
-        setMensaje(
+        alert(
           datos.mensaje ||
-          "Error al registrar la categoría."
+            "Error al registrar la categoría."
         );
-
         return;
       }
 
@@ -175,92 +592,68 @@ function Categoria({
 
       setIndiceActual(categorias.length);
       setModo("consulta");
-      setCodigoOriginal("");
+      setCodigoOriginal(codigo.toUpperCase());
+      setErrores({});
 
-      setMensaje(
-        "Categoría guardada correctamente."
-      );
-
+      alert("Categoría guardada correctamente.");
     } catch (error) {
-
       console.error(error);
 
-      setMensaje(
-        "No se pudo conectar con el servidor."
-      );
-
+      alert("No se pudo conectar con el servidor.");
     }
-
   };
 
-  // =========================
+  // =========================================================
   // EDITAR
-  // =========================
+  // =========================================================
 
   const editar = () => {
-
     if (indiceActual === -1) {
-
-      setMensaje(
-        "Seleccione una categoría para editar."
-      );
-
+      alert("Seleccione una categoría para editar.");
       return;
     }
 
     setCodigoOriginal(codigo);
-
     setModo("editar");
-    setMensaje("");
+    setErrores({});
 
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 0);
   };
 
-  // =========================
+  // =========================================================
   // ACTUALIZAR
-  // =========================
+  // =========================================================
 
   const actualizar = async () => {
-
     if (modo !== "editar") {
-
-      setMensaje(
+      alert(
         "Debe seleccionar Editar para modificar una categoría."
       );
-
       return;
     }
 
-    if (!codigoValido) {
-
-      setMensaje(
+    if (!validarCodigoParaMover()) {
+      alert(
         codigoExiste
-          ? `El Código ${codigo.toUpperCase()} ya existe`
+          ? `El código de categoría "${codigo.toUpperCase()}" ya existe.`
           : "El código debe tener 6 caracteres."
       );
-
       return;
     }
 
-    if (!nombre.trim()) {
-
-      setMensaje(
-        "Ingrese el nombre de la categoría."
-      );
-
+    if (!validarNombreParaMover()) {
+      alert("Ingrese el nombre de la categoría.");
       return;
     }
 
-    if (!familiaValida) {
-
-      setMensaje(
-        "Seleccione una familia válida y activa."
-      );
-
+    if (!validarFamiliaParaMover()) {
+      alert("Seleccione una familia válida y activa.");
       return;
     }
 
     try {
-
       const respuesta = await fetch(
         `http://localhost:5000/api/categorias/${codigoOriginal}`,
         {
@@ -287,12 +680,10 @@ function Categoria({
       }
 
       if (!respuesta.ok) {
-
-        setMensaje(
+        alert(
           datos.mensaje ||
-          "Error al modificar la categoría."
+            "Error al modificar la categoría."
         );
-
         return;
       }
 
@@ -308,38 +699,27 @@ function Categoria({
         estado,
       };
 
-      setCategorias(
-        categoriasActualizadas
-      );
+      setCategorias(categoriasActualizadas);
 
-      setCodigoOriginal(
-        codigo.toUpperCase()
-      );
+      setCodigoOriginal(codigo.toUpperCase());
 
       setModo("consulta");
 
-      setMensaje(
-        "Categoría actualizada correctamente."
-      );
+      setErrores({});
 
+      alert("Categoría actualizada correctamente.");
     } catch (error) {
-
       console.error(error);
 
-      setMensaje(
-        "No se pudo conectar con el servidor."
-      );
-
+      alert("No se pudo conectar con el servidor.");
     }
-
   };
 
-  // =========================
+  // =========================================================
   // CARGAR CATEGORÍA
-  // =========================
+  // =========================================================
 
   const cargarCategoria = (indice) => {
-
     if (
       indice < 0 ||
       indice >= categorias.length
@@ -347,73 +727,58 @@ function Categoria({
       return;
     }
 
-    const categoria =
-      categorias[indice];
+    const categoria = categorias[indice];
 
     setCodigo(categoria.codigo);
     setNombre(categoria.nombre);
     setFamilia(categoria.familia);
     setEstado(categoria.estado);
 
-    setCodigoOriginal(
-      categoria.codigo
-    );
+    setCodigoOriginal(categoria.codigo);
 
     setIndiceActual(indice);
-    setMensaje("");
+
+    setErrores({});
 
     setModo("consulta");
-
   };
 
-  // =========================
+  // =========================================================
   // DESHACER
-  // =========================
+  // =========================================================
 
   const deshacer = () => {
-
     if (modo === "nuevo") {
-
       limpiarFormulario();
-
       setModo("consulta");
-
       return;
-
     }
 
     if (
       modo === "editar" &&
       indiceActual !== -1
     ) {
-
       cargarCategoria(indiceActual);
-
       setModo("consulta");
-      setMensaje("");
-
+      setErrores({});
     }
-
   };
 
-  // =========================
+  // =========================================================
   // PRIMERO
-  // =========================
+  // =========================================================
 
   const primero = () => {
-
     if (categorias.length > 0) {
       cargarCategoria(0);
     }
-
   };
 
-  // =========================
+  // =========================================================
   // ANTERIOR
-  // =========================
+  // =========================================================
 
   const anterior = () => {
-
     if (categorias.length === 0) return;
 
     const indice =
@@ -422,15 +787,13 @@ function Categoria({
         : indiceActual - 1;
 
     cargarCategoria(indice);
-
   };
 
-  // =========================
+  // =========================================================
   // SIGUIENTE
-  // =========================
+  // =========================================================
 
   const siguiente = () => {
-
     if (categorias.length === 0) return;
 
     const indice =
@@ -441,35 +804,27 @@ function Categoria({
         : indiceActual + 1;
 
     cargarCategoria(indice);
-
   };
 
-  // =========================
+  // =========================================================
   // ÚLTIMO
-  // =========================
+  // =========================================================
 
   const ultimo = () => {
-
     if (categorias.length > 0) {
       cargarCategoria(
         categorias.length - 1
       );
     }
-
   };
 
-  // =========================
+  // =========================================================
   // ACTIVAR / DESACTIVAR
-  // =========================
+  // =========================================================
 
   const activarDesactivar = async () => {
-
     if (indiceActual === -1) {
-
-      setMensaje(
-        "Seleccione una categoría."
-      );
-
+      alert("Seleccione una categoría.");
       return;
     }
 
@@ -479,7 +834,6 @@ function Categoria({
         : "Sí";
 
     try {
-
       const respuesta = await fetch(
         `http://localhost:5000/api/categorias/${codigo}/estado`,
         {
@@ -504,12 +858,10 @@ function Categoria({
       }
 
       if (!respuesta.ok) {
-
-        setMensaje(
+        alert(
           datos.mensaje ||
-          "Error al actualizar el estado."
+            "Error al actualizar el estado."
         );
-
         return;
       }
 
@@ -517,12 +869,8 @@ function Categoria({
         ...categorias,
       ];
 
-      categoriasActualizadas[
-        indiceActual
-      ] = {
-        ...categoriasActualizadas[
-          indiceActual
-        ],
+      categoriasActualizadas[indiceActual] = {
+        ...categoriasActualizadas[indiceActual],
         estado: nuevoEstado,
       };
 
@@ -532,129 +880,207 @@ function Categoria({
 
       setEstado(nuevoEstado);
 
-      setMensaje(
-        "Estado actualizado correctamente."
-      );
-
+      alert("Estado actualizado correctamente.");
     } catch (error) {
-
       console.error(error);
 
-      setMensaje(
-        "No se pudo conectar con el servidor."
-      );
-
+      alert("No se pudo conectar con el servidor.");
     }
-
   };
 
-  // =========================
+  // =========================================================
   // IMPRIMIR
-  // =========================
+  // =========================================================
 
   const imprimir = () => {
     window.print();
   };
 
-  // =========================
+  // =========================================================
   // VOLVER
-  // =========================
+  // =========================================================
 
   const volver = () => {
-
     if (
       modo === "nuevo" ||
       modo === "editar"
     ) {
-
-      const confirmar =
-        window.confirm(
-          "Hay cambios en el formulario. ¿Desea volver sin guardar?"
-        );
+      const confirmar = window.confirm(
+        "Hay cambios en el formulario. ¿Desea volver sin guardar?"
+      );
 
       if (!confirmar) return;
-
     }
 
     onVolver();
-
   };
 
-  // =========================
-  // MANEJAR CÓDIGO
-  // =========================
-
-  const manejarCodigo = (e) => {
-
-    const valor = e.target.value
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .slice(0, 6);
-
-    setCodigo(valor);
-    setMensaje("");
-
-  };
-
-  const puedeEditarCampos =
-    modo === "nuevo" ||
-    modo === "editar";
-
-  // =========================
+  // =========================================================
   // RENDER
-  // =========================
+  // =========================================================
 
   return (
     <div className="categoria-container">
 
+      {/* =====================================================
+          ENCABEZADO
+      ===================================================== */}
+
       <div className="form-header">
 
         <div>
-          <label>Código</label>
+          <strong>Datos de la Empresa</strong>
+          <p>Librería Ciclo</p>
+        </div>
+
+        <div>
+          <strong>Módulo</strong>
+          <p>Productos</p>
+        </div>
+
+        <div>
+          <strong>Fecha</strong>
+          <p>{fecha}</p>
+        </div>
+
+        <div>
+          <strong>Hora</strong>
+          <p>{hora}</p>
+        </div>
+
+      </div>
+
+      {/* =====================================================
+          FORMULARIO
+      ===================================================== */}
+
+      <div className="categoria-formulario">
+
+        <h2>Registro de Categorías</h2>
+
+        {/* CÓDIGO */}
+
+        <div className="campo">
+
+          <label htmlFor="codigo">
+            Código
+          </label>
 
           <input
+            id="codigo"
+            ref={codigoRef}
             type="text"
             value={codigo}
             onChange={manejarCodigo}
-            disabled={!puedeEditarCampos}
+            onBlur={validarCodigoAlSalir}
+            onKeyDown={validarCodigo}
+            disabled={!formularioActivo}
             maxLength={6}
-          />
-
-        </div>
-
-        <div>
-
-          <label>Nombre</label>
-
-          <input
-            ref={nombreRef}
-            type="text"
-            value={nombre}
-            onChange={(e) => {
-              setNombre(e.target.value);
-              setMensaje("");
-            }}
-            disabled={
-              !puedeEditarCampos ||
-              !codigoValido
+            className={
+              errores.codigo
+                ? "campo-error"
+                : ""
             }
           />
 
+          {codigo.length < 6 && (
+            <span className="mensaje">
+              El código debe tener 6 caracteres.
+            </span>
+          )}
+
+          {codigoExiste && (
+            <span className="error">
+              ⚠ El código de categoría "{codigo.toUpperCase()}" ya existe.
+            </span>
+          )}
+
+          {codigoValido && (
+            <span className="mensaje">
+              ✓ Código disponible.
+            </span>
+          )}
+
+          {errores.codigo &&
+            !codigoExiste &&
+            codigo.length >= 6 && (
+              <span className="error">
+                {errores.codigo}
+              </span>
+            )}
+
+          <span className="contador">
+            {codigo.length}/6
+          </span>
+
         </div>
 
-        <div>
+        {/* NOMBRE */}
 
-          <label>Familia</label>
+        <div className="campo">
+
+          <label htmlFor="nombre">
+            Nombre
+          </label>
+
+          <input
+            id="nombre"
+            ref={nombreRef}
+            type="text"
+            value={nombre}
+            onChange={manejarNombre}
+            onBlur={validarNombreAlSalir}
+            onKeyDown={validarNombre}
+            onMouseDown={manejarIntentoNombre}
+            disabled={
+              !formularioActivo ||
+              !codigoValido
+            }
+            maxLength={100}
+            className={
+              errores.nombre
+                ? "campo-error"
+                : ""
+            }
+          />
+
+          {errores.nombre && (
+            <span className="error">
+              {errores.nombre}
+            </span>
+          )}
+
+          <span className="contador">
+            {nombre.length}/100
+          </span>
+
+        </div>
+
+        {/* FAMILIA */}
+
+        <div className="campo">
+
+          <label htmlFor="familia">
+            Familia
+          </label>
 
           <select
+            id="familia"
+            ref={familiaRef}
             value={familia}
-            onChange={(e) => {
-              setFamilia(e.target.value);
-              setMensaje("");
-            }}
+            onChange={manejarFamilia}
+            onBlur={validarFamiliaAlSalir}
+            onKeyDown={validarFamilia}
+            onMouseDown={manejarIntentoFamilia}
             disabled={
-              !puedeEditarCampos ||
-              !codigoValido
+              !formularioActivo ||
+              !codigoValido ||
+              !nombre.trim()
+            }
+            className={
+              errores.familia
+                ? "campo-error"
+                : ""
             }
           >
 
@@ -668,32 +1094,43 @@ function Categoria({
                   item.estado === "Sí"
               )
               .map((item) => (
-
                 <option
                   key={item.codigo}
                   value={item.codigo}
                 >
                   {item.codigo} - {item.nombre}
                 </option>
-
               ))}
 
           </select>
 
+          {errores.familia && (
+            <span className="error">
+              {errores.familia}
+            </span>
+          )}
+
         </div>
 
-        <div>
+        {/* ESTADO */}
 
-          <label>Estado</label>
+        <div className="campo">
+
+          <label htmlFor="estado">
+            Estado
+          </label>
 
           <select
+            id="estado"
+            ref={estadoRef}
             value={estado}
-            onChange={(e) =>
-              setEstado(e.target.value)
-            }
+            onChange={manejarEstado}
+            onMouseDown={manejarIntentoEstado}
             disabled={
-              !puedeEditarCampos ||
-              !codigoValido
+              !formularioActivo ||
+              !codigoValido ||
+              !nombre.trim() ||
+              !familiaValida
             }
           >
 
@@ -711,54 +1148,65 @@ function Categoria({
 
       </div>
 
-      {mensaje && (
-        <p className="categoria-mensaje">
-          {mensaje}
-        </p>
-      )}
+      {/* =====================================================
+          NAVEGACIÓN
+      ===================================================== */}
 
-      <div className="categoria-navegacion">
+      <div className="botones-navegacion">
 
-        <button onClick={primero}>
+        <button
+          onClick={primero}
+          disabled={categorias.length === 0}
+        >
           Primero
         </button>
 
-        <button onClick={anterior}>
+        <button
+          onClick={anterior}
+          disabled={categorias.length === 0}
+        >
           Anterior
         </button>
 
-        <button onClick={siguiente}>
+        <button
+          onClick={siguiente}
+          disabled={categorias.length === 0}
+        >
           Siguiente
         </button>
 
-        <button onClick={ultimo}>
+        <button
+          onClick={ultimo}
+          disabled={categorias.length === 0}
+        >
           Último
         </button>
 
       </div>
 
-      <div className="categoria-operaciones">
+      {/* =====================================================
+          OPERACIONES
+      ===================================================== */}
+
+      <div className="botones-operacion">
 
         <button onClick={nuevo}>
           Nuevo
         </button>
 
-        {modo === "editar" ? (
-
-          <button onClick={actualizar}>
-            Guardar
-          </button>
-
-        ) : (
-
-          <button
-            onClick={guardar}
-            disabled={modo !== "nuevo"}
-          >
-            Guardar
-          </button>
-
-        )}
+        <button
+          onClick={
+            modo === "editar"
+              ? actualizar
+              : guardar
+          }
+          disabled={
+            modo !== "nuevo" &&
+            modo !== "editar"
+          }
+        >
+          Guardar
+        </button>
 
         <button
           onClick={editar}
@@ -794,9 +1242,29 @@ function Categoria({
           Imprimir
         </button>
 
+        <button
+          className="btn-salir"
+          onClick={volver}
+        >
+          Salir
+        </button>
+
       </div>
 
-      <div className="categoria-tabla-container">
+      {/* =====================================================
+          LISTADO
+      ===================================================== */}
+
+      <div className="categoria-listado">
+
+        <h2>
+          Categorías Registradas
+        </h2>
+
+        <p>
+          Seleccione una categoría de la lista
+          para consultar o modificar sus datos.
+        </p>
 
         <table>
 
@@ -830,8 +1298,8 @@ function Categoria({
                   const familiaEncontrada =
                     familias.find(
                       (item) =>
-                        item.codigo ===
-                        categoria.familia
+                        String(item.codigo) ===
+                        String(categoria.familia)
                     );
 
                   return (
@@ -866,14 +1334,19 @@ function Categoria({
                           : categoria.familia}
                       </td>
 
-                      <td>
+                      <td
+                        className={
+                          categoria.estado === "Sí"
+                            ? "estado-activo"
+                            : "estado-inactivo"
+                        }
+                      >
                         {categoria.estado}
                       </td>
 
                     </tr>
 
                   );
-
                 }
               )
 
@@ -882,14 +1355,6 @@ function Categoria({
           </tbody>
 
         </table>
-
-      </div>
-
-      <div className="categoria-salir">
-
-        <button onClick={volver}>
-          Volver
-        </button>
 
       </div>
 

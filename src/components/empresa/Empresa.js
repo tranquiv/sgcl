@@ -17,16 +17,18 @@ function Empresa({
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
-
-  // Código original para permitir modificar el código
-  const [codigoOriginal, setCodigoOriginal] =
-    useState("");
-
-  // consulta | nuevo | editar
+  const [codigoOriginal, setCodigoOriginal] = useState("");
   const [modo, setModo] = useState("consulta");
+  const [errores, setErrores] = useState({});
 
-  // Referencia al campo Código
   const codigoRef = useRef(null);
+  const nombreRef = useRef(null);
+  const rucRef = useRef(null);
+  const telefonoRef = useRef(null);
+  const direccionRef = useRef(null);
+  const correoRef = useRef(null);
+  const distritoRef = useRef(null);
+  const estadoRef = useRef(null);
 
   const [fecha] = useState(
     new Date().toLocaleDateString("es-PY")
@@ -42,21 +44,40 @@ function Empresa({
   const formularioActivo =
     modo === "nuevo" || modo === "editar";
 
-  // Verificar si el código ya existe
-  // Se excluye el registro actualmente seleccionado
+  // =====================================================
+  // CONTROL DE FOCO
+  // =====================================================
+
+  const devolverFoco = (ref) => {
+    setTimeout(() => {
+      ref.current?.focus();
+    }, 0);
+  };
+
+  // =====================================================
+  // VALIDACIONES BÁSICAS
+  // =====================================================
+
   const codigoExiste = empresas.some(
     (empresa, index) =>
-      empresa.codigo.toUpperCase() ===
+      empresa.codigo?.toUpperCase() ===
         codigo.toUpperCase() &&
       index !== indiceActual
   );
 
-  const codigoValido =
-    codigo.length === 4 && !codigoExiste;
 
-  // ==============================
+  const correoValido =
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+      correo.trim()
+    );
+
+  const distritoExiste = distritos.some(
+    (dist) => dist.codigo === distrito
+  );
+
+  // =====================================================
   // MANEJAR CÓDIGO
-  // ==============================
+  // =====================================================
 
   const manejarCodigo = (e) => {
     const valor = e.target.value
@@ -67,22 +88,700 @@ function Empresa({
 
     setCodigo(codigoNuevo);
 
-    // Si el código deja de ser válido,
-    // se limpian los campos dependientes.
+    setErrores((prev) => ({
+      ...prev,
+      codigo: "",
+    }));
+
     if (codigoNuevo.length !== 4) {
       setNombre("");
       setRuc("");
-      setDireccion("");
       setTelefono("");
+      setDireccion("");
       setCorreo("");
       setDistrito("");
       setEstado("Sí");
+
+      setErrores({});
     }
   };
 
-  // ==============================
+  // =====================================================
+  // VALIDAR CÓDIGO
+  // =====================================================
+
+  const validarCodigo = () => {
+    if (codigo.trim() === "") {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "Ingrese el código de la empresa.",
+      }));
+      return false;
+    }
+
+    if (codigo.length !== 4) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "El código debe tener 4 caracteres.",
+      }));
+      return false;
+    }
+
+    if (codigoExiste) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: `El código "${codigo}" ya existe.`,
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      codigo: "",
+    }));
+
+    return true;
+  };
+
+  const validarCodigoParaMover = () => {
+    return validarCodigo();
+  };
+
+  // =====================================================
+  // VALIDAR NOMBRE
+  // =====================================================
+
+  const validarNombre = () => {
+    if (nombre.trim() === "") {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "Ingrese el nombre de la empresa.",
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      nombre: "",
+    }));
+
+    return true;
+  };
+
+  const validarNombreParaMover = () => {
+    return validarNombre();
+  };
+
+  // =====================================================
+  // VALIDAR RUC
+  // =====================================================
+
+  const validarRuc = () => {
+    if (ruc.trim() === "") {
+      setErrores((prev) => ({
+        ...prev,
+        ruc: "Ingrese el RUC de la empresa.",
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      ruc: "",
+    }));
+
+    return true;
+  };
+
+  const validarRucParaMover = () => {
+    return validarRuc();
+  };
+
+  // =====================================================
+  // VALIDAR TELÉFONO
+  // =====================================================
+
+  const validarTelefono = () => {
+    if (telefono.trim() === "") {
+      setErrores((prev) => ({
+        ...prev,
+        telefono: "Ingrese el teléfono de la empresa.",
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      telefono: "",
+    }));
+
+    return true;
+  };
+
+  const validarTelefonoParaMover = () => {
+    return validarTelefono();
+  };
+
+  // =====================================================
+  // VALIDAR DIRECCIÓN
+  // =====================================================
+
+  const validarDireccion = () => {
+    if (direccion.trim() === "") {
+      setErrores((prev) => ({
+        ...prev,
+        direccion: "Ingrese la dirección de la empresa.",
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      direccion: "",
+    }));
+
+    return true;
+  };
+
+  const validarDireccionParaMover = () => {
+    return validarDireccion();
+  };
+
+  // =====================================================
+  // VALIDAR CORREO
+  // =====================================================
+
+  const validarCorreo = () => {
+    if (correo.trim() === "") {
+      setErrores((prev) => ({
+        ...prev,
+        correo: "Ingrese el correo electrónico.",
+      }));
+      return false;
+    }
+
+    if (!correoValido) {
+      setErrores((prev) => ({
+        ...prev,
+        correo: "Ingrese un correo electrónico válido.",
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      correo: "",
+    }));
+
+    return true;
+  };
+
+  const validarCorreoParaMover = () => {
+    return validarCorreo();
+  };
+
+  // =====================================================
+  // VALIDAR DISTRITO
+  // =====================================================
+
+  const validarDistrito = () => {
+    if (distrito === "") {
+      setErrores((prev) => ({
+        ...prev,
+        distrito: "Seleccione el distrito.",
+      }));
+      return false;
+    }
+
+    if (!distritoExiste) {
+      setErrores((prev) => ({
+        ...prev,
+        distrito: "El distrito seleccionado no existe.",
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      distrito: "",
+    }));
+
+    return true;
+  };
+
+  const validarDistritoParaMover = () => {
+    return validarDistrito();
+  };
+
+  // =====================================================
+  // VALIDAR ESTADO
+  // =====================================================
+
+  const validarEstado = () => {
+    if (estado !== "Sí" && estado !== "No") {
+      setErrores((prev) => ({
+        ...prev,
+        estado: "Seleccione un estado válido.",
+      }));
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      estado: "",
+    }));
+
+    return true;
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA CÓDIGO
+  // =====================================================
+
+  const manejarIntentoCodigo = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    const activo = document.activeElement;
+
+    if (activo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+        devolverFoco(nombreRef);
+        return;
+      }
+    }
+
+    if (activo === rucRef.current) {
+      if (!validarRucParaMover()) {
+        e.preventDefault();
+        devolverFoco(rucRef);
+        return;
+      }
+    }
+
+    if (activo === telefonoRef.current) {
+      if (!validarTelefonoParaMover()) {
+        e.preventDefault();
+        devolverFoco(telefonoRef);
+        return;
+      }
+    }
+
+    if (activo === direccionRef.current) {
+      if (!validarDireccionParaMover()) {
+        e.preventDefault();
+        devolverFoco(direccionRef);
+        return;
+      }
+    }
+
+    if (activo === correoRef.current) {
+      if (!validarCorreoParaMover()) {
+        e.preventDefault();
+        devolverFoco(correoRef);
+        return;
+      }
+    }
+
+    if (activo === distritoRef.current) {
+      if (!validarDistritoParaMover()) {
+        e.preventDefault();
+        devolverFoco(distritoRef);
+        return;
+      }
+    }
+
+    if (activo === estadoRef.current) {
+      if (!validarEstado()) {
+        e.preventDefault();
+        devolverFoco(estadoRef);
+        return;
+      }
+    }
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA NOMBRE
+  // =====================================================
+
+  const manejarIntentoNombre = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    if (!validarCodigoParaMover()) {
+      e.preventDefault();
+      devolverFoco(codigoRef);
+      return;
+    }
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA RUC
+  // =====================================================
+
+  const manejarIntentoRuc = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    const activo = document.activeElement;
+
+    if (activo === codigoRef.current) {
+      if (!validarCodigoParaMover()) {
+        e.preventDefault();
+        devolverFoco(codigoRef);
+        return;
+      }
+    }
+
+    if (activo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+        devolverFoco(nombreRef);
+        return;
+      }
+    }
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA TELÉFONO
+  // =====================================================
+
+  const manejarIntentoTelefono = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    const activo = document.activeElement;
+
+    if (activo === codigoRef.current) {
+      if (!validarCodigoParaMover()) {
+        e.preventDefault();
+        devolverFoco(codigoRef);
+        return;
+      }
+    }
+
+    if (activo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+        devolverFoco(nombreRef);
+        return;
+      }
+    }
+
+    if (activo === rucRef.current) {
+      if (!validarRucParaMover()) {
+        e.preventDefault();
+        devolverFoco(rucRef);
+        return;
+      }
+    }
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA DIRECCIÓN
+  // =====================================================
+
+  const manejarIntentoDireccion = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    const activo = document.activeElement;
+
+    if (activo === codigoRef.current) {
+      if (!validarCodigoParaMover()) {
+        e.preventDefault();
+        devolverFoco(codigoRef);
+        return;
+      }
+    }
+
+    if (activo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+        devolverFoco(nombreRef);
+        return;
+      }
+    }
+
+    if (activo === rucRef.current) {
+      if (!validarRucParaMover()) {
+        e.preventDefault();
+        devolverFoco(rucRef);
+        return;
+      }
+    }
+
+    if (activo === telefonoRef.current) {
+      if (!validarTelefonoParaMover()) {
+        e.preventDefault();
+        devolverFoco(telefonoRef);
+        return;
+      }
+    }
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA CORREO
+  // =====================================================
+
+  const manejarIntentoCorreo = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    const activo = document.activeElement;
+
+    if (activo === codigoRef.current) {
+      if (!validarCodigoParaMover()) {
+        e.preventDefault();
+        devolverFoco(codigoRef);
+        return;
+      }
+    }
+
+    if (activo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+        devolverFoco(nombreRef);
+        return;
+      }
+    }
+
+    if (activo === rucRef.current) {
+      if (!validarRucParaMover()) {
+        e.preventDefault();
+        devolverFoco(rucRef);
+        return;
+      }
+    }
+
+    if (activo === telefonoRef.current) {
+      if (!validarTelefonoParaMover()) {
+        e.preventDefault();
+        devolverFoco(telefonoRef);
+        return;
+      }
+    }
+
+    if (activo === direccionRef.current) {
+      if (!validarDireccionParaMover()) {
+        e.preventDefault();
+        devolverFoco(direccionRef);
+        return;
+      }
+    }
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA DISTRITO
+  // =====================================================
+
+  const manejarIntentoDistrito = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    const activo = document.activeElement;
+
+    if (activo === codigoRef.current) {
+      if (!validarCodigoParaMover()) {
+        e.preventDefault();
+        devolverFoco(codigoRef);
+        return;
+      }
+    }
+
+    if (activo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+        devolverFoco(nombreRef);
+        return;
+      }
+    }
+
+    if (activo === rucRef.current) {
+      if (!validarRucParaMover()) {
+        e.preventDefault();
+        devolverFoco(rucRef);
+        return;
+      }
+    }
+
+    if (activo === telefonoRef.current) {
+      if (!validarTelefonoParaMover()) {
+        e.preventDefault();
+        devolverFoco(telefonoRef);
+        return;
+      }
+    }
+
+    if (activo === direccionRef.current) {
+      if (!validarDireccionParaMover()) {
+        e.preventDefault();
+        devolverFoco(direccionRef);
+        return;
+      }
+    }
+
+    if (activo === correoRef.current) {
+      if (!validarCorreoParaMover()) {
+        e.preventDefault();
+        devolverFoco(correoRef);
+        return;
+      }
+    }
+  };
+
+  // =====================================================
+  // MOVIMIENTO HACIA ESTADO
+  // =====================================================
+
+  const manejarIntentoEstado = (e) => {
+    if (!formularioActivo) {
+      return;
+    }
+
+    const activo = document.activeElement;
+
+    if (activo === codigoRef.current) {
+      if (!validarCodigoParaMover()) {
+        e.preventDefault();
+        devolverFoco(codigoRef);
+        return;
+      }
+    }
+
+    if (activo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+        devolverFoco(nombreRef);
+        return;
+      }
+    }
+
+    if (activo === rucRef.current) {
+      if (!validarRucParaMover()) {
+        e.preventDefault();
+        devolverFoco(rucRef);
+        return;
+      }
+    }
+
+    if (activo === telefonoRef.current) {
+      if (!validarTelefonoParaMover()) {
+        e.preventDefault();
+        devolverFoco(telefonoRef);
+        return;
+      }
+    }
+
+    if (activo === direccionRef.current) {
+      if (!validarDireccionParaMover()) {
+        e.preventDefault();
+        devolverFoco(direccionRef);
+        return;
+      }
+    }
+
+    if (activo === correoRef.current) {
+      if (!validarCorreoParaMover()) {
+        e.preventDefault();
+        devolverFoco(correoRef);
+        return;
+      }
+    }
+
+    if (activo === distritoRef.current) {
+      if (!validarDistritoParaMover()) {
+        e.preventDefault();
+        devolverFoco(distritoRef);
+        return;
+      }
+    }
+  };
+
+  // =====================================================
+  // TAB / ENTER
+  // =====================================================
+
+  const manejarTecla = (
+    e,
+    validarActual,
+    siguienteRef
+  ) => {
+    if (e.key === "Tab" || e.key === "Enter") {
+      if (!validarActual()) {
+        e.preventDefault();
+        return;
+      }
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+
+        setTimeout(() => {
+          siguienteRef?.current?.focus();
+        }, 0);
+      }
+    }
+  };
+
+  // =====================================================
+  // VALIDAR FORMULARIO COMPLETO
+  // =====================================================
+
+  const validarFormularioCompleto = () => {
+    if (!validarCodigo()) {
+      devolverFoco(codigoRef);
+      return false;
+    }
+
+    if (!validarNombre()) {
+      devolverFoco(nombreRef);
+      return false;
+    }
+
+    if (!validarRuc()) {
+      devolverFoco(rucRef);
+      return false;
+    }
+
+    if (!validarTelefono()) {
+      devolverFoco(telefonoRef);
+      return false;
+    }
+
+    if (!validarDireccion()) {
+      devolverFoco(direccionRef);
+      return false;
+    }
+
+    if (!validarCorreo()) {
+      devolverFoco(correoRef);
+      return false;
+    }
+
+    if (!validarDistrito()) {
+      devolverFoco(distritoRef);
+      return false;
+    }
+
+    if (!validarEstado()) {
+      devolverFoco(estadoRef);
+      return false;
+    }
+
+    return true;
+  };
+
+  // =====================================================
   // NUEVO
-  // ==============================
+  // =====================================================
 
   const nuevo = () => {
     setCodigo("");
@@ -94,6 +793,7 @@ function Empresa({
     setDistrito("");
     setEstado("Sí");
 
+    setErrores({});
     setIndiceActual(-1);
     setCodigoOriginal("");
     setModo("nuevo");
@@ -103,9 +803,9 @@ function Empresa({
     }, 0);
   };
 
-  // ==============================
-  // GUARDAR NUEVA EMPRESA
-  // ==============================
+  // =====================================================
+  // GUARDAR
+  // =====================================================
 
   const guardar = async (e) => {
     if (e) {
@@ -116,69 +816,7 @@ function Empresa({
       return;
     }
 
-    if (codigo.trim() === "") {
-      alert("Ingrese el código de la empresa.");
-      return;
-    }
-
-    if (codigo.length !== 4) {
-      alert(
-        "El código de empresa debe tener exactamente 4 caracteres."
-      );
-      return;
-    }
-
-    if (codigoExiste) {
-      alert(
-        `El código de empresa "${codigo}" ya existe.`
-      );
-      return;
-    }
-
-    if (nombre.trim() === "") {
-      alert("Ingrese el nombre de la empresa.");
-      return;
-    }
-
-    if (ruc.trim() === "") {
-      alert("Ingrese el RUC de la empresa.");
-      return;
-    }
-
-    if (direccion.trim() === "") {
-      alert("Ingrese la dirección de la empresa.");
-      return;
-    }
-
-    if (telefono.trim() === "") {
-      alert("Ingrese el teléfono de la empresa.");
-      return;
-    }
-
-    if (correo.trim() === "") {
-      alert("Ingrese el correo de la empresa.");
-      return;
-    }
-
-    if (distrito === "") {
-      alert("Seleccione el distrito.");
-      return;
-    }
-
-    // Verificar que el distrito realmente exista
-    const distritoExiste = distritos.some(
-      (dist) => dist.codigo === distrito
-    );
-
-    if (!distritoExiste) {
-      alert(
-        "El distrito seleccionado no existe."
-      );
-      return;
-    }
-
-    if (estado.trim() === "") {
-      alert("Seleccione el estado de la empresa.");
+    if (!validarFormularioCompleto()) {
       return;
     }
 
@@ -197,8 +835,8 @@ function Empresa({
             direccion: direccion.trim(),
             telefono: telefono.trim(),
             correo: correo.trim(),
-            distrito: distrito,
-            estado: estado,
+            distrito,
+            estado,
           }),
         }
       );
@@ -229,8 +867,8 @@ function Empresa({
           direccion: direccion.trim(),
           telefono: telefono.trim(),
           correo: correo.trim(),
-          distrito: distrito,
-          estado: estado,
+          distrito,
+          estado,
         };
 
       setEmpresas([
@@ -251,10 +889,11 @@ function Empresa({
       setCorreo("");
       setDistrito("");
       setEstado("Sí");
+
+      setErrores({});
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
-
     } catch (error) {
       console.error(error);
 
@@ -264,15 +903,15 @@ function Empresa({
     }
   };
 
-  // ==============================
+  // =====================================================
   // CARGAR EMPRESA
-  // ==============================
+  // =====================================================
 
   const cargarEmpresa = (indice) => {
     const empresa = empresas[indice];
 
-    setCodigo(empresa.codigo);
-    setNombre(empresa.nombre);
+    setCodigo(empresa.codigo || "");
+    setNombre(empresa.nombre || "");
     setRuc(empresa.ruc || "");
     setDireccion(empresa.direccion || "");
     setTelefono(empresa.telefono || "");
@@ -280,16 +919,15 @@ function Empresa({
     setDistrito(empresa.distrito || "");
     setEstado(empresa.estado || "Sí");
 
-    // Guardamos el código original
-    setCodigoOriginal(empresa.codigo);
-
+    setCodigoOriginal(empresa.codigo || "");
     setIndiceActual(indice);
+    setErrores({});
     setModo("consulta");
   };
 
-  // ==============================
+  // =====================================================
   // NAVEGACIÓN
-  // ==============================
+  // =====================================================
 
   const primero = () => {
     if (empresas.length > 0) {
@@ -318,13 +956,15 @@ function Empresa({
     }
   };
 
-  // ==============================
+  // =====================================================
   // EDITAR
-  // ==============================
+  // =====================================================
 
   const editar = () => {
     if (indiceActual === -1) {
-      alert("Seleccione una empresa para editar.");
+      alert(
+        "Seleccione una empresa para editar."
+      );
       return;
     }
 
@@ -332,6 +972,7 @@ function Empresa({
       empresas[indiceActual].codigo
     );
 
+    setErrores({});
     setModo("editar");
 
     setTimeout(() => {
@@ -339,9 +980,9 @@ function Empresa({
     }, 0);
   };
 
-  // ==============================
+  // =====================================================
   // ACTUALIZAR
-  // ==============================
+  // =====================================================
 
   const actualizar = async (e) => {
     if (e) {
@@ -353,73 +994,13 @@ function Empresa({
     }
 
     if (indiceActual === -1) {
-      alert("Seleccione una empresa para editar.");
-      return;
-    }
-
-    if (codigo.trim() === "") {
-      alert("Ingrese el código de la empresa.");
-      return;
-    }
-
-    if (codigo.length !== 4) {
       alert(
-        "El código de empresa debe tener exactamente 4 caracteres."
+        "Seleccione una empresa para editar."
       );
       return;
     }
 
-    if (codigoExiste) {
-      alert(
-        `El código de empresa "${codigo}" ya existe.`
-      );
-      return;
-    }
-
-    if (nombre.trim() === "") {
-      alert("Ingrese el nombre de la empresa.");
-      return;
-    }
-
-    if (ruc.trim() === "") {
-      alert("Ingrese el RUC de la empresa.");
-      return;
-    }
-
-    if (direccion.trim() === "") {
-      alert("Ingrese la dirección de la empresa.");
-      return;
-    }
-
-    if (telefono.trim() === "") {
-      alert("Ingrese el teléfono de la empresa.");
-      return;
-    }
-
-    if (correo.trim() === "") {
-      alert("Ingrese el correo de la empresa.");
-      return;
-    }
-
-    if (distrito === "") {
-      alert("Seleccione el distrito.");
-      return;
-    }
-
-    // Verificar que el distrito exista
-    const distritoExiste = distritos.some(
-      (dist) => dist.codigo === distrito
-    );
-
-    if (!distritoExiste) {
-      alert(
-        "El distrito seleccionado no existe."
-      );
-      return;
-    }
-
-    if (estado.trim() === "") {
-      alert("Seleccione el estado de la empresa.");
+    if (!validarFormularioCompleto()) {
       return;
     }
 
@@ -438,7 +1019,7 @@ function Empresa({
             direccion: direccion.trim(),
             telefono: telefono.trim(),
             correo: correo.trim(),
-            distrito: distrito,
+            distrito,
           }),
         }
       );
@@ -461,6 +1042,9 @@ function Empresa({
         return;
       }
 
+      const empresaAnterior =
+        empresas[indiceActual];
+
       const empresaActualizada =
         datos.empresa || {
           codigo: codigo.trim(),
@@ -469,8 +1053,9 @@ function Empresa({
           direccion: direccion.trim(),
           telefono: telefono.trim(),
           correo: correo.trim(),
-          distrito: distrito,
-          estado: estado,
+          distrito,
+          estado:
+            empresaAnterior.estado || estado,
         };
 
       const empresasActualizadas = [
@@ -490,13 +1075,13 @@ function Empresa({
         empresaActualizada.estado || estado
       );
 
+      setErrores({});
+      setModo("consulta");
+
       alert(
         datos.mensaje ||
           "Datos de la empresa actualizados correctamente."
       );
-
-      setModo("consulta");
-
     } catch (error) {
       console.error(error);
 
@@ -506,9 +1091,9 @@ function Empresa({
     }
   };
 
-  // ==============================
+  // =====================================================
   // DESHACER
-  // ==============================
+  // =====================================================
 
   const deshacer = () => {
     if (modo === "editar") {
@@ -529,6 +1114,7 @@ function Empresa({
       setDistrito("");
       setEstado("Sí");
 
+      setErrores({});
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
@@ -539,9 +1125,9 @@ function Empresa({
     alert("No hay cambios para deshacer.");
   };
 
-  // ==============================
+  // =====================================================
   // ACTIVAR / DESACTIVAR
-  // ==============================
+  // =====================================================
 
   const activarDesactivar = async () => {
     if (indiceActual === -1) {
@@ -598,12 +1184,11 @@ function Empresa({
       setEmpresas(empresasActualizadas);
       setEstado(nuevoEstado);
 
-      if (nuevoEstado === "Sí") {
-        alert("Empresa activada correctamente.");
-      } else {
-        alert("Empresa desactivada correctamente.");
-      }
-
+      alert(
+        nuevoEstado === "Sí"
+          ? "Empresa activada correctamente."
+          : "Empresa desactivada correctamente."
+      );
     } catch (error) {
       console.error(error);
 
@@ -613,17 +1198,17 @@ function Empresa({
     }
   };
 
-  // ==============================
+  // =====================================================
   // IMPRIMIR
-  // ==============================
+  // =====================================================
 
   const imprimir = () => {
     window.print();
   };
 
-  // ==============================
-  // VOLVER
-  // ==============================
+  // =====================================================
+  // SALIR
+  // =====================================================
 
   const volver = () => {
     if (
@@ -631,7 +1216,7 @@ function Empresa({
       modo === "editar"
     ) {
       const confirmar = window.confirm(
-        "Hay cambios en el formulario. ¿Desea volver sin guardar?"
+        "Hay cambios en el formulario. ¿Desea salir sin guardar?"
       );
 
       if (!confirmar) {
@@ -647,17 +1232,12 @@ function Empresa({
   return (
     <div className="empresa-container">
 
-      {/* ==============================
-          ENCABEZADO
-      ============================== */}
+      {/* ENCABEZADO */}
 
       <div className="form-header">
-
         <div>
           <strong>DATOS DE LA EMPRESA</strong>
-          <p>
-            SGCL - Sistema de Gestión Ciclo Librería
-          </p>
+          <p>Librería Ciclo</p>
         </div>
 
         <div>
@@ -674,16 +1254,12 @@ function Empresa({
           <strong>HORA</strong>
           <p>{hora}</p>
         </div>
-
       </div>
 
-      {/* ==============================
-          FORMULARIO
-      ============================== */}
+      {/* FORMULARIO */}
 
       <div className="empresa-formulario">
-
-        <h2>Gestión de Datos de la Empresa</h2>
+        <h2>Registro de Empresa</h2>
 
         <form
           onSubmit={
@@ -696,7 +1272,6 @@ function Empresa({
           {/* CÓDIGO */}
 
           <div className="campo">
-
             <label>Código de Empresa</label>
 
             <input
@@ -704,186 +1279,307 @@ function Empresa({
               type="text"
               value={codigo}
               onChange={manejarCodigo}
+              onMouseDown={manejarIntentoCodigo}
+              onBlur={validarCodigo}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarCodigo,
+                  nombreRef
+                )
+              }
               placeholder="Ej: EMP1"
               maxLength={4}
               disabled={!formularioActivo}
+              className={
+                errores.codigo
+                  ? "campo-error"
+                  : ""
+              }
             />
 
             {formularioActivo &&
-              codigo.length > 0 &&
-              codigo.length < 4 && (
-                <small className="mensaje">
-                  El código debe tener 4 caracteres.
+              errores.codigo && (
+                <small className="mensaje-error">
+                  {errores.codigo}
                 </small>
               )}
-
-            {formularioActivo &&
-              codigoExiste && (
-                <small className="error">
-                  ⚠ El código "{codigo}" ya existe.
-                </small>
-              )}
-
           </div>
 
           {/* NOMBRE */}
 
           <div className="campo">
-
             <label>Nombre de Empresa</label>
 
             <input
+              ref={nombreRef}
               type="text"
               value={nombre}
-              onChange={(e) =>
-                setNombre(e.target.value.slice(0, 100))
+              onChange={(e) => {
+                setNombre(
+                  e.target.value.slice(0, 100)
+                );
+
+                setErrores((prev) => ({
+                  ...prev,
+                  nombre: "",
+                }));
+              }}
+              onMouseDown={manejarIntentoNombre}
+              onBlur={validarNombre}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarNombre,
+                  rucRef
+                )
               }
               placeholder="Ej: Librería Ciclo"
               maxLength={100}
-              disabled={!formularioActivo || !codigoValido}
+              disabled={!formularioActivo}
+              className={
+                errores.nombre
+                  ? "campo-error"
+                  : ""
+              }
             />
 
-            {formularioActivo && codigoValido && (
+            {formularioActivo && (
               <small className="contador">
                 {nombre.length}/100
               </small>
             )}
 
+            {formularioActivo &&
+              errores.nombre && (
+                <small className="mensaje-error">
+                  {errores.nombre}
+                </small>
+              )}
           </div>
 
           {/* RUC */}
 
           <div className="campo">
-
             <label>RUC</label>
 
             <input
+              ref={rucRef}
               type="text"
               value={ruc}
-              onChange={(e) =>
-                setRuc(e.target.value.slice(0, 20))
+              onChange={(e) => {
+                setRuc(
+                  e.target.value.slice(0, 20)
+                );
+
+                setErrores((prev) => ({
+                  ...prev,
+                  ruc: "",
+                }));
+              }}
+              onMouseDown={manejarIntentoRuc}
+              onBlur={validarRuc}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarRuc,
+                  telefonoRef
+                )
               }
               placeholder="Ej: 80000000-0"
               maxLength={20}
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                nombre.trim() === ""
+              disabled={!formularioActivo}
+              className={
+                errores.ruc
+                  ? "campo-error"
+                  : ""
               }
             />
 
+            {formularioActivo &&
+              errores.ruc && (
+                <small className="mensaje-error">
+                  {errores.ruc}
+                </small>
+              )}
           </div>
 
           {/* TELÉFONO */}
 
           <div className="campo">
-
             <label>Teléfono</label>
 
             <input
+              ref={telefonoRef}
               type="text"
               value={telefono}
-              onChange={(e) =>
+              onChange={(e) => {
                 setTelefono(
                   e.target.value.slice(0, 20)
+                );
+
+                setErrores((prev) => ({
+                  ...prev,
+                  telefono: "",
+                }));
+              }}
+              onMouseDown={manejarIntentoTelefono}
+              onBlur={validarTelefono}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarTelefono,
+                  direccionRef
                 )
               }
               placeholder="Ej: 0981123456"
               maxLength={20}
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                nombre.trim() === "" ||
-                ruc.trim() === ""
+              disabled={!formularioActivo}
+              className={
+                errores.telefono
+                  ? "campo-error"
+                  : ""
               }
             />
 
+            {formularioActivo &&
+              errores.telefono && (
+                <small className="mensaje-error">
+                  {errores.telefono}
+                </small>
+              )}
           </div>
 
           {/* DIRECCIÓN */}
 
           <div className="campo campo-ancho">
-
             <label>Dirección</label>
 
             <input
+              ref={direccionRef}
               type="text"
               value={direccion}
-              onChange={(e) =>
+              onChange={(e) => {
                 setDireccion(
                   e.target.value.slice(0, 150)
+                );
+
+                setErrores((prev) => ({
+                  ...prev,
+                  direccion: "",
+                }));
+              }}
+              onMouseDown={manejarIntentoDireccion}
+              onBlur={validarDireccion}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarDireccion,
+                  correoRef
                 )
               }
               placeholder="Dirección de la empresa"
               maxLength={150}
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                nombre.trim() === "" ||
-                ruc.trim() === "" ||
-                telefono.trim() === ""
+              disabled={!formularioActivo}
+              className={
+                errores.direccion
+                  ? "campo-error"
+                  : ""
               }
             />
 
+            {formularioActivo && (
+              <small className="contador">
+                {direccion.length}/150
+              </small>
+            )}
+
             {formularioActivo &&
-              direccion.length > 0 && (
-                <small className="contador">
-                  {direccion.length}/150
+              errores.direccion && (
+                <small className="mensaje-error">
+                  {errores.direccion}
                 </small>
               )}
-
           </div>
 
           {/* CORREO */}
 
           <div className="campo">
-
             <label>Correo electrónico</label>
 
             <input
+              ref={correoRef}
               type="email"
               value={correo}
-              onChange={(e) =>
+              onChange={(e) => {
                 setCorreo(
                   e.target.value.slice(0, 100)
+                );
+
+                setErrores((prev) => ({
+                  ...prev,
+                  correo: "",
+                }));
+              }}
+              onMouseDown={manejarIntentoCorreo}
+              onBlur={validarCorreo}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarCorreo,
+                  distritoRef
                 )
               }
               placeholder="correo@ejemplo.com"
               maxLength={100}
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                nombre.trim() === "" ||
-                ruc.trim() === "" ||
-                telefono.trim() === "" ||
-                direccion.trim() === ""
+              disabled={!formularioActivo}
+              className={
+                errores.correo
+                  ? "campo-error"
+                  : ""
               }
             />
 
+            {formularioActivo &&
+              errores.correo && (
+                <small className="mensaje-error">
+                  {errores.correo}
+                </small>
+              )}
           </div>
 
           {/* DISTRITO */}
 
           <div className="campo">
-
             <label>Distrito</label>
 
             <select
+              ref={distritoRef}
               value={distrito}
-              onChange={(e) =>
-                setDistrito(e.target.value)
+              onChange={(e) => {
+                setDistrito(e.target.value);
+
+                setErrores((prev) => ({
+                  ...prev,
+                  distrito: "",
+                }));
+              }}
+              onMouseDown={manejarIntentoDistrito}
+              onBlur={validarDistrito}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarDistrito,
+                  estadoRef
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                nombre.trim() === "" ||
-                ruc.trim() === "" ||
-                telefono.trim() === "" ||
-                direccion.trim() === "" ||
-                correo.trim() === ""
+              disabled={!formularioActivo}
+              className={
+                errores.distrito
+                  ? "campo-error"
+                  : ""
               }
             >
-
               <option value="">
                 Seleccione un distrito
               </option>
@@ -896,51 +1592,66 @@ function Empresa({
                   {dist.codigo} - {dist.nombre}
                 </option>
               ))}
-
             </select>
 
+            {formularioActivo &&
+              errores.distrito && (
+                <small className="mensaje-error">
+                  {errores.distrito}
+                </small>
+              )}
           </div>
 
           {/* ESTADO */}
 
           <div className="campo">
-
             <label>Estado</label>
 
             <select
+              ref={estadoRef}
               value={estado}
-              onChange={(e) =>
-                setEstado(e.target.value)
+              onChange={(e) => {
+                setEstado(e.target.value);
+
+                setErrores((prev) => ({
+                  ...prev,
+                  estado: "",
+                }));
+              }}
+              onMouseDown={manejarIntentoEstado}
+              onBlur={validarEstado}
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  validarEstado,
+                  null
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                nombre.trim() === "" ||
-                ruc.trim() === "" ||
-                telefono.trim() === "" ||
-                direccion.trim() === "" ||
-                correo.trim() === "" ||
-                distrito === ""
+              disabled={!formularioActivo}
+              className={
+                errores.estado
+                  ? "campo-error"
+                  : ""
               }
             >
-
               <option value="Sí">Sí</option>
               <option value="No">No</option>
-
             </select>
 
+            {formularioActivo &&
+              errores.estado && (
+                <small className="mensaje-error">
+                  {errores.estado}
+                </small>
+              )}
           </div>
 
         </form>
-
       </div>
 
-      {/* ==============================
-          NAVEGACIÓN
-      ============================== */}
+      {/* NAVEGACIÓN */}
 
       <div className="botones-navegacion">
-
         <button
           onClick={primero}
           disabled={
@@ -953,9 +1664,7 @@ function Empresa({
 
         <button
           onClick={anterior}
-          disabled={
-            indiceActual <= 0
-          }
+          disabled={indiceActual <= 0}
         >
           ◀ Anterior
         </button>
@@ -979,15 +1688,11 @@ function Empresa({
         >
           Último ⏭
         </button>
-
       </div>
 
-      {/* ==============================
-          OPERACIONES
-      ============================== */}
+      {/* OPERACIONES */}
 
       <div className="botones-operacion">
-
         <button onClick={nuevo}>
           Nuevo
         </button>
@@ -1040,135 +1745,118 @@ function Empresa({
           Imprimir
         </button>
 
+        <button
+          className="btn-salir"
+          onClick={volver}
+        >
+          Salir
+        </button>
       </div>
 
-      {/* ==============================
-          LISTADO
-      ============================== */}
+      {/* LISTADO */}
 
       <div className="empresa-listado">
+        <h2>Empresas Registradas</h2>
 
-        <div className="listado-header">
-
-          <h2>Empresas Registradas</h2>
-
-          <button onClick={imprimir}>
-            🖨 Imprimir listado
-          </button>
-
-        </div>
+        <p className="descripcion-listado">
+          Seleccione un registro para consultar sus datos.
+        </p>
 
         {empresas.length === 0 ? (
+          <div className="lista-vacia">
+            <p>
+              No hay empresas registradas.
+            </p>
 
-          <p>No hay empresas registradas.</p>
-
+            <small>
+              Presione "Nuevo" para registrar la
+              primera empresa.
+            </small>
+          </div>
         ) : (
+          <div className="tabla-contenedor">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Código</th>
+                  <th>Empresa</th>
+                  <th>RUC</th>
+                  <th>Teléfono</th>
+                  <th>Correo</th>
+                  <th>Distrito</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
 
-          <table>
+              <tbody>
+                {empresas.map((empresa, index) => {
+                  const distritoEncontrado =
+                    distritos.find(
+                      (dist) =>
+                        dist.codigo ===
+                        empresa.distrito
+                    );
 
-            <thead>
+                  return (
+                    <tr
+                      key={empresa.codigo}
+                      onClick={() =>
+                        cargarEmpresa(index)
+                      }
+                      className={
+                        indiceActual === index
+                          ? "fila-seleccionada"
+                          : ""
+                      }
+                    >
+                      <td>{index + 1}</td>
 
-              <tr>
-                <th>#</th>
-                <th>Código</th>
-                <th>Empresa</th>
-                <th>RUC</th>
-                <th>Teléfono</th>
-                <th>Correo</th>
-                <th>Distrito</th>
-                <th>Estado</th>
-              </tr>
+                      <td>
+                        {empresa.codigo}
+                      </td>
 
-            </thead>
+                      <td>
+                        {empresa.nombre}
+                      </td>
 
-            <tbody>
+                      <td>
+                        {empresa.ruc}
+                      </td>
 
-              {empresas.map((empresa, index) => {
+                      <td>
+                        {empresa.telefono}
+                      </td>
 
-                const distritoEncontrado =
-                  distritos.find(
-                    (dist) =>
-                      dist.codigo ===
-                      empresa.distrito
+                      <td>
+                        {empresa.correo}
+                      </td>
+
+                      <td>
+                        {distritoEncontrado
+                          ? `${distritoEncontrado.codigo} - ${distritoEncontrado.nombre}`
+                          : empresa.distrito}
+                      </td>
+
+                      <td>
+                        <span
+                          className={
+                            empresa.estado === "Sí"
+                              ? "estado-activo"
+                              : "estado-inactivo"
+                          }
+                        >
+                          {empresa.estado || "Sí"}
+                        </span>
+                      </td>
+                    </tr>
                   );
-
-                return (
-                  <tr
-                    key={empresa.codigo}
-                    onClick={() =>
-                      cargarEmpresa(index)
-                    }
-                    className={
-                      indiceActual === index
-                        ? "fila-seleccionada"
-                        : ""
-                    }
-                  >
-
-                    <td>{index + 1}</td>
-
-                    <td>
-                      {empresa.codigo}
-                    </td>
-
-                    <td>
-                      {empresa.nombre}
-                    </td>
-
-                    <td>
-                      {empresa.ruc}
-                    </td>
-
-                    <td>
-                      {empresa.telefono}
-                    </td>
-
-                    <td>
-                      {empresa.correo}
-                    </td>
-
-                    <td>
-                      {distritoEncontrado
-                        ? `${distritoEncontrado.codigo} - ${distritoEncontrado.nombre}`
-                        : empresa.distrito}
-                    </td>
-
-                    <td>
-                      <span
-                        className={
-                          empresa.estado === "Sí"
-                            ? "estado-activo"
-                            : "estado-inactivo"
-                        }
-                      >
-                        {empresa.estado || "Sí"}
-                      </span>
-                    </td>
-
-                  </tr>
-                );
-              })}
-
-            </tbody>
-
-          </table>
-
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
-
       </div>
-
-      {/* ==============================
-          VOLVER
-      ============================== */}
-
-      <div className="boton-volver">
-
-        <button onClick={volver}>
-          ← Volver
-        </button>
-
-      </div>
-
     </div>
   );
 }

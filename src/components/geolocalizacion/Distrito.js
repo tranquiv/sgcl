@@ -5,189 +5,431 @@ function Distrito({
   departamentos,
   distritos,
   setDistritos,
-  onVolver,
+  onVolver
 }) {
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
-  const [departamento, setDepartamento] =
-    useState("");
+  const [departamento, setDepartamento] = useState("");
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
+  const [codigoOriginal, setCodigoOriginal] = useState("");
 
-  // Código original para poder modificar el código
-  const [codigoOriginal, setCodigoOriginal] =
-    useState("");
-
-  // CONSULTA / NUEVO / EDITAR
   const [modo, setModo] = useState("consulta");
 
-  // Referencia al campo Código
-  const codigoRef = useRef(null);
-
-  // Referencia al campo Nombre
-  const nombreRef = useRef(null);
+  const [errores, setErrores] = useState({
+    codigo: "",
+    nombre: "",
+    departamento: ""
+  });
 
   const [fecha] = useState(
     new Date().toLocaleDateString("es-PY")
   );
 
   const [hora] = useState(
-    new Date().toLocaleTimeString("es-PY", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
+    new Date().toLocaleTimeString("es-PY")
   );
 
-  // ==========================================
-  // ESTADOS DEL FORMULARIO
-  // ==========================================
+  const codigoRef = useRef(null);
+  const nombreRef = useRef(null);
+  const departamentoRef = useRef(null);
+  const estadoRef = useRef(null);
 
   const formularioActivo =
     modo === "nuevo" || modo === "editar";
 
-  // ==========================================
-  // VERIFICAR CÓDIGO REPETIDO
-  // ==========================================
+  // =========================================================
+  // VALIDACIONES
+  // =========================================================
 
-  const codigoExiste = distritos.some(
-    (distrito, index) =>
-      distrito.codigo.toString().toUpperCase() ===
-        codigo.toString().toUpperCase() &&
-      index !== indiceActual
-  );
+  const codigoExiste = (valor, excluirIndice = -1) => {
+    return distritos.some(
+      (d, index) =>
+        index !== excluirIndice &&
+        d.codigo?.toUpperCase() === valor.toUpperCase()
+    );
+  };
 
-  // Código válido
-  const codigoValido =
-    codigo.length === 4 &&
-    /^[A-Z0-9]{4}$/.test(codigo) &&
-    !codigoExiste;
+  
+  const departamentoExiste = (valor) => {
+    return departamentos.some(
+      (d) =>
+        d.codigo?.toUpperCase() === valor.toUpperCase()
+    );
+  };
 
-  // ==========================================
-  // CONTROLAR CÓDIGO
-  // ==========================================
+  // =========================================================
+  // CÓDIGO
+  // =========================================================
 
   const manejarCodigo = (e) => {
     const valor = e.target.value
       .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "");
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 4);
 
-    const nuevoCodigo = valor.slice(0, 4);
+    setCodigo(valor);
 
-    setCodigo(nuevoCodigo);
-
-    // Si cambia el código, limpiar campos dependientes
-    if (nuevoCodigo.length !== 4) {
+    if (valor.length < 4) {
       setNombre("");
       setDepartamento("");
+      setEstado("Sí");
+
+      setErrores((prev) => ({
+        ...prev,
+        codigo:
+          valor.length === 0
+            ? ""
+            : "El código debe tener 4 caracteres."
+      }));
+
+      return;
     }
+
+    if (codigoExiste(valor, indiceActual)) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "Este código ya está registrado."
+      }));
+
+      return;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      codigo: ""
+    }));
   };
 
-  // ==========================================
-  // CONTROLAR TAB Y ENTER EN CÓDIGO
-  // ==========================================
+  const validarCodigoAlSalir = () => {
+    if (!formularioActivo) return true;
 
-  const manejarTabCodigo = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
+    if (!codigo.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "El código es obligatorio."
+      }));
+
+      codigoRef.current?.focus();
+      return false;
     }
 
-    if (!formularioActivo) {
-      return;
-    }
-
-    // Código incompleto
     if (codigo.length !== 4) {
-      e.preventDefault();
-
-      alert(
-        "El código de distrito debe tener exactamente 4 caracteres."
-      );
+      setErrores((prev) => ({
+        ...prev,
+        codigo:
+          "El código debe tener exactamente 4 caracteres."
+      }));
 
       codigoRef.current?.focus();
-
-      return;
+      return false;
     }
 
-    // Código con caracteres no permitidos
+    if (codigoExiste(codigo, indiceActual)) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "Este código ya está registrado."
+      }));
+
+      codigoRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      codigo: ""
+    }));
+
+    return true;
+  };
+
+  const validarCodigoParaMover = () => {
+    if (!formularioActivo) return true;
+
+    if (!codigo.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "El código es obligatorio."
+      }));
+
+      codigoRef.current?.focus();
+      return false;
+    }
+
     if (!/^[A-Z0-9]{4}$/.test(codigo)) {
-      e.preventDefault();
-
-      alert(
-        "El código de distrito debe contener solamente letras o números."
-      );
-
-      codigoRef.current?.focus();
-
-      return;
-    }
-
-    // Código repetido
-    if (codigoExiste) {
-      e.preventDefault();
-
-      alert(
-        `El código de distrito "${codigo}" ya existe.`
-      );
+      setErrores((prev) => ({
+        ...prev,
+        codigo:
+          "El código debe tener exactamente 4 caracteres."
+      }));
 
       codigoRef.current?.focus();
-
-      return;
+      return false;
     }
 
-    // Si presiona Enter con código válido,
-    // pasar directamente al campo Nombre
-    if (e.key === "Enter") {
-      e.preventDefault();
+    if (codigoExiste(codigo, indiceActual)) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: "Este código ya está registrado."
+      }));
 
-      nombreRef.current?.focus();
+      codigoRef.current?.focus();
+      return false;
     }
 
-    // Si presiona Tab con código válido,
-    // continúa normalmente al siguiente campo.
+    setErrores((prev) => ({
+      ...prev,
+      codigo: ""
+    }));
+
+    return true;
   };
 
-  // ==========================================
-  // CONTROLAR TAB Y ENTER EN NOMBRE
-  // ==========================================
+  // =========================================================
+  // NAVEGACIÓN DESDE CÓDIGO
+  // =========================================================
 
-  const manejarTabNombre = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
-    }
+  const manejarIntentoNombre = (e) => {
+    if (!formularioActivo) return;
 
-    if (!formularioActivo) {
-      return;
-    }
-
-    // Nombre vacío
-    if (!nombre || nombre.trim() === "") {
+    if (!validarCodigoParaMover()) {
       e.preventDefault();
-
-      alert(
-        "El campo Nombre de Distrito no puede quedar vacío."
-      );
-
-      nombreRef.current?.focus();
-
-      return;
     }
-
-    // Si presiona Enter con nombre válido,
-    // se permite el comportamiento normal del formulario.
   };
 
-  // ==========================================
+  // =========================================================
+  // NAVEGACIÓN HACIA CÓDIGO
+  // =========================================================
+
+  const manejarIntentoCodigo = (e) => {
+    if (!formularioActivo) return;
+
+    const elementoActivo = document.activeElement;
+
+    if (elementoActivo === nombreRef.current) {
+      if (!validarNombreParaMover()) {
+        e.preventDefault();
+      }
+    }
+
+    if (elementoActivo === departamentoRef.current) {
+      if (!validarDepartamentoParaMover()) {
+        e.preventDefault();
+      }
+    }
+  };
+
+  // =========================================================
+  // NOMBRE
+  // =========================================================
+
+  const validarNombreAlSalir = () => {
+    if (!formularioActivo) return true;
+
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio."
+      }));
+
+      nombreRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      nombre: ""
+    }));
+
+    return true;
+  };
+
+  const validarNombreParaMover = () => {
+    if (!formularioActivo) return true;
+
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio."
+      }));
+
+      nombreRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      nombre: ""
+    }));
+
+    return true;
+  };
+
+  // =========================================================
+  // NAVEGACIÓN HACIA DEPARTAMENTO
+  // =========================================================
+
+  const manejarIntentoDepartamento = (e) => {
+    if (!formularioActivo) return;
+
+    if (!validarCodigoParaMover()) {
+      e.preventDefault();
+      return;
+    }
+
+    if (!validarNombreParaMover()) {
+      e.preventDefault();
+    }
+  };
+
+  // =========================================================
+  // DEPARTAMENTO
+  // =========================================================
+
+  const validarDepartamentoAlSalir = () => {
+    if (!formularioActivo) return true;
+
+    if (!departamento.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        departamento:
+          "Debe seleccionar un departamento."
+      }));
+
+      departamentoRef.current?.focus();
+      return false;
+    }
+
+    if (!departamentoExiste(departamento)) {
+      setErrores((prev) => ({
+        ...prev,
+        departamento:
+          "El departamento seleccionado no existe."
+      }));
+
+      departamentoRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      departamento: ""
+    }));
+
+    return true;
+  };
+
+  const validarDepartamentoParaMover = () => {
+    if (!formularioActivo) return true;
+
+    if (!departamento.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        departamento:
+          "Debe seleccionar un departamento."
+      }));
+
+      departamentoRef.current?.focus();
+      return false;
+    }
+
+    if (!departamentoExiste(departamento)) {
+      setErrores((prev) => ({
+        ...prev,
+        departamento:
+          "El departamento seleccionado no existe."
+      }));
+
+      departamentoRef.current?.focus();
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      departamento: ""
+    }));
+
+    return true;
+  };
+
+  // =========================================================
+  // NAVEGACIÓN HACIA ESTADO
+  // =========================================================
+
+  const manejarIntentoEstado = (e) => {
+    if (!formularioActivo) return;
+
+    if (!validarCodigoParaMover()) {
+      e.preventDefault();
+      return;
+    }
+
+    if (!validarNombreParaMover()) {
+      e.preventDefault();
+      return;
+    }
+
+    if (!validarDepartamentoParaMover()) {
+      e.preventDefault();
+    }
+  };
+
+  // =========================================================
+  // TECLADO CÓDIGO
+  // =========================================================
+
+  const manejarTeclaCodigo = (e) => {
+    if (e.key === "Enter" || e.key === "Tab") {
+      if (!validarCodigoAlSalir()) {
+        e.preventDefault();
+      }
+    }
+  };
+
+  // =========================================================
+  // TECLADO NOMBRE
+  // =========================================================
+
+  const manejarTeclaNombre = (e) => {
+    if (e.key === "Enter" || e.key === "Tab") {
+      if (!validarNombreAlSalir()) {
+        e.preventDefault();
+      }
+    }
+  };
+
+  // =========================================================
+  // TECLADO DEPARTAMENTO
+  // =========================================================
+
+  const manejarTeclaDepartamento = (e) => {
+    if (e.key === "Enter" || e.key === "Tab") {
+      if (!validarDepartamentoAlSalir()) {
+        e.preventDefault();
+      }
+    }
+  };
+
+  // =========================================================
   // NUEVO
-  // ==========================================
+  // =========================================================
 
   const nuevo = () => {
     setCodigo("");
     setNombre("");
     setDepartamento("");
     setEstado("Sí");
-    setIndiceActual(-1);
+
     setCodigoOriginal("");
+    setIndiceActual(-1);
+
+    setErrores({
+      codigo: "",
+      nombre: "",
+      departamento: ""
+    });
+
     setModo("nuevo");
 
     setTimeout(() => {
@@ -195,96 +437,30 @@ function Distrito({
     }, 0);
   };
 
-  // ==========================================
+  // =========================================================
   // GUARDAR
-  // ==========================================
+  // =========================================================
 
-  const guardar = async (e) => {
-    if (e) {
-      e.preventDefault();
-    }
+  const guardar = async () => {
+    const codigoCorrecto = validarCodigoParaMover();
+    const nombreCorrecto = validarNombreParaMover();
+    const departamentoCorrecto =
+      validarDepartamentoParaMover();
 
-    // Solo guardar en modo nuevo
-    if (modo !== "nuevo") {
-      alert(
-        "Presione Nuevo para registrar un nuevo distrito."
-      );
-      return;
-    }
-
-    // Código vacío
-    if (!codigo || codigo.trim() === "") {
-      alert(
-        "El campo Código de Distrito no puede quedar vacío."
-      );
-      codigoRef.current?.focus();
-      return;
-    }
-
-    // Longitud
-    if (codigo.length !== 4) {
-      alert(
-        "El código de distrito debe tener exactamente 4 caracteres."
-      );
-      codigoRef.current?.focus();
-      return;
-    }
-
-    // Formato
-    if (!/^[A-Z0-9]{4}$/.test(codigo)) {
-      alert(
-        "El código de distrito debe contener solamente letras o números."
-      );
-      codigoRef.current?.focus();
-      return;
-    }
-
-    // Código repetido
-    if (codigoExiste) {
-      alert(
-        `El código de distrito "${codigo}" ya existe.`
-      );
-      codigoRef.current?.focus();
-      return;
-    }
-
-    // Nombre vacío
-    if (!nombre || nombre.trim() === "") {
-      alert(
-        "El campo Nombre de Distrito no puede quedar vacío."
-      );
-      nombreRef.current?.focus();
-      return;
-    }
-
-    // Departamento
     if (
-      !departamento ||
-      departamento.trim() === ""
+      !codigoCorrecto ||
+      !nombreCorrecto ||
+      !departamentoCorrecto
     ) {
-      alert("Debe seleccionar un departamento.");
       return;
     }
 
-    // Verificar que el departamento exista
-    const departamentoExiste = departamentos.some(
-      (dep) =>
-        dep.codigo.toString().toUpperCase() ===
-        departamento.toString().toUpperCase()
-    );
-
-    if (!departamentoExiste) {
-      alert(
-        "El departamento seleccionado no es válido."
-      );
-      return;
-    }
-
-    // Estado
-    if (!estado || estado.trim() === "") {
-      alert("Debe seleccionar un estado.");
-      return;
-    }
+    const nuevoDistrito = {
+      codigo,
+      nombre: nombre.trim(),
+      departamento,
+      estado
+    };
 
     try {
       const respuesta = await fetch(
@@ -292,102 +468,109 @@ function Distrito({
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type": "application/json"
           },
-          body: JSON.stringify({
-            codigo: codigo.trim(),
-            nombre: nombre.trim(),
-            departamento: departamento,
-            estado: estado,
-          }),
+          body: JSON.stringify(nuevoDistrito)
         }
       );
 
       const texto = await respuesta.text();
 
-      let datos = {};
+      let datos = nuevoDistrito;
 
       try {
-        datos = JSON.parse(texto);
+        datos = texto
+          ? JSON.parse(texto)
+          : nuevoDistrito;
       } catch {
-        datos = {};
+        datos = nuevoDistrito;
       }
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            datos.error ||
-            "Error al guardar el distrito."
+        throw new Error(
+          datos?.mensaje ||
+          datos?.error ||
+          "No se pudo guardar el distrito."
         );
-        return;
       }
 
-      const distritoGuardado =
-        datos.distrito || {
-          codigo: codigo.trim(),
-          nombre: nombre.trim(),
-          departamento: departamento,
-          estado: estado,
-        };
-
-      setDistritos([
-        ...distritos,
-        distritoGuardado,
+      setDistritos((prev) => [
+        ...prev,
+        {
+          codigo: datos.codigo || codigo,
+          nombre:
+            datos.nombre || nombre.trim(),
+          departamento:
+            datos.departamento || departamento,
+          estado: datos.estado || estado
+        }
       ]);
 
-      alert(
-        datos.mensaje ||
-          "Distrito guardado correctamente."
-      );
+      alert("Distrito guardado correctamente.");
 
-      // Volver a modo consulta
-      setModo("consulta");
-      setIndiceActual(-1);
       setCodigo("");
       setNombre("");
       setDepartamento("");
       setEstado("Sí");
-      setCodigoOriginal("");
+
+      setErrores({
+        codigo: "",
+        nombre: "",
+        departamento: ""
+      });
+
+      setIndiceActual(-1);
+      setModo("consulta");
 
     } catch (error) {
-      console.error(
-        "Error al guardar distrito:",
-        error
-      );
+      console.error(error);
 
       alert(
-        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+        error.message ||
+        "Ocurrió un error al guardar el distrito."
       );
     }
   };
 
-  // ==========================================
+  // =========================================================
   // CARGAR DISTRITO
-  // ==========================================
+  // =========================================================
 
   const cargarDistrito = (indice) => {
+    if (
+      indice < 0 ||
+      indice >= distritos.length
+    ) {
+      return;
+    }
+
     const distrito = distritos[indice];
 
-    setCodigo(
-      String(distrito.codigo).toUpperCase()
+    setCodigo(distrito.codigo || "");
+    setNombre(distrito.nombre || "");
+    setDepartamento(
+      distrito.departamento || ""
     );
-
-    setNombre(distrito.nombre);
-    setDepartamento(distrito.departamento);
     setEstado(distrito.estado || "Sí");
 
-    // Guardamos el código original
-    setCodigoOriginal(distrito.codigo);
+    setCodigoOriginal(
+      distrito.codigo || ""
+    );
 
     setIndiceActual(indice);
 
-    // Siempre queda en consulta
+    setErrores({
+      codigo: "",
+      nombre: "",
+      departamento: ""
+    });
+
     setModo("consulta");
   };
 
-  // ==========================================
-  // PRIMERO
-  // ==========================================
+  // =========================================================
+  // NAVEGACIÓN
+  // =========================================================
 
   const primero = () => {
     if (distritos.length > 0) {
@@ -395,51 +578,49 @@ function Distrito({
     }
   };
 
-  // ==========================================
-  // ANTERIOR
-  // ==========================================
-
   const anterior = () => {
-    if (indiceActual > 0) {
-      cargarDistrito(indiceActual - 1);
-    }
-  };
+    if (distritos.length === 0) return;
 
-  // ==========================================
-  // SIGUIENTE
-  // ==========================================
+    const nuevoIndice =
+      indiceActual <= 0
+        ? 0
+        : indiceActual - 1;
+
+    cargarDistrito(nuevoIndice);
+  };
 
   const siguiente = () => {
-    if (indiceActual < distritos.length - 1) {
-      cargarDistrito(indiceActual + 1);
-    }
-  };
+    if (distritos.length === 0) return;
 
-  // ==========================================
-  // ÚLTIMO
-  // ==========================================
+    const nuevoIndice =
+      indiceActual >= distritos.length - 1
+        ? distritos.length - 1
+        : indiceActual + 1;
+
+    cargarDistrito(nuevoIndice);
+  };
 
   const ultimo = () => {
     if (distritos.length > 0) {
-      cargarDistrito(distritos.length - 1);
+      cargarDistrito(
+        distritos.length - 1
+      );
     }
   };
 
-  // ==========================================
+  // =========================================================
   // EDITAR
-  // ==========================================
+  // =========================================================
 
   const editar = () => {
     if (indiceActual === -1) {
-      alert("Seleccione un distrito para editar.");
+      alert(
+        "Seleccione un distrito para editar."
+      );
       return;
     }
 
-    // Guardar nuevamente el código original
-    setCodigoOriginal(
-      distritos[indiceActual].codigo
-    );
-
+    setCodigoOriginal(codigo);
     setModo("editar");
 
     setTimeout(() => {
@@ -447,88 +628,72 @@ function Distrito({
     }, 0);
   };
 
-  // ==========================================
-  // ACTUALIZAR DISTRITO
-  // ==========================================
+  // =========================================================
+  // DESHACER
+  // =========================================================
+
+  const deshacer = () => {
+    if (modo === "nuevo") {
+      setCodigo("");
+      setNombre("");
+      setDepartamento("");
+      setEstado("Sí");
+
+      setErrores({
+        codigo: "",
+        nombre: "",
+        departamento: ""
+      });
+
+      setIndiceActual(-1);
+      setModo("consulta");
+
+      return;
+    }
+
+    if (
+      modo === "editar" &&
+      indiceActual !== -1
+    ) {
+      cargarDistrito(indiceActual);
+    }
+  };
+
+  // =========================================================
+  // ACTUALIZAR
+  // =========================================================
 
   const actualizar = async () => {
-    if (modo !== "editar") {
-      return;
-    }
-
-    // Código vacío
-    if (!codigo || codigo.trim() === "") {
+    if (indiceActual === -1) {
       alert(
-        "El campo Código de Distrito no puede quedar vacío."
+        "Seleccione un distrito para actualizar."
       );
-      codigoRef.current?.focus();
       return;
     }
 
-    // Longitud
-    if (codigo.length !== 4) {
-      alert(
-        "El código de distrito debe tener exactamente 4 caracteres."
-      );
-      codigoRef.current?.focus();
-      return;
-    }
+    const codigoCorrecto =
+      validarCodigoParaMover();
 
-    // Formato
-    if (!/^[A-Z0-9]{4}$/.test(codigo)) {
-      alert(
-        "El código de distrito debe contener solamente letras o números."
-      );
-      codigoRef.current?.focus();
-      return;
-    }
+    const nombreCorrecto =
+      validarNombreParaMover();
 
-    // Código repetido
-    if (codigoExiste) {
-      alert(
-        `El código de distrito "${codigo}" ya existe.`
-      );
-      codigoRef.current?.focus();
-      return;
-    }
+    const departamentoCorrecto =
+      validarDepartamentoParaMover();
 
-    // Nombre vacío
-    if (!nombre || nombre.trim() === "") {
-      alert(
-        "El campo Nombre de Distrito no puede quedar vacío."
-      );
-      nombreRef.current?.focus();
-      return;
-    }
-
-    // Departamento
     if (
-      !departamento ||
-      departamento.trim() === ""
+      !codigoCorrecto ||
+      !nombreCorrecto ||
+      !departamentoCorrecto
     ) {
-      alert("Debe seleccionar un departamento.");
       return;
     }
 
-    // Verificar que el departamento exista
-    const departamentoExiste = departamentos.some(
-      (dep) =>
-        dep.codigo.toString().toUpperCase() ===
-        departamento.toString().toUpperCase()
-    );
-
-    if (!departamentoExiste) {
-      alert(
-        "El departamento seleccionado no es válido."
-      );
-      return;
-    }
-
-    // Estado
-    if (!estado || estado.trim() === "") {
-      alert("Debe seleccionar un estado.");
-      return;
-    }
+    const distritoActualizado = {
+      codigo,
+      nombre: nombre.trim(),
+      departamento,
+      estado
+    };
 
     try {
       const respuesta = await fetch(
@@ -536,126 +701,73 @@ function Distrito({
         {
           method: "PUT",
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type": "application/json"
           },
-          body: JSON.stringify({
-            codigo: codigo.trim(),
-            nombre: nombre.trim(),
-            departamento: departamento,
-            estado: estado,
-          }),
+          body: JSON.stringify(
+            distritoActualizado
+          )
         }
       );
 
       const texto = await respuesta.text();
 
-      let datos = {};
+      let datos = distritoActualizado;
 
       try {
-        datos = JSON.parse(texto);
+        datos = texto
+          ? JSON.parse(texto)
+          : distritoActualizado;
       } catch {
-        datos = {};
+        datos = distritoActualizado;
       }
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            datos.error ||
-            "Error al modificar el distrito."
+        throw new Error(
+          datos?.mensaje ||
+          datos?.error ||
+          "No se pudo actualizar el distrito."
         );
-        return;
       }
 
-      const distritoActualizado =
-        datos.distrito || {
-          codigo: codigo.trim(),
-          nombre: nombre.trim(),
-          departamento: departamento,
-          estado: estado,
-        };
-
-      const distritosActualizados = [
-        ...distritos,
-      ];
-
-      distritosActualizados[indiceActual] =
-        distritoActualizado;
-
-      setDistritos(distritosActualizados);
-
-      // Actualizar todos los campos
-      setCodigo(
-        distritoActualizado.codigo
-      );
-
-      setNombre(
-        distritoActualizado.nombre
-      );
-
-      setDepartamento(
-        distritoActualizado.departamento
-      );
-
-      setEstado(
-        distritoActualizado.estado || estado
-      );
-
-      // Actualizar el código original
-      setCodigoOriginal(
-        distritoActualizado.codigo
+      setDistritos((prev) =>
+        prev.map((distrito, index) =>
+          index === indiceActual
+            ? {
+                codigo:
+                  datos.codigo || codigo,
+                nombre:
+                  datos.nombre ||
+                  nombre.trim(),
+                departamento:
+                  datos.departamento ||
+                  departamento,
+                estado:
+                  datos.estado || estado
+              }
+            : distrito
+        )
       );
 
       alert(
-        datos.mensaje ||
-          "Distrito modificado correctamente."
+        "Distrito actualizado correctamente."
       );
 
+      setCodigoOriginal(codigo);
       setModo("consulta");
 
     } catch (error) {
-      console.error(
-        "Error al modificar distrito:",
-        error
-      );
+      console.error(error);
 
       alert(
-        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+        error.message ||
+        "Ocurrió un error al actualizar el distrito."
       );
     }
   };
 
-  // ==========================================
-  // DESHACER
-  // ==========================================
-
-  const deshacer = () => {
-    // Si estamos editando
-    if (
-      modo === "editar" &&
-      indiceActual !== -1
-    ) {
-      cargarDistrito(indiceActual);
-      return;
-    }
-
-    // Si estamos creando
-    if (modo === "nuevo") {
-      setCodigo("");
-      setNombre("");
-      setDepartamento("");
-      setEstado("Sí");
-      setIndiceActual(-1);
-      setCodigoOriginal("");
-      setModo("consulta");
-      return;
-    }
-
-    alert("No hay cambios para deshacer.");
-  };
-
-  // ==========================================
+  // =========================================================
   // ACTIVAR / DESACTIVAR
-  // ==========================================
+  // =========================================================
 
   const activarDesactivar = async () => {
     if (indiceActual === -1) {
@@ -672,88 +784,59 @@ function Distrito({
         {
           method: "PUT",
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type": "application/json"
           },
           body: JSON.stringify({
-            estado: nuevoEstado,
-          }),
+            estado: nuevoEstado
+          })
         }
       );
 
-      const texto = await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
-
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            datos.error ||
-            "Error al cambiar el estado."
+        throw new Error(
+          "No se pudo cambiar el estado."
         );
-        return;
       }
 
-      const estadoActualizado =
-        datos.estado || nuevoEstado;
+      setEstado(nuevoEstado);
 
-      const distritosActualizados = [
-        ...distritos,
-      ];
-
-      distritosActualizados[indiceActual] = {
-        ...distritosActualizados[indiceActual],
-        estado: estadoActualizado,
-      };
-
-      setDistritos(
-        distritosActualizados
-      );
-
-      setEstado(estadoActualizado);
-
-      alert(
-        estadoActualizado === "Sí"
-          ? "Distrito activado correctamente."
-          : "Distrito desactivado correctamente."
+      setDistritos((prev) =>
+        prev.map((distrito, index) =>
+          index === indiceActual
+            ? {
+                ...distrito,
+                estado: nuevoEstado
+              }
+            : distrito
+        )
       );
 
     } catch (error) {
-      console.error(
-        "Error al cambiar estado:",
-        error
-      );
+      console.error(error);
 
       alert(
-        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
+        error.message ||
+        "Ocurrió un error al cambiar el estado."
       );
     }
   };
 
-  // ==========================================
+  // =========================================================
   // IMPRIMIR
-  // ==========================================
+  // =========================================================
 
   const imprimir = () => {
     window.print();
   };
 
-  // ==========================================
-  // VOLVER
-  // ==========================================
+  // =========================================================
+  // SALIR
+  // =========================================================
 
   const volver = () => {
-    if (
-      modo === "nuevo" ||
-      modo === "editar"
-    ) {
+    if (formularioActivo) {
       const confirmar = window.confirm(
-        "Hay cambios sin finalizar. ¿Desea volver sin guardar?"
+        "Hay cambios sin guardar. ¿Desea salir?"
       );
 
       if (!confirmar) {
@@ -761,103 +844,85 @@ function Distrito({
       }
     }
 
-    if (onVolver) {
-      onVolver();
-    }
+    onVolver();
   };
 
-  // ==========================================
-  // RENDER
-  // ==========================================
+  // =========================================================
+  // JSX
+  // =========================================================
 
   return (
     <div className="distrito-container">
 
-      {/* ======================================
-          ENCABEZADO
-      ====================================== */}
+      {/* ================= HEADER ================= */}
 
       <div className="form-header">
 
         <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>
-            SGCL - Sistema de Gestión Ciclo Librería
-          </p>
+          <span>Datos de la Empresa</span>
+          <strong>Librería Ciclo</strong>
         </div>
 
         <div>
-          <strong>MÓDULO</strong>
-          <p>
-            Geolocalización - Distritos
-          </p>
+          <span>Módulo</span>
+          <strong>Localización</strong>
         </div>
 
         <div>
-          <strong>FECHA</strong>
-          <p>{fecha}</p>
+          <span>Fecha</span>
+          <strong>{fecha}</strong>
         </div>
 
         <div>
-          <strong>HORA</strong>
-          <p>{hora}</p>
+          <span>Hora</span>
+          <strong>{hora}</strong>
         </div>
 
       </div>
 
-      {/* ======================================
-          FORMULARIO
-      ====================================== */}
+      {/* ================= FORMULARIO ================= */}
 
       <div className="distrito-formulario">
 
         <h2>Registro de Distritos</h2>
 
-        <form onSubmit={guardar}>
+        <form
+          onSubmit={(e) =>
+            e.preventDefault()
+          }
+        >
 
           {/* CÓDIGO */}
 
           <div className="campo">
 
-            <label htmlFor="codigoDistrito">
-              Código de Distrito
+            <label htmlFor="codigo">
+              Código
             </label>
 
             <input
+              id="codigo"
               ref={codigoRef}
-              id="codigoDistrito"
               type="text"
-              inputMode="text"
               value={codigo}
               onChange={manejarCodigo}
-              onKeyDown={manejarTabCodigo}
-              placeholder="Ej: A1B2"
-              maxLength={4}
+              onKeyDown={manejarTeclaCodigo}
+              onMouseDown={manejarIntentoCodigo}
               disabled={!formularioActivo}
+              maxLength={4}
+              placeholder="Ej: 0001"
+              className={
+                errores.codigo
+                  ? "campo-error"
+                  : ""
+              }
             />
 
-            {formularioActivo &&
-              codigo.length > 0 &&
-              codigo.length < 4 && (
-                <small className="mensaje">
-                  El código debe tener 4 caracteres.
-                </small>
-              )}
-
-            {formularioActivo &&
-              codigoExiste &&
-              codigo.length === 4 && (
-                <small className="error">
-                  ⚠ El código "{codigo}" ya existe.
-                </small>
-              )}
-
-            {formularioActivo &&
-              codigoValido && (
-                <small className="mensaje">
-                  ✓ Código disponible.
-                </small>
-              )}
+            {errores.codigo && (
+              <small className="mensaje-error">
+                {errores.codigo}
+              </small>
+            )}
 
           </div>
 
@@ -865,59 +930,45 @@ function Distrito({
 
           <div className="campo">
 
-            <label htmlFor="nombreDistrito">
-              Nombre de Distrito
+            <label htmlFor="nombre">
+              Nombre
             </label>
 
             <input
+              id="nombre"
               ref={nombreRef}
-              id="nombreDistrito"
               type="text"
               value={nombre}
-              onChange={(e) =>
-                setNombre(e.target.value)
+              onChange={(e) => {
+                setNombre(e.target.value);
+
+                if (
+                  e.target.value.trim()
+                ) {
+                  setErrores((prev) => ({
+                    ...prev,
+                    nombre: ""
+                  }));
+                }
+              }}
+              onKeyDown={manejarTeclaNombre}
+              onMouseDown={
+                manejarIntentoNombre
               }
-              onKeyDown={manejarTabNombre}
-              placeholder={
-                codigoValido
-                  ? "Ej: Villarrica"
-                  : "Primero valide el código"
-              }
-              maxLength={100}
-              disabled={
-                !formularioActivo ||
-                !codigoValido
+              disabled={!formularioActivo}
+              placeholder="Ingrese el nombre"
+              className={
+                errores.nombre
+                  ? "campo-error"
+                  : ""
               }
             />
 
-            {!formularioActivo && (
-              <small className="mensaje">
-                Presione "Nuevo" o "Editar" para modificar los datos.
+            {errores.nombre && (
+              <small className="mensaje-error">
+                {errores.nombre}
               </small>
             )}
-
-            {formularioActivo &&
-              !codigoValido && (
-                <small className="mensaje">
-                  Complete un código válido de 4 caracteres para habilitar este campo.
-                </small>
-              )}
-
-            {formularioActivo &&
-              codigoValido &&
-              nombre.length > 0 &&
-              nombre.trim() === "" && (
-                <small className="error">
-                  ⚠ El campo Nombre de Distrito no puede estar vacío.
-                </small>
-              )}
-
-            {formularioActivo &&
-              codigoValido && (
-                <small className="contador">
-                  {nombre.length}/100 caracteres
-                </small>
-              )}
 
           </div>
 
@@ -925,21 +976,37 @@ function Distrito({
 
           <div className="campo">
 
-            <label htmlFor="departamentoDistrito">
+            <label htmlFor="departamento">
               Departamento
             </label>
 
             <select
-              id="departamentoDistrito"
+              id="departamento"
+              ref={departamentoRef}
               value={departamento}
-              onChange={(e) =>
-                setDepartamento(e.target.value)
+              onChange={(e) => {
+                setDepartamento(
+                  e.target.value
+                );
+
+                if (e.target.value) {
+                  setErrores((prev) => ({
+                    ...prev,
+                    departamento: ""
+                  }));
+                }
+              }}
+              onKeyDown={
+                manejarTeclaDepartamento
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                !nombre ||
-                nombre.trim() === ""
+              onMouseDown={
+                manejarIntentoDepartamento
+              }
+              disabled={!formularioActivo}
+              className={
+                errores.departamento
+                  ? "campo-error"
+                  : ""
               }
             >
 
@@ -947,25 +1014,26 @@ function Distrito({
                 Seleccione un departamento
               </option>
 
-              {departamentos.map((dep) => (
-                <option
-                  key={dep.codigo}
-                  value={dep.codigo}
-                >
-                  {dep.codigo} - {dep.nombre}
-                </option>
-              ))}
+              {departamentos
+                .filter(
+                  (d) => d.estado === "Sí"
+                )
+                .map((d) => (
+                  <option
+                    key={d.codigo}
+                    value={d.codigo}
+                  >
+                    {d.codigo} - {d.nombre}
+                  </option>
+                ))}
 
             </select>
 
-            {formularioActivo &&
-              codigoValido &&
-              nombre.trim() !== "" &&
-              departamento === "" && (
-                <small className="mensaje">
-                  Seleccione un departamento.
-                </small>
-              )}
+            {errores.departamento && (
+              <small className="mensaje-error">
+                {errores.departamento}
+              </small>
+            )}
 
           </div>
 
@@ -973,27 +1041,30 @@ function Distrito({
 
           <div className="campo">
 
-            <label htmlFor="estadoDistrito">
+            <label htmlFor="estado">
               Estado
             </label>
 
             <select
-              id="estadoDistrito"
+              id="estado"
+              ref={estadoRef}
               value={estado}
               onChange={(e) =>
                 setEstado(e.target.value)
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                !nombre ||
-                nombre.trim() === "" ||
-                !departamento
+              onMouseDown={
+                manejarIntentoEstado
               }
+              disabled={!formularioActivo}
             >
 
-              <option value="Sí">Sí</option>
-              <option value="No">No</option>
+              <option value="Sí">
+                Sí
+              </option>
+
+              <option value="No">
+                No
+              </option>
 
             </select>
 
@@ -1003,52 +1074,29 @@ function Distrito({
 
       </div>
 
-      {/* ======================================
-          NAVEGACIÓN DE REGISTROS
-      ====================================== */}
+      {/* ================= NAVEGACIÓN ================= */}
 
       <div className="botones-navegacion">
 
-        <button
-          onClick={primero}
-          disabled={distritos.length === 0}
-        >
-          ⏮ Primero
+        <button onClick={primero}>
+          Primero
         </button>
 
-        <button
-          onClick={anterior}
-          disabled={
-            distritos.length === 0 ||
-            indiceActual <= 0
-          }
-        >
-          ◀ Anterior
+        <button onClick={anterior}>
+          Anterior
         </button>
 
-        <button
-          onClick={siguiente}
-          disabled={
-            distritos.length === 0 ||
-            indiceActual === -1 ||
-            indiceActual >= distritos.length - 1
-          }
-        >
-          Siguiente ▶
+        <button onClick={siguiente}>
+          Siguiente
         </button>
 
-        <button
-          onClick={ultimo}
-          disabled={distritos.length === 0}
-        >
-          Último ⏭
+        <button onClick={ultimo}>
+          Último
         </button>
 
       </div>
 
-      {/* ======================================
-          OPERACIONES
-      ====================================== */}
+      {/* ================= OPERACIONES ================= */}
 
       <div className="botones-operacion">
 
@@ -1062,71 +1110,49 @@ function Distrito({
               ? actualizar
               : guardar
           }
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
         >
           Guardar
         </button>
 
-        <button
-          onClick={editar}
-          disabled={
-            indiceActual === -1 ||
-            modo === "nuevo" ||
-            modo === "editar"
-          }
-        >
+        <button onClick={editar}>
           Editar
         </button>
 
-        <button
-          onClick={deshacer}
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
-        >
+        <button onClick={deshacer}>
           Deshacer
         </button>
 
         <button
           onClick={activarDesactivar}
-          disabled={indiceActual === -1}
         >
-          {estado === "Sí"
-            ? "Desactivar"
-            : "Activar"}
+          Activar/Desactivar
+        </button>
+
+        <button onClick={imprimir}>
+          Imprimir
+        </button>
+
+        <button
+          className="btn-salir"
+          onClick={volver}
+        >
+          Salir
         </button>
 
       </div>
 
-      {/* ======================================
-          LISTADO
-      ====================================== */}
+      {/* ================= LISTADO ================= */}
 
       <div className="distrito-listado">
 
-        <div className="listado-header">
+        <h2>
+          Distritos Registrados
+        </h2>
 
-          <div>
-            <h2>Distritos Registrados</h2>
-
-            <p>
-              Seleccione un registro para consultar sus datos.
-            </p>
-          </div>
-
-          <button
-            className="btn-imprimir"
-            onClick={imprimir}
-            disabled={distritos.length === 0}
-          >
-            🖨 Imprimir listado
-          </button>
-
-        </div>
+        <p className="descripcion-listado">
+          Seleccione un registro para consultar
+          sus datos.
+        </p>
 
         {distritos.length === 0 ? (
 
@@ -1137,7 +1163,8 @@ function Distrito({
             </p>
 
             <small>
-              Presione "Nuevo" para registrar el primer distrito.
+              Presione "Nuevo" para registrar
+              el primer distrito.
             </small>
 
           </div>
@@ -1163,63 +1190,53 @@ function Distrito({
               <tbody>
 
                 {distritos.map(
-                  (distrito, index) => {
+                  (distrito, index) => (
 
-                    const departamentoEncontrado =
-                      departamentos.find(
-                        (dep) =>
-                          dep.codigo.toString().toUpperCase() ===
-                          distrito.departamento.toString().toUpperCase()
-                      );
+                    <tr
+                      key={index}
+                      className={
+                        index === indiceActual
+                          ? "fila-seleccionada"
+                          : ""
+                      }
+                      onClick={() =>
+                        cargarDistrito(index)
+                      }
+                    >
 
-                    return (
-                      <tr
-                        key={distrito.codigo}
-                        onClick={() =>
-                          cargarDistrito(index)
-                        }
-                        className={
-                          indiceActual === index
-                            ? "fila-seleccionada"
-                            : ""
-                        }
-                      >
+                      <td>
+                        {index + 1}
+                      </td>
 
-                        <td>
-                          {index + 1}
-                        </td>
+                      <td>
+                        {distrito.codigo}
+                      </td>
 
-                        <td>
-                          {distrito.codigo}
-                        </td>
+                      <td>
+                        {distrito.nombre}
+                      </td>
 
-                        <td>
-                          {distrito.nombre}
-                        </td>
+                      <td>
+                        {distrito.departamento}
+                      </td>
 
-                        <td>
-                          {departamentoEncontrado
-                            ? `${departamentoEncontrado.codigo} - ${departamentoEncontrado.nombre}`
-                            : distrito.departamento}
-                        </td>
+                      <td>
 
-                        <td>
+                        <span
+                          className={
+                            distrito.estado === "Sí"
+                              ? "estado-activo"
+                              : "estado-inactivo"
+                          }
+                        >
+                          {distrito.estado}
+                        </span>
 
-                          <span
-                            className={
-                              distrito.estado === "Sí"
-                                ? "estado-activo"
-                                : "estado-inactivo"
-                            }
-                          >
-                            {distrito.estado}
-                          </span>
+                      </td>
 
-                        </td>
+                    </tr>
 
-                      </tr>
-                    );
-                  }
+                  )
                 )}
 
               </tbody>
@@ -1229,21 +1246,6 @@ function Distrito({
           </div>
 
         )}
-
-      </div>
-
-      {/* ======================================
-          VOLVER
-      ====================================== */}
-
-      <div className="boton-volver">
-
-        <button
-          className="btn-volver"
-          onClick={volver}
-        >
-          ← Volver
-        </button>
 
       </div>
 

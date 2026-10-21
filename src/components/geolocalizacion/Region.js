@@ -35,7 +35,8 @@ function Region({ regiones, setRegiones, onVolver }) {
 
   const codigoExiste = regiones.some(
     (region, index) =>
-      String(region.codigo).toUpperCase() === codigo.toUpperCase() &&
+      String(region.codigo).toUpperCase() ===
+        codigo.toUpperCase() &&
       index !== indiceActual
   );
 
@@ -68,7 +69,7 @@ function Region({ regiones, setRegiones, onVolver }) {
       setNombre("");
     }
 
-    // Limpiar solamente el error del código mientras se escribe
+    // Limpiar el error del código mientras se escribe
     setErrores((prev) => ({
       ...prev,
       codigo: "",
@@ -89,7 +90,8 @@ function Region({ regiones, setRegiones, onVolver }) {
     } else if (codigo.length !== 1) {
       mensaje = "El código debe tener 1 carácter.";
     } else if (!/^[A-Z0-9]$/.test(codigo)) {
-      mensaje = "El código solo puede contener letras y números.";
+      mensaje =
+        "El código solo puede contener letras y números.";
     } else if (codigoExiste) {
       mensaje = `El código de región "${codigo}" ya existe.`;
     }
@@ -101,7 +103,7 @@ function Region({ regiones, setRegiones, onVolver }) {
   };
 
   // ============================================================
-  // VALIDAR CÓDIGO ANTES DE PERMITIR PASAR AL NOMBRE
+  // VALIDAR CÓDIGO ANTES DE PERMITIR MOVER EL FOCO
   // ============================================================
 
   const validarCodigoParaMover = () => {
@@ -112,7 +114,8 @@ function Region({ regiones, setRegiones, onVolver }) {
     } else if (codigo.length !== 1) {
       mensaje = "El código debe tener 1 carácter.";
     } else if (!/^[A-Z0-9]$/.test(codigo)) {
-      mensaje = "El código solo puede contener letras y números.";
+      mensaje =
+        "El código solo puede contener letras y números.";
     } else if (codigoExiste) {
       mensaje = `El código de región "${codigo}" ya existe.`;
     }
@@ -136,6 +139,28 @@ function Region({ regiones, setRegiones, onVolver }) {
     }));
 
     return true;
+  };
+
+  // ============================================================
+  // INTENTO DE ENTRAR AL CAMPO CÓDIGO
+  // ============================================================
+
+  const manejarIntentoCodigo = (e) => {
+    if (!formularioActivo) return;
+
+    // Si actualmente estamos en el campo Nombre,
+    // primero debemos validar el Nombre.
+    if (document.activeElement === nombreRef.current) {
+      const nombreCorrecto = validarNombreParaMover();
+
+      if (!nombreCorrecto) {
+        e.preventDefault();
+
+        setTimeout(() => {
+          nombreRef.current?.focus();
+        }, 0);
+      }
+    }
   };
 
   // ============================================================
@@ -176,6 +201,10 @@ function Region({ regiones, setRegiones, onVolver }) {
     }
   };
 
+  // ============================================================
+  // VALIDAR NOMBRE ANTES DE PERMITIR MOVER EL FOCO
+  // ============================================================
+
   const validarNombreParaMover = () => {
     if (!nombre.trim()) {
       setErrores((prev) => ({
@@ -205,6 +234,7 @@ function Region({ regiones, setRegiones, onVolver }) {
   const manejarIntentoEstado = (e) => {
     if (!formularioActivo) return;
 
+    // Primero se valida el código
     const codigoCorrecto = validarCodigoParaMover();
 
     if (!codigoCorrecto) {
@@ -217,6 +247,7 @@ function Region({ regiones, setRegiones, onVolver }) {
       return;
     }
 
+    // Luego se valida el nombre
     const nombreCorrecto = validarNombreParaMover();
 
     if (!nombreCorrecto) {
@@ -397,6 +428,7 @@ function Region({ regiones, setRegiones, onVolver }) {
       setErrores({});
     } catch (error) {
       console.error(error);
+
       alert(
         "No se pudo conectar con el servidor."
       );
@@ -591,6 +623,7 @@ function Region({ regiones, setRegiones, onVolver }) {
       setErrores({});
     } catch (error) {
       console.error(error);
+
       alert(
         "No se pudo conectar con el servidor."
       );
@@ -602,7 +635,10 @@ function Region({ regiones, setRegiones, onVolver }) {
   // ============================================================
 
   const deshacer = () => {
-    if (modo === "editar" && indiceActual !== -1) {
+    if (
+      modo === "editar" &&
+      indiceActual !== -1
+    ) {
       const region = regiones[indiceActual];
 
       setCodigo(region.codigo);
@@ -679,6 +715,7 @@ function Region({ regiones, setRegiones, onVolver }) {
       );
     } catch (error) {
       console.error(error);
+
       alert(
         "No se pudo conectar con el servidor."
       );
@@ -713,6 +750,7 @@ function Region({ regiones, setRegiones, onVolver }) {
       {/* ENCABEZADO */}
 
       <div className="form-header">
+
         <div>
           <strong>Datos de la Empresa</strong>
           <p>Librería Ciclo</p>
@@ -732,6 +770,7 @@ function Region({ regiones, setRegiones, onVolver }) {
           <strong>Hora</strong>
           <p>{hora}</p>
         </div>
+
       </div>
 
       {/* FORMULARIO */}
@@ -743,6 +782,7 @@ function Region({ regiones, setRegiones, onVolver }) {
         {/* CÓDIGO */}
 
         <div className="campo">
+
           <label htmlFor="codigo">
             Código:
           </label>
@@ -756,6 +796,7 @@ function Region({ regiones, setRegiones, onVolver }) {
             onChange={manejarCodigo}
             onKeyDown={validarCodigo}
             onBlur={validarCodigoAlSalir}
+            onMouseDown={manejarIntentoCodigo}
             placeholder="Ej: A"
             maxLength={1}
             disabled={!formularioActivo}
@@ -766,7 +807,7 @@ function Region({ regiones, setRegiones, onVolver }) {
             }
           />
 
-          {/* VALIDACIÓN EN TIEMPO REAL DEL CÓDIGO */}
+          {/* VALIDACIÓN EN TIEMPO REAL */}
 
           {formularioActivo &&
             codigo.length === 0 && (
@@ -805,11 +846,13 @@ function Region({ regiones, setRegiones, onVolver }) {
           <div className="contador">
             {codigo.length}/1
           </div>
+
         </div>
 
         {/* NOMBRE */}
 
         <div className="campo">
+
           <label htmlFor="nombre">
             Nombre:
           </label>
@@ -853,11 +896,13 @@ function Region({ regiones, setRegiones, onVolver }) {
           <div className="contador">
             {nombre.length}/100
           </div>
+
         </div>
 
         {/* ESTADO */}
 
         <div className="campo">
+
           <label htmlFor="estado">
             Estado:
           </label>
@@ -874,12 +919,15 @@ function Region({ regiones, setRegiones, onVolver }) {
             <option value="Sí">Sí</option>
             <option value="No">No</option>
           </select>
+
         </div>
+
       </div>
 
       {/* BOTONES DE NAVEGACIÓN */}
 
       <div className="botones-navegacion">
+
         <button onClick={primero}>
           Primero
         </button>
@@ -895,6 +943,7 @@ function Region({ regiones, setRegiones, onVolver }) {
         <button onClick={ultimo}>
           Último
         </button>
+
       </div>
 
       {/* BOTONES DE OPERACIÓN */}
@@ -957,7 +1006,11 @@ function Region({ regiones, setRegiones, onVolver }) {
 
       <div className="region-listado">
 
-        <h2>Listado de Regiones</h2>
+        <h2>Regiones Registradas</h2>
+
+        <p className="descripcion-listado">
+          Seleccione un registro para consultar sus datos.
+        </p>
 
         {regiones.length === 0 ? (
           <p>
@@ -965,6 +1018,7 @@ function Region({ regiones, setRegiones, onVolver }) {
           </p>
         ) : (
           <table>
+
             <thead>
               <tr>
                 <th>Código</th>
@@ -996,16 +1050,26 @@ function Region({ regiones, setRegiones, onVolver }) {
                     </td>
 
                     <td>
-                      {region.estado}
+                      <span
+                        className={
+                          region.estado === "Sí"
+                            ? "estado-activo"
+                            : "estado-inactivo"
+                        }
+                      >
+                        {region.estado}
+                      </span>
                     </td>
                   </tr>
                 )
               )}
             </tbody>
+
           </table>
         )}
 
       </div>
+
     </div>
   );
 }

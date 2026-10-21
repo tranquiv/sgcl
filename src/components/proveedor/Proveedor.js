@@ -1,3 +1,4 @@
+
 import { useState, useRef } from "react";
 import "./Proveedor.css";
 
@@ -26,28 +27,433 @@ function Proveedor({
   const [indiceActual, setIndiceActual] = useState(-1);
   const [modo, setModo] = useState("consulta");
 
+  // =========================
+  // REFERENCIAS
+  // =========================
+
   const codigoRef = useRef(null);
+  const nombreRef = useRef(null);
+  const rucRef = useRef(null);
+  const telefonoRef = useRef(null);
+  const direccionRef = useRef(null);
+  const correoRef = useRef(null);
+  const distritoRef = useRef(null);
+  const estadoRef = useRef(null);
+
+  const campoActivoRef = useRef(null);
 
   // =========================
   // FECHA Y HORA
   // =========================
 
-  const fecha = new Date().toLocaleDateString("es-PY");
-  const hora = new Date().toLocaleTimeString("es-PY");
+  const [fecha] = useState(
+    new Date().toLocaleDateString("es-PY")
+  );
+
+  const [hora] = useState(
+    new Date().toLocaleTimeString("es-PY", {
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  );
 
   // =========================
-  // VALIDACIÓN DEL CÓDIGO
+  // FORMULARIO ACTIVO
+  // =========================
+
+  const formularioActivo =
+    modo === "nuevo" ||
+    modo === "editar";
+
+  // =========================
+  // VALIDACIONES DE EXISTENCIA
   // =========================
 
   const codigoExiste = proveedores.some(
     (proveedor, index) =>
-      proveedor.codigo.toUpperCase() === codigo.toUpperCase() &&
+      proveedor.codigo?.toUpperCase() ===
+        codigo.toUpperCase() &&
       index !== indiceActual
   );
 
-  const codigoValido =
-    codigo.length === 10 && !codigoExiste;
+  const distritoExiste = distritos.some(
+    (item) =>
+      item.codigo === distrito
+  );
 
+  // =========================
+  // VALIDACIONES DE CAMPOS
+  // =========================
+
+  const codigoValido =
+    codigo.length === 10 &&
+    /^[A-Z0-9]{10}$/.test(codigo) &&
+    !codigoExiste;
+
+  const nombreValido =
+    nombre.trim() !== "";
+
+  const rucValido =
+    ruc.trim() !== "";
+
+  const telefonoValido =
+    telefono.trim() !== "";
+
+  const direccionValida =
+    direccion.trim() !== "";
+
+  const correoValido =
+    correo.trim() !== "";
+
+  const distritoValido =
+    distrito !== "" &&
+    distritoExiste;
+
+  const estadoValido =
+    estado === "Sí" ||
+    estado === "No";
+
+  // =========================
+  // OBTENER REF DEL CAMPO
+  // =========================
+
+  const obtenerRefCampo = (campo) => {
+
+    const referencias = {
+      codigo: codigoRef,
+      nombre: nombreRef,
+      ruc: rucRef,
+      telefono: telefonoRef,
+      direccion: direccionRef,
+      correo: correoRef,
+      distrito: distritoRef,
+      estado: estadoRef,
+    };
+
+    return referencias[campo];
+  };
+
+  // =========================
+  // MANTENER FOCO
+  // =========================
+
+  const mantenerFoco = (ref) => {
+
+    setTimeout(() => {
+      ref?.current?.focus();
+    }, 0);
+
+  };
+
+  // =========================
+  // REGISTRAR CAMPO ACTIVO
+  // =========================
+
+  const registrarCampo = (campo) => {
+
+    if (formularioActivo) {
+      campoActivoRef.current = campo;
+    }
+
+  };
+
+  // =========================
+  // SABER SI CAMPO HABILITADO
+  // =========================
+
+  const campoHabilitado = (campo) => {
+
+    switch (campo) {
+
+      case "codigo":
+        return formularioActivo;
+
+      case "nombre":
+        return (
+          formularioActivo &&
+          codigoValido
+        );
+
+      case "ruc":
+        return (
+          formularioActivo &&
+          codigoValido &&
+          nombreValido
+        );
+
+      case "telefono":
+        return (
+          formularioActivo &&
+          codigoValido &&
+          nombreValido &&
+          rucValido
+        );
+
+      case "direccion":
+        return (
+          formularioActivo &&
+          codigoValido &&
+          nombreValido &&
+          rucValido &&
+          telefonoValido
+        );
+
+      case "correo":
+        return (
+          formularioActivo &&
+          codigoValido &&
+          nombreValido &&
+          rucValido &&
+          telefonoValido &&
+          direccionValida
+        );
+
+      case "distrito":
+        return (
+          formularioActivo &&
+          codigoValido &&
+          nombreValido &&
+          rucValido &&
+          telefonoValido &&
+          direccionValida &&
+          correoValido
+        );
+
+      case "estado":
+        return (
+          formularioActivo &&
+          codigoValido &&
+          nombreValido &&
+          rucValido &&
+          telefonoValido &&
+          direccionValida &&
+          correoValido &&
+          distritoValido
+        );
+
+      default:
+        return false;
+
+    }
+
+  };
+
+  // =========================
+  // VALIDAR CAMPO INDIVIDUAL
+  // =========================
+
+  const validarCampo = (campo) => {
+
+    switch (campo) {
+
+      case "codigo":
+
+        if (codigo.trim() === "") {
+          return "Ingrese el código del proveedor.";
+        }
+
+        if (!/^[A-Z0-9]{10}$/.test(codigo)) {
+          return "El código debe tener exactamente 10 caracteres alfanuméricos.";
+        }
+
+        if (codigoExiste) {
+          return `El código "${codigo}" ya existe.`;
+        }
+
+        return null;
+
+      case "nombre":
+
+        if (nombre.trim() === "") {
+          return "Ingrese el nombre del proveedor.";
+        }
+
+        return null;
+
+      case "ruc":
+
+        if (ruc.trim() === "") {
+          return "Ingrese el RUC del proveedor.";
+        }
+
+        return null;
+
+      case "telefono":
+
+        if (telefono.trim() === "") {
+          return "Ingrese el teléfono del proveedor.";
+        }
+
+        return null;
+
+      case "direccion":
+
+        if (direccion.trim() === "") {
+          return "Ingrese la dirección del proveedor.";
+        }
+
+        return null;
+
+      case "correo":
+
+        if (correo.trim() === "") {
+          return "Ingrese el correo del proveedor.";
+        }
+
+        return null;
+
+      case "distrito":
+
+        if (distrito === "") {
+          return "Seleccione el distrito.";
+        }
+
+        if (!distritoExiste) {
+          return "El distrito seleccionado no existe.";
+        }
+
+        return null;
+
+      case "estado":
+
+        if (!estado) {
+          return "Seleccione el estado.";
+        }
+
+        if (
+          estado !== "Sí" &&
+          estado !== "No"
+        ) {
+          return "El estado seleccionado no es válido.";
+        }
+
+        return null;
+
+      default:
+        return null;
+
+    }
+
+  };
+
+  // =========================
+  // VALIDAR ANTES DE SALIR
+  // =========================
+
+  const validarCampoActivoAntesDeSalir = (
+    e,
+    campoDestino
+  ) => {
+
+    if (!formularioActivo) {
+      return;
+    }
+
+    const campoActivo =
+      campoActivoRef.current;
+
+    if (!campoActivo) {
+      return;
+    }
+
+    if (campoActivo === campoDestino) {
+      return;
+    }
+
+    const mensaje =
+      validarCampo(campoActivo);
+
+    if (mensaje) {
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      alert(mensaje);
+
+      mantenerFoco(
+        obtenerRefCampo(campoActivo)
+      );
+
+      return;
+
+    }
+
+    if (!campoHabilitado(campoDestino)) {
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      mantenerFoco(
+        obtenerRefCampo(campoActivo)
+      );
+
+    }
+
+  };
+
+  // =========================
+  // MANEJAR TECLADO
+  // =========================
+
+  const manejarTecla = (
+    e,
+    campoActual,
+    siguienteCampo
+  ) => {
+
+    if (
+      e.key !== "Tab" &&
+      e.key !== "Enter"
+    ) {
+      return;
+    }
+
+    if (!formularioActivo) {
+      return;
+    }
+
+    const mensaje =
+      validarCampo(campoActual);
+
+    if (mensaje) {
+
+      e.preventDefault();
+
+      alert(mensaje);
+
+      mantenerFoco(
+        obtenerRefCampo(campoActual)
+      );
+
+      return;
+
+    }
+
+    if (
+      e.key === "Enter" &&
+      siguienteCampo
+    ) {
+
+      e.preventDefault();
+
+      const refSiguiente =
+        obtenerRefCampo(
+          siguienteCampo
+        );
+
+      if (
+        campoHabilitado(
+          siguienteCampo
+        )
+      ) {
+
+        refSiguiente?.current?.focus();
+
+      }
+
+    }
+
+  };
 
   // =========================
   // MANEJAR CÓDIGO
@@ -55,14 +461,17 @@ function Proveedor({
 
   const manejarCodigo = (e) => {
 
-    let valor = e.target.value
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .slice(0, 10);
+    const valor =
+      e.target.value
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
 
-    setCodigo(valor);
+    const nuevoCodigo =
+      valor.slice(0, 10);
 
-    if (valor.length !== 10) {
+    setCodigo(nuevoCodigo);
+
+    if (nuevoCodigo.length < 10) {
 
       setNombre("");
       setRuc("");
@@ -76,12 +485,11 @@ function Proveedor({
 
   };
 
-
   // =========================
-  // NUEVO
+  // LIMPIAR FORMULARIO
   // =========================
 
-  const nuevo = () => {
+  const limpiarFormulario = () => {
 
     setCodigo("");
     setNombre("");
@@ -91,162 +499,171 @@ function Proveedor({
     setCorreo("");
     setDistrito("");
     setEstado("Sí");
-    setCodigoOriginal("");
 
+    setCodigoOriginal("");
     setIndiceActual(-1);
+
+    campoActivoRef.current = null;
+
+  };
+
+  // =========================
+  // NUEVO
+  // =========================
+
+  const nuevo = () => {
+
+    limpiarFormulario();
+
     setModo("nuevo");
 
     setTimeout(() => {
       codigoRef.current?.focus();
-    }, 100);
+    }, 0);
 
   };
 
+  // =========================
+  // VALIDAR TODOS LOS DATOS
+  // =========================
+
+  const validarDatos = () => {
+
+    const campos = [
+      "codigo",
+      "nombre",
+      "ruc",
+      "telefono",
+      "direccion",
+      "correo",
+      "distrito",
+      "estado",
+    ];
+
+    for (const campo of campos) {
+
+      const mensaje =
+        validarCampo(campo);
+
+      if (mensaje) {
+
+        alert(mensaje);
+
+        mantenerFoco(
+          obtenerRefCampo(campo)
+        );
+
+        return false;
+
+      }
+
+    }
+
+    return true;
+
+  };
 
   // =========================
   // GUARDAR
   // =========================
 
-  const guardar = async () => {
+  const guardar = async (e) => {
+
+    if (e) {
+      e.preventDefault();
+    }
 
     if (modo !== "nuevo") {
-      alert("Debe seleccionar Nuevo para registrar un proveedor.");
+
+      alert(
+        "Debe seleccionar Nuevo para registrar un proveedor."
+      );
+
+      return;
+
+    }
+
+    if (!validarDatos()) {
       return;
     }
 
-    if (!codigo) {
-      alert("Debe ingresar el código del proveedor.");
-      return;
-    }
+    const nuevoProveedor = {
 
-    if (codigo.length !== 10) {
-      alert("El código debe tener exactamente 10 caracteres.");
-      return;
-    }
+      codigo: codigo.trim(),
+      nombre: nombre.trim(),
+      ruc: ruc.trim(),
+      direccion: direccion.trim(),
+      telefono: telefono.trim(),
+      correo: correo.trim(),
+      distrito,
+      estado,
 
-    if (codigoExiste) {
-      alert(`El Código ${codigo} ya existe.`);
-      return;
-    }
-
-    if (!nombre.trim()) {
-      alert("Debe ingresar el nombre del proveedor.");
-      return;
-    }
-
-    if (!ruc.trim()) {
-      alert("Debe ingresar el RUC del proveedor.");
-      return;
-    }
-
-    if (!direccion.trim()) {
-      alert("Debe ingresar la dirección del proveedor.");
-      return;
-    }
-
-    if (!telefono.trim()) {
-      alert("Debe ingresar el teléfono del proveedor.");
-      return;
-    }
-
-    if (!correo.trim()) {
-      alert("Debe ingresar el correo del proveedor.");
-      return;
-    }
-
-    if (!distrito) {
-      alert("Debe seleccionar un distrito.");
-      return;
-    }
-
-    const distritoExiste = distritos.some(
-      (item) => item.codigo === distrito
-    );
-
-    if (!distritoExiste) {
-      alert("El distrito seleccionado no existe.");
-      return;
-    }
-
-    if (!estado) {
-      alert("Debe seleccionar el estado.");
-      return;
-    }
+    };
 
     try {
 
-      const respuesta = await fetch(
-        "http://localhost:5000/api/proveedores",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            codigo,
-            nombre: nombre.trim(),
-            ruc: ruc.trim(),
-            direccion: direccion.trim(),
-            telefono: telefono.trim(),
-            correo: correo.trim(),
-            distrito,
-            estado,
-          }),
-        }
-      );
+      const respuesta =
+        await fetch(
+          "http://localhost:5000/api/proveedores",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type":
+                "application/json",
+            },
+            body: JSON.stringify(
+              nuevoProveedor
+            ),
+          }
+        );
 
-      const texto = await respuesta.text();
+      const texto =
+        await respuesta.text();
 
       let datos = {};
 
       try {
-        datos = JSON.parse(texto);
+
+        datos =
+          JSON.parse(texto);
+
       } catch {
+
         datos = {};
+
       }
 
       if (!respuesta.ok) {
+
         alert(
           datos.mensaje ||
           "Error al registrar el proveedor."
         );
-        return;
-      }
 
-      const nuevoProveedor = {
-        codigo,
-        nombre: nombre.trim(),
-        ruc: ruc.trim(),
-        direccion: direccion.trim(),
-        telefono: telefono.trim(),
-        correo: correo.trim(),
-        distrito,
-        estado,
-      };
+        return;
+
+      }
 
       setProveedores([
         ...proveedores,
-        nuevoProveedor,
+        datos.proveedor ||
+          nuevoProveedor,
       ]);
 
-      alert("Proveedor registrado correctamente.");
+      alert(
+        "Proveedor registrado correctamente."
+      );
 
-      setCodigo("");
-      setNombre("");
-      setRuc("");
-      setDireccion("");
-      setTelefono("");
-      setCorreo("");
-      setDistrito("");
-      setEstado("Sí");
-      setCodigoOriginal("");
+      limpiarFormulario();
 
-      setIndiceActual(-1);
       setModo("consulta");
 
     } catch (error) {
 
-      console.error(error);
+      console.error(
+        "Error al registrar proveedor:",
+        error
+      );
 
       alert(
         "No se pudo conectar con el servidor."
@@ -256,14 +673,18 @@ function Proveedor({
 
   };
 
-
   // =========================
   // CARGAR PROVEEDOR
   // =========================
 
   const cargarProveedor = (index) => {
 
-    const proveedor = proveedores[index];
+    const proveedor =
+      proveedores[index];
+
+    if (!proveedor) {
+      return;
+    }
 
     setCodigo(proveedor.codigo);
     setNombre(proveedor.nombre);
@@ -274,72 +695,74 @@ function Proveedor({
     setDistrito(proveedor.distrito);
     setEstado(proveedor.estado);
 
-    setCodigoOriginal(proveedor.codigo);
+    setCodigoOriginal(
+      proveedor.codigo
+    );
 
     setIndiceActual(index);
     setModo("consulta");
 
+    campoActivoRef.current = null;
+
   };
 
-
   // =========================
-  // PRIMERO
+  // NAVEGACIÓN
   // =========================
 
   const primero = () => {
 
-    if (proveedores.length === 0) return;
+    if (
+      proveedores.length > 0
+    ) {
 
-    cargarProveedor(0);
+      cargarProveedor(0);
+
+    }
 
   };
-
-
-  // =========================
-  // ANTERIOR
-  // =========================
 
   const anterior = () => {
 
-    if (proveedores.length === 0) return;
-
     if (indiceActual > 0) {
-      cargarProveedor(indiceActual - 1);
+
+      cargarProveedor(
+        indiceActual - 1
+      );
+
     }
 
   };
-
-
-  // =========================
-  // SIGUIENTE
-  // =========================
 
   const siguiente = () => {
 
-    if (proveedores.length === 0) return;
-
     if (
       indiceActual >= 0 &&
-      indiceActual < proveedores.length - 1
+      indiceActual <
+        proveedores.length - 1
     ) {
-      cargarProveedor(indiceActual + 1);
+
+      cargarProveedor(
+        indiceActual + 1
+      );
+
     }
 
   };
 
-
-  // =========================
-  // ÚLTIMO
-  // =========================
-
   const ultimo = () => {
 
-    if (proveedores.length === 0) return;
+    if (
+      proveedores.length > 0
+    ) {
 
-    cargarProveedor(proveedores.length - 1);
+      cargarProveedor(
+        proveedores.length - 1
+      );
+
+    }
 
   };
-
 
   // =========================
   // EDITAR
@@ -347,154 +770,141 @@ function Proveedor({
 
   const editar = () => {
 
-    if (indiceActual < 0) {
-      alert("Debe seleccionar un proveedor.");
+    if (indiceActual === -1) {
+
+      alert(
+        "Debe seleccionar un proveedor."
+      );
+
       return;
+
     }
 
     setCodigoOriginal(codigo);
+
     setModo("editar");
 
     setTimeout(() => {
+
       codigoRef.current?.focus();
-    }, 100);
+
+    }, 0);
 
   };
-
 
   // =========================
   // ACTUALIZAR
   // =========================
 
-  const actualizar = async () => {
+  const actualizar = async (e) => {
+
+    if (e) {
+      e.preventDefault();
+    }
 
     if (modo !== "editar") {
-      alert("Debe seleccionar Editar para modificar un proveedor.");
+
+      alert(
+        "Debe seleccionar Editar para modificar un proveedor."
+      );
+
+      return;
+
+    }
+
+    if (!validarDatos()) {
       return;
     }
 
-    if (!codigo) {
-      alert("Debe ingresar el código del proveedor.");
-      return;
-    }
+    const proveedorActualizado = {
 
-    if (codigo.length !== 10) {
-      alert("El código debe tener exactamente 10 caracteres.");
-      return;
-    }
+      codigo: codigo.trim(),
+      nombre: nombre.trim(),
+      ruc: ruc.trim(),
+      direccion: direccion.trim(),
+      telefono: telefono.trim(),
+      correo: correo.trim(),
+      distrito,
+      estado,
 
-    if (codigoExiste) {
-      alert(`El Código ${codigo} ya existe.`);
-      return;
-    }
-
-    if (!nombre.trim()) {
-      alert("Debe ingresar el nombre del proveedor.");
-      return;
-    }
-
-    if (!ruc.trim()) {
-      alert("Debe ingresar el RUC del proveedor.");
-      return;
-    }
-
-    if (!direccion.trim()) {
-      alert("Debe ingresar la dirección del proveedor.");
-      return;
-    }
-
-    if (!telefono.trim()) {
-      alert("Debe ingresar el teléfono del proveedor.");
-      return;
-    }
-
-    if (!correo.trim()) {
-      alert("Debe ingresar el correo del proveedor.");
-      return;
-    }
-
-    if (!distrito) {
-      alert("Debe seleccionar un distrito.");
-      return;
-    }
-
-    const distritoExiste = distritos.some(
-      (item) => item.codigo === distrito
-    );
-
-    if (!distritoExiste) {
-      alert("El distrito seleccionado no existe.");
-      return;
-    }
-
-    if (!estado) {
-      alert("Debe seleccionar el estado.");
-      return;
-    }
+    };
 
     try {
 
-      const respuesta = await fetch(
-        `http://localhost:5000/api/proveedores/${codigoOriginal}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            codigo,
-            nombre: nombre.trim(),
-            ruc: ruc.trim(),
-            direccion: direccion.trim(),
-            telefono: telefono.trim(),
-            correo: correo.trim(),
-            distrito,
-          }),
-        }
-      );
+      const respuesta =
+        await fetch(
+          `http://localhost:5000/api/proveedores/${codigoOriginal}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type":
+                "application/json",
+            },
+            body: JSON.stringify(
+              proveedorActualizado
+            ),
+          }
+        );
 
-      const texto = await respuesta.text();
+      const texto =
+        await respuesta.text();
 
       let datos = {};
 
       try {
-        datos = JSON.parse(texto);
+
+        datos =
+          JSON.parse(texto);
+
       } catch {
+
         datos = {};
+
       }
 
       if (!respuesta.ok) {
+
         alert(
           datos.mensaje ||
           "Error al modificar el proveedor."
         );
+
         return;
+
       }
 
-      const proveedoresActualizados = [...proveedores];
+      const proveedoresActualizados =
+        [...proveedores];
 
-      proveedoresActualizados[indiceActual] = {
-        codigo,
-        nombre: nombre.trim(),
-        ruc: ruc.trim(),
-        direccion: direccion.trim(),
-        telefono: telefono.trim(),
-        correo: correo.trim(),
-        distrito,
-        estado,
-      };
+      proveedoresActualizados[
+        indiceActual
+      ] =
+        datos.proveedor ||
+        proveedorActualizado;
 
-      setProveedores(proveedoresActualizados);
+      setProveedores(
+        proveedoresActualizados
+      );
 
-      setCodigoOriginal(codigo);
+      setCodigoOriginal(
+        datos.proveedor?.codigo ||
+        proveedorActualizado.codigo
+      );
 
-      alert("Proveedor actualizado correctamente.");
+      alert(
+        "Proveedor actualizado correctamente."
+      );
 
       setModo("consulta");
 
+      campoActivoRef.current = null;
+
     } catch (error) {
 
-      console.error(error);
+      console.error(
+        "Error al actualizar proveedor:",
+        error
+      );
 
       alert(
         "No se pudo conectar con el servidor."
@@ -503,7 +913,6 @@ function Proveedor({
     }
 
   };
-
 
   // =========================
   // DESHACER
@@ -511,11 +920,18 @@ function Proveedor({
 
   const deshacer = () => {
 
-    if (modo === "editar" && indiceActual >= 0) {
+    if (
+      modo === "editar" &&
+      indiceActual >= 0
+    ) {
 
-      cargarProveedor(indiceActual);
+      cargarProveedor(
+        indiceActual
+      );
 
-      alert("Cambios deshechos.");
+      alert(
+        "Cambios deshechos."
+      );
 
       return;
 
@@ -523,105 +939,125 @@ function Proveedor({
 
     if (modo === "nuevo") {
 
-      setCodigo("");
-      setNombre("");
-      setRuc("");
-      setDireccion("");
-      setTelefono("");
-      setCorreo("");
-      setDistrito("");
-      setEstado("Sí");
-      setCodigoOriginal("");
+      limpiarFormulario();
 
-      setIndiceActual(-1);
       setModo("consulta");
 
-      alert("Registro nuevo cancelado.");
+      alert(
+        "Registro nuevo cancelado."
+      );
 
       return;
 
     }
 
-    alert("No hay cambios para deshacer.");
+    alert(
+      "No hay cambios para deshacer."
+    );
 
   };
-
 
   // =========================
   // ACTIVAR / DESACTIVAR
   // =========================
 
-  const activarDesactivar = async () => {
+  const activarDesactivar =
+    async () => {
 
-    if (indiceActual < 0) {
-      alert("Debe seleccionar un proveedor.");
-      return;
-    }
+      if (indiceActual < 0) {
 
-    const nuevoEstado =
-      estado === "Sí" ? "No" : "Sí";
+        alert(
+          "Debe seleccionar un proveedor."
+        );
 
-    try {
+        return;
 
-      const respuesta = await fetch(
-        `http://localhost:5000/api/proveedores/${codigo}/estado`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            estado: nuevoEstado,
-          }),
-        }
-      );
+      }
 
-      const texto = await respuesta.text();
-
-      let datos = {};
+      const nuevoEstado =
+        estado === "Sí"
+          ? "No"
+          : "Sí";
 
       try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
 
-      if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-          "Error al cambiar el estado del proveedor."
+        const respuesta =
+          await fetch(
+            `http://localhost:5000/api/proveedores/${codigo}/estado`,
+            {
+              method: "PUT",
+              headers: {
+                "Content-Type":
+                  "application/json",
+              },
+              body: JSON.stringify({
+                estado: nuevoEstado,
+              }),
+            }
+          );
+
+        const texto =
+          await respuesta.text();
+
+        let datos = {};
+
+        try {
+
+          datos =
+            JSON.parse(texto);
+
+        } catch {
+
+          datos = {};
+
+        }
+
+        if (!respuesta.ok) {
+
+          alert(
+            datos.mensaje ||
+            "Error al cambiar el estado del proveedor."
+          );
+
+          return;
+
+        }
+
+        const proveedoresActualizados =
+          [...proveedores];
+
+        proveedoresActualizados[
+          indiceActual
+        ] = {
+          ...proveedoresActualizados[
+            indiceActual
+          ],
+          estado: nuevoEstado,
+        };
+
+        setProveedores(
+          proveedoresActualizados
         );
-        return;
+
+        setEstado(nuevoEstado);
+
+        alert(
+          nuevoEstado === "Sí"
+            ? "Proveedor activado correctamente."
+            : "Proveedor desactivado correctamente."
+        );
+
+      } catch (error) {
+
+        console.error(error);
+
+        alert(
+          "No se pudo conectar con el servidor."
+        );
+
       }
 
-      const proveedoresActualizados = [...proveedores];
-
-      proveedoresActualizados[indiceActual] = {
-        ...proveedoresActualizados[indiceActual],
-        estado: nuevoEstado,
-      };
-
-      setProveedores(proveedoresActualizados);
-      setEstado(nuevoEstado);
-
-      alert(
-        nuevoEstado === "Sí"
-          ? "Proveedor activado correctamente."
-          : "Proveedor desactivado correctamente."
-      );
-
-    } catch (error) {
-
-      console.error(error);
-
-      alert(
-        "No se pudo conectar con el servidor."
-      );
-
-    }
-
-  };
-
+    };
 
   // =========================
   // IMPRIMIR
@@ -631,18 +1067,21 @@ function Proveedor({
     window.print();
   };
 
-
   // =========================
   // VOLVER
   // =========================
 
   const volver = () => {
 
-    if (modo === "nuevo" || modo === "editar") {
+    if (
+      modo === "nuevo" ||
+      modo === "editar"
+    ) {
 
-      const confirmar = window.confirm(
-        "Hay cambios sin guardar. ¿Desea salir?"
-      );
+      const confirmar =
+        window.confirm(
+          "Hay cambios sin guardar. ¿Desea salir?"
+        );
 
       if (!confirmar) {
         return;
@@ -653,16 +1092,6 @@ function Proveedor({
     onVolver();
 
   };
-
-
-  // =========================
-  // FORMULARIO ACTIVO
-  // =========================
-
-  const formularioActivo =
-    modo === "nuevo" ||
-    modo === "editar";
-
 
   // =========================
   // RENDER
@@ -678,7 +1107,10 @@ function Proveedor({
       <div className="form-header">
 
         <div>
-          <strong>DATOS DEL PROVEEDOR</strong>
+          <strong>
+            DATOS DEL PROVEEDOR
+          </strong>
+
           <p>
             {formularioActivo
               ? "Registro de proveedor"
@@ -688,21 +1120,25 @@ function Proveedor({
 
         <div>
           <strong>MÓDULO</strong>
-          <p>Proveedores</p>
+
+          <p>
+            Proveedores
+          </p>
         </div>
 
         <div>
           <strong>FECHA</strong>
+
           <p>{fecha}</p>
         </div>
 
         <div>
           <strong>HORA</strong>
+
           <p>{hora}</p>
         </div>
 
       </div>
-
 
       {/* =========================
           FORMULARIO
@@ -710,11 +1146,27 @@ function Proveedor({
 
       <div className="proveedor-formulario">
 
-        <form>
+        <form
+          onSubmit={
+            modo === "editar"
+              ? actualizar
+              : guardar
+          }
+        >
 
-          {/* CÓDIGO */}
+          {/* =========================
+              CÓDIGO
+          ========================= */}
 
-          <div className="campo">
+          <div
+            className="campo"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "codigo"
+              )
+            }
+          >
 
             <label>
               Código
@@ -725,209 +1177,657 @@ function Proveedor({
               type="text"
               value={codigo}
               onChange={manejarCodigo}
+              onFocus={() =>
+                registrarCampo("codigo")
+              }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "codigo",
+                  "nombre"
+                )
+              }
+              placeholder="Ej: PROVEEDOR01"
               maxLength={10}
               disabled={!formularioActivo}
             />
 
-            <div className="contador">
-              {codigo.length}/10
-            </div>
+            {formularioActivo &&
+              codigo.trim() === "" && (
 
-            {codigoExiste && (
-              <div className="error">
-                El Código {codigo} ya existe.
-              </div>
+                <small className="mensaje">
+                  Ingrese el código del proveedor.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              codigo.length > 0 &&
+              codigo.length < 10 && (
+
+                <small className="error">
+                  ✕ El código debe tener 10 caracteres.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              codigo.length === 10 &&
+              codigoExiste && (
+
+                <small className="error">
+                  ✕ El código "{codigo}" ya existe.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              codigoValido && (
+
+                <small className="valido">
+                  ✓ Código válido.
+                </small>
+
+              )}
+
+            {formularioActivo && (
+
+              <small className="contador">
+                {codigo.length}/10
+              </small>
+
             )}
 
           </div>
 
+          {/* =========================
+              NOMBRE
+          ========================= */}
 
-          {/* NOMBRE */}
-
-          <div className="campo">
+          <div
+            className="campo"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "nombre"
+              )
+            }
+          >
 
             <label>
               Nombre
             </label>
 
             <input
+              ref={nombreRef}
               type="text"
               value={nombre}
               onChange={(e) =>
-                setNombre(e.target.value)
+                setNombre(
+                  e.target.value
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido
+              onFocus={() =>
+                registrarCampo("nombre")
+              }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "nombre",
+                  "ruc"
+                )
+              }
+              maxLength={100}
+              placeholder="Nombre del proveedor"
+              readOnly={
+                !campoHabilitado(
+                  "nombre"
+                )
+              }
+              aria-disabled={
+                !campoHabilitado(
+                  "nombre"
+                )
+              }
+              tabIndex={
+                campoHabilitado(
+                  "nombre"
+                )
+                  ? 0
+                  : -1
               }
             />
 
+            {formularioActivo &&
+              campoHabilitado("nombre") &&
+              nombre.trim() === "" && (
+
+                <small className="mensaje">
+                  Ingrese el nombre del proveedor.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              nombreValido && (
+
+                <small className="valido">
+                  ✓ Nombre válido.
+                </small>
+
+              )}
+
           </div>
 
+          {/* =========================
+              RUC
+          ========================= */}
 
-          {/* RUC */}
-
-          <div className="campo">
+          <div
+            className="campo"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "ruc"
+              )
+            }
+          >
 
             <label>
               RUC
             </label>
 
             <input
+              ref={rucRef}
               type="text"
               value={ruc}
               onChange={(e) =>
-                setRuc(e.target.value)
+                setRuc(
+                  e.target.value
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                !nombre.trim()
+              onFocus={() =>
+                registrarCampo("ruc")
+              }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "ruc",
+                  "telefono"
+                )
+              }
+              maxLength={30}
+              placeholder="RUC del proveedor"
+              readOnly={
+                !campoHabilitado(
+                  "ruc"
+                )
+              }
+              aria-disabled={
+                !campoHabilitado(
+                  "ruc"
+                )
+              }
+              tabIndex={
+                campoHabilitado(
+                  "ruc"
+                )
+                  ? 0
+                  : -1
               }
             />
 
+            {formularioActivo &&
+              campoHabilitado("ruc") &&
+              ruc.trim() === "" && (
+
+                <small className="mensaje">
+                  Ingrese el RUC del proveedor.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              rucValido && (
+
+                <small className="valido">
+                  ✓ RUC válido.
+                </small>
+
+              )}
+
           </div>
 
+          {/* =========================
+              TELÉFONO
+          ========================= */}
 
-          {/* TELÉFONO */}
-
-          <div className="campo">
+          <div
+            className="campo"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "telefono"
+              )
+            }
+          >
 
             <label>
               Teléfono
             </label>
 
             <input
+              ref={telefonoRef}
               type="text"
               value={telefono}
               onChange={(e) =>
-                setTelefono(e.target.value)
+                setTelefono(
+                  e.target.value
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                !nombre.trim() ||
-                !ruc.trim()
+              onFocus={() =>
+                registrarCampo("telefono")
+              }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "telefono",
+                  "direccion"
+                )
+              }
+              maxLength={30}
+              placeholder="Teléfono del proveedor"
+              readOnly={
+                !campoHabilitado(
+                  "telefono"
+                )
+              }
+              aria-disabled={
+                !campoHabilitado(
+                  "telefono"
+                )
+              }
+              tabIndex={
+                campoHabilitado(
+                  "telefono"
+                )
+                  ? 0
+                  : -1
               }
             />
 
+            {formularioActivo &&
+              campoHabilitado("telefono") &&
+              telefono.trim() === "" && (
+
+                <small className="mensaje">
+                  Ingrese el teléfono del proveedor.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              telefonoValido && (
+
+                <small className="valido">
+                  ✓ Teléfono válido.
+                </small>
+
+              )}
+
           </div>
 
+          {/* =========================
+              DIRECCIÓN
+          ========================= */}
 
-          {/* DIRECCIÓN */}
-
-          <div className="campo campo-ancho">
+          <div
+            className="campo campo-ancho"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "direccion"
+              )
+            }
+          >
 
             <label>
               Dirección
             </label>
 
             <input
+              ref={direccionRef}
               type="text"
               value={direccion}
               onChange={(e) =>
-                setDireccion(e.target.value)
+                setDireccion(
+                  e.target.value
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                !nombre.trim() ||
-                !ruc.trim() ||
-                !telefono.trim()
+              onFocus={() =>
+                registrarCampo("direccion")
+              }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "direccion",
+                  "correo"
+                )
+              }
+              maxLength={150}
+              placeholder="Dirección del proveedor"
+              readOnly={
+                !campoHabilitado(
+                  "direccion"
+                )
+              }
+              aria-disabled={
+                !campoHabilitado(
+                  "direccion"
+                )
+              }
+              tabIndex={
+                campoHabilitado(
+                  "direccion"
+                )
+                  ? 0
+                  : -1
               }
             />
 
+            {formularioActivo &&
+              campoHabilitado("direccion") &&
+              direccion.trim() === "" && (
+
+                <small className="mensaje">
+                  Ingrese la dirección del proveedor.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              direccionValida && (
+
+                <small className="valido">
+                  ✓ Dirección válida.
+                </small>
+
+              )}
+
+            {formularioActivo && (
+
+              <small className="contador">
+                {direccion.length}/150
+              </small>
+
+            )}
+
           </div>
 
+          {/* =========================
+              CORREO
+          ========================= */}
 
-          {/* CORREO */}
-
-          <div className="campo">
+          <div
+            className="campo"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "correo"
+              )
+            }
+          >
 
             <label>
               Correo
             </label>
 
             <input
+              ref={correoRef}
               type="email"
               value={correo}
               onChange={(e) =>
-                setCorreo(e.target.value)
+                setCorreo(
+                  e.target.value
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                !nombre.trim() ||
-                !ruc.trim() ||
-                !telefono.trim() ||
-                !direccion.trim()
+              onFocus={() =>
+                registrarCampo("correo")
+              }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "correo",
+                  "distrito"
+                )
+              }
+              maxLength={100}
+              placeholder="correo@ejemplo.com"
+              readOnly={
+                !campoHabilitado(
+                  "correo"
+                )
+              }
+              aria-disabled={
+                !campoHabilitado(
+                  "correo"
+                )
+              }
+              tabIndex={
+                campoHabilitado(
+                  "correo"
+                )
+                  ? 0
+                  : -1
               }
             />
 
+            {formularioActivo &&
+              campoHabilitado("correo") &&
+              correo.trim() === "" && (
+
+                <small className="mensaje">
+                  Ingrese el correo del proveedor.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              correoValido && (
+
+                <small className="valido">
+                  ✓ Correo válido.
+                </small>
+
+              )}
+
           </div>
 
+          {/* =========================
+              DISTRITO
+          ========================= */}
 
-          {/* DISTRITO */}
-
-          <div className="campo">
+          <div
+            className="campo"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "distrito"
+              )
+            }
+          >
 
             <label>
               Distrito
             </label>
 
             <select
+              ref={distritoRef}
               value={distrito}
               onChange={(e) =>
-                setDistrito(e.target.value)
+                setDistrito(
+                  e.target.value
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !codigoValido ||
-                !nombre.trim() ||
-                !ruc.trim() ||
-                !telefono.trim() ||
-                !direccion.trim() ||
-                !correo.trim()
+              onFocus={() =>
+                registrarCampo("distrito")
               }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "distrito",
+                  "estado"
+                )
+              }
+              aria-disabled={
+                !campoHabilitado(
+                  "distrito"
+                )
+              }
+              tabIndex={
+                campoHabilitado(
+                  "distrito"
+                )
+                  ? 0
+                  : -1
+              }
+              style={{
+                background:
+                  campoHabilitado(
+                    "distrito"
+                  )
+                    ? "white"
+                    : "#f2f2f2",
+
+                color:
+                  campoHabilitado(
+                    "distrito"
+                  )
+                    ? "#333"
+                    : "#777",
+
+                cursor:
+                  campoHabilitado(
+                    "distrito"
+                  )
+                    ? "pointer"
+                    : "not-allowed",
+              }}
             >
 
               <option value="">
-                Seleccione un distrito
+                {distritos.length === 0
+                  ? "No hay distritos registrados"
+                  : "Seleccione un distrito"}
               </option>
 
-              {distritos.map((item) => (
+              {distritos.map(
+                (item) => (
 
-                <option
-                  key={item.codigo}
-                  value={item.codigo}
-                >
-                  {item.codigo} - {item.nombre}
-                </option>
+                  <option
+                    key={item.codigo}
+                    value={item.codigo}
+                  >
+                    {item.codigo} -{" "}
+                    {item.nombre}
+                  </option>
 
-              ))}
+                )
+              )}
 
             </select>
 
+            {formularioActivo &&
+              campoHabilitado("distrito") &&
+              distrito === "" && (
+
+                <small className="mensaje">
+                  Seleccione el distrito.
+                </small>
+
+              )}
+
+            {formularioActivo &&
+              distritoValido && (
+
+                <small className="valido">
+                  ✓ Distrito válido.
+                </small>
+
+              )}
+
           </div>
 
+          {/* =========================
+              ESTADO
+          ========================= */}
 
-          {/* ESTADO */}
-
-          <div className="campo">
+          <div
+            className="campo"
+            onMouseDownCapture={(e) =>
+              validarCampoActivoAntesDeSalir(
+                e,
+                "estado"
+              )
+            }
+          >
 
             <label>
               Estado
             </label>
 
             <select
+              ref={estadoRef}
               value={estado}
               onChange={(e) =>
-                setEstado(e.target.value)
+                setEstado(
+                  e.target.value
+                )
               }
-              disabled={
-                !formularioActivo ||
-                !distrito
+              onFocus={() =>
+                registrarCampo("estado")
               }
+              onKeyDown={(e) =>
+                manejarTecla(
+                  e,
+                  "estado",
+                  null
+                )
+              }
+              aria-disabled={
+                !campoHabilitado(
+                  "estado"
+                )
+              }
+              tabIndex={
+                campoHabilitado(
+                  "estado"
+                )
+                  ? 0
+                  : -1
+              }
+              style={{
+                background:
+                  campoHabilitado(
+                    "estado"
+                  )
+                    ? "white"
+                    : "#f2f2f2",
+
+                color:
+                  campoHabilitado(
+                    "estado"
+                  )
+                    ? "#333"
+                    : "#777",
+
+                cursor:
+                  campoHabilitado(
+                    "estado"
+                  )
+                    ? "pointer"
+                    : "not-allowed",
+              }}
             >
 
               <option value="Sí">
@@ -940,10 +1840,19 @@ function Proveedor({
 
             </select>
 
+            {formularioActivo &&
+              estadoValido &&
+              campoHabilitado("estado") && (
+
+                <small className="valido">
+                  ✓ Estado válido.
+                </small>
+
+              )}
+
           </div>
 
         </form>
-
 
         {/* =========================
             NAVEGACIÓN
@@ -951,24 +1860,51 @@ function Proveedor({
 
         <div className="botones-navegacion">
 
-          <button onClick={primero}>
+          <button
+            onClick={primero}
+            disabled={
+              proveedores.length === 0 ||
+              modo !== "consulta"
+            }
+          >
             ⏮ Primero
           </button>
 
-          <button onClick={anterior}>
+          <button
+            onClick={anterior}
+            disabled={
+              proveedores.length === 0 ||
+              indiceActual <= 0 ||
+              modo !== "consulta"
+            }
+          >
             ◀ Anterior
           </button>
 
-          <button onClick={siguiente}>
+          <button
+            onClick={siguiente}
+            disabled={
+              proveedores.length === 0 ||
+              indiceActual === -1 ||
+              indiceActual >=
+                proveedores.length - 1 ||
+              modo !== "consulta"
+            }
+          >
             Siguiente ▶
           </button>
 
-          <button onClick={ultimo}>
+          <button
+            onClick={ultimo}
+            disabled={
+              proveedores.length === 0 ||
+              modo !== "consulta"
+            }
+          >
             Último ⏭
           </button>
 
         </div>
-
 
         {/* =========================
             OPERACIONES
@@ -976,7 +1912,12 @@ function Proveedor({
 
         <div className="botones-operacion">
 
-          <button onClick={nuevo}>
+          <button
+            onClick={nuevo}
+            disabled={
+              modo !== "consulta"
+            }
+          >
             Nuevo
           </button>
 
@@ -986,30 +1927,56 @@ function Proveedor({
                 ? actualizar
                 : guardar
             }
+            disabled={
+              modo !== "nuevo" &&
+              modo !== "editar"
+            }
           >
             Guardar
           </button>
 
-          <button onClick={editar}>
+          <button
+            onClick={editar}
+            disabled={
+              modo !== "consulta" ||
+              indiceActual === -1
+            }
+          >
             Editar
           </button>
 
-          <button onClick={deshacer}>
+          <button
+            onClick={deshacer}
+            disabled={
+              modo === "consulta" &&
+              indiceActual === -1
+            }
+          >
             Deshacer
           </button>
 
-          <button onClick={activarDesactivar}>
+          <button
+            onClick={activarDesactivar}
+            disabled={
+              modo !== "consulta" ||
+              indiceActual === -1
+            }
+          >
             Activar / Desactivar
           </button>
 
-          <button onClick={imprimir}>
+          <button
+            onClick={imprimir}
+            disabled={
+              proveedores.length === 0
+            }
+          >
             Imprimir
           </button>
 
         </div>
 
       </div>
-
 
       {/* =========================
           LISTADO
@@ -1021,93 +1988,109 @@ function Proveedor({
           Listado de Proveedores
         </h3>
 
-        <table>
+        {proveedores.length === 0 ? (
 
-          <thead>
+          <p>
+            No hay proveedores registrados.
+          </p>
 
-            <tr>
-              <th>#</th>
-              <th>Código</th>
-              <th>Proveedor</th>
-              <th>RUC</th>
-              <th>Teléfono</th>
-              <th>Correo</th>
-              <th>Distrito</th>
-              <th>Estado</th>
-            </tr>
+        ) : (
 
-          </thead>
+          <table>
 
-          <tbody>
+            <thead>
 
-            {proveedores.map((proveedor, index) => {
+              <tr>
+                <th>#</th>
+                <th>Código</th>
+                <th>Proveedor</th>
+                <th>RUC</th>
+                <th>Teléfono</th>
+                <th>Correo</th>
+                <th>Distrito</th>
+                <th>Estado</th>
+              </tr>
 
-              const distritoEncontrado =
-                distritos.find(
-                  (item) =>
-                    item.codigo === proveedor.distrito
-                );
+            </thead>
 
-              return (
+            <tbody>
 
-                <tr
-                  key={index}
-                  onClick={() =>
-                    cargarProveedor(index)
-                  }
-                  className={
-                    index === indiceActual
-                      ? "fila-seleccionada"
-                      : ""
-                  }
-                >
+              {proveedores.map(
+                (proveedor, index) => {
 
-                  <td>
-                    {index + 1}
-                  </td>
+                  const distritoEncontrado =
+                    distritos.find(
+                      (item) =>
+                        item.codigo ===
+                        proveedor.distrito
+                    );
 
-                  <td>
-                    {proveedor.codigo}
-                  </td>
+                  return (
 
-                  <td>
-                    {proveedor.nombre}
-                  </td>
+                    <tr
+                      key={
+                        proveedor.codigo ||
+                        index
+                      }
+                      onClick={() =>
+                        cargarProveedor(index)
+                      }
+                      className={
+                        index ===
+                        indiceActual
+                          ? "fila-seleccionada"
+                          : ""
+                      }
+                    >
 
-                  <td>
-                    {proveedor.ruc}
-                  </td>
+                      <td>
+                        {index + 1}
+                      </td>
 
-                  <td>
-                    {proveedor.telefono}
-                  </td>
+                      <td>
+                        {proveedor.codigo}
+                      </td>
 
-                  <td>
-                    {proveedor.correo}
-                  </td>
+                      <td>
+                        {proveedor.nombre}
+                      </td>
 
-                  <td>
-                    {distritoEncontrado
-                      ? `${distritoEncontrado.codigo} - ${distritoEncontrado.nombre}`
-                      : proveedor.distrito}
-                  </td>
+                      <td>
+                        {proveedor.ruc}
+                      </td>
 
-                  <td>
-                    {proveedor.estado}
-                  </td>
+                      <td>
+                        {proveedor.telefono}
+                      </td>
 
-                </tr>
+                      <td>
+                        {proveedor.correo}
+                      </td>
 
-              );
+                      <td>
+                        {distritoEncontrado
+                          ? `${distritoEncontrado.codigo} - ${distritoEncontrado.nombre}`
+                          : proveedor.distrito}
+                      </td>
 
-            })}
+                      <td>
+                        {proveedor.estado}
+                      </td>
 
-          </tbody>
+                    </tr>
 
-        </table>
+                  );
+
+                }
+              )}
+
+            </tbody>
+
+          </table>
+
+        )}
 
       </div>
-
 
       {/* =========================
           VOLVER

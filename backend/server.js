@@ -1950,6 +1950,7 @@ app.put("/api/roles/:codigoOriginal", async (req, res) => {
 });
 
 
+
 // =====================================================
 // EMPLEADOS
 // =====================================================
@@ -1962,11 +1963,11 @@ app.get("/api/empleados", async (req, res) => {
         e.id_empleado AS codigo,
         e.nombre AS nombre,
         e.apellido AS apellido,
-        e.cedula AS cedula,
         e.telefono AS telefono,
         e.direccion AS direccion,
         e.usuario AS usuario,
         e.contrasena AS contrasena,
+        e.es_administrador AS esAdministrador,
         e.id_rol AS rol,
         e.id_distrito AS distrito
       FROM Empleados e
@@ -1990,39 +1991,68 @@ app.get("/api/empleados", async (req, res) => {
 
 // POST
 app.post("/api/empleados", async (req, res) => {
+
   const {
     codigo,
     nombre,
     apellido,
-    cedula,
     telefono,
     direccion,
+    esAdministrador,
     usuario,
     contrasena,
     rol,
     distrito
   } = req.body;
 
+
+  // =====================================================
+  // VALIDACIONES BÁSICAS
+  // =====================================================
+
   if (
     !codigo ||
     !nombre ||
     !apellido ||
-    !cedula ||
     !telefono ||
     !direccion ||
-    !usuario ||
-    !contrasena ||
+    !esAdministrador ||
     !rol ||
     !distrito
   ) {
     return res.status(400).json({
-      mensaje: "Todos los campos del empleado son obligatorios."
+      mensaje:
+        "Todos los campos obligatorios del empleado deben estar completos."
     });
   }
 
+
+  // Usuario y contraseña solamente son obligatorios
+  // cuando el empleado es administrador.
+  if (esAdministrador === "Sí") {
+
+    if (!usuario || !usuario.trim()) {
+      return res.status(400).json({
+        mensaje:
+          "El usuario es obligatorio para un empleado administrador."
+      });
+    }
+
+    if (!contrasena || !contrasena.trim()) {
+      return res.status(400).json({
+        mensaje:
+          "La contraseña es obligatoria para un empleado administrador."
+      });
+    }
+  }
+
+
   try {
 
-    // Verificar código
+    // =====================================================
+    // VERIFICAR CÉDULA / CÓDIGO
+    // =====================================================
+
     const [empleadoExistente] = await db.query(
       `
       SELECT id_empleado
@@ -2032,14 +2062,19 @@ app.post("/api/empleados", async (req, res) => {
       [codigo]
     );
 
+
     if (empleadoExistente.length > 0) {
       return res.status(409).json({
-        mensaje: `El código de empleado "${codigo}" ya existe.`
+        mensaje:
+          `La cédula "${codigo}" ya está registrada.`
       });
     }
 
 
-    // Verificar rol
+    // =====================================================
+    // VERIFICAR ROL
+    // =====================================================
+
     const [rolExistente] = await db.query(
       `
       SELECT id_rol
@@ -2049,14 +2084,19 @@ app.post("/api/empleados", async (req, res) => {
       [rol]
     );
 
+
     if (rolExistente.length === 0) {
       return res.status(400).json({
-        mensaje: "El rol seleccionado no existe."
+        mensaje:
+          "El rol seleccionado no existe."
       });
     }
 
 
-    // Verificar distrito
+    // =====================================================
+    // VERIFICAR DISTRITO
+    // =====================================================
+
     const [distritoExistente] = await db.query(
       `
       SELECT id_distrito
@@ -2066,60 +2106,87 @@ app.post("/api/empleados", async (req, res) => {
       [distrito]
     );
 
+
     if (distritoExistente.length === 0) {
       return res.status(400).json({
-        mensaje: "El distrito seleccionado no existe."
+        mensaje:
+          "El distrito seleccionado no existe."
       });
     }
 
 
-    // Insertar empleado
+    // =====================================================
+    // PREPARAR USUARIO Y CONTRASEÑA
+    // =====================================================
+
+    const usuarioGuardar =
+      esAdministrador === "Sí"
+        ? usuario.trim()
+        : null;
+
+    const contrasenaGuardar =
+      esAdministrador === "Sí"
+        ? contrasena.trim()
+        : null;
+
+
+    // =====================================================
+    // INSERTAR EMPLEADO
+    // =====================================================
+
     await db.query(
       `
       INSERT INTO Empleados (
         id_empleado,
         nombre,
         apellido,
-        cedula,
         telefono,
         direccion,
         usuario,
         contrasena,
+        es_administrador,
         id_rol,
         id_distrito
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       [
-        codigo,
-        nombre,
-        apellido,
-        cedula,
-        telefono,
-        direccion,
-        usuario,
-        contrasena,
+        codigo.trim(),
+        nombre.trim(),
+        apellido.trim(),
+        telefono.trim(),
+        direccion.trim(),
+        usuarioGuardar,
+        contrasenaGuardar,
+        esAdministrador,
         rol,
         distrito
       ]
     );
 
 
+    // =====================================================
+    // RESPUESTA
+    // =====================================================
+
     res.status(201).json({
-      mensaje: "Empleado registrado correctamente.",
+      mensaje:
+        "Empleado registrado correctamente.",
+
       empleado: {
-        codigo,
-        nombre,
-        apellido,
-        cedula,
-        telefono,
-        direccion,
-        usuario,
-        contrasena,
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        apellido: apellido.trim(),
+        telefono: telefono.trim(),
+        direccion: direccion.trim(),
+        usuario: usuarioGuardar,
+        contrasena: contrasenaGuardar,
+        esAdministrador,
         rol,
         distrito
       }
     });
+
 
   } catch (error) {
 
@@ -2128,12 +2195,14 @@ app.post("/api/empleados", async (req, res) => {
       error
     );
 
+
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         mensaje:
-          "El código o algún dato único del empleado ya existe."
+          "La cédula o algún dato único del empleado ya existe."
       });
     }
+
 
     if (error.code === "ER_NO_REFERENCED_ROW_2") {
       return res.status(400).json({
@@ -2142,27 +2211,33 @@ app.post("/api/empleados", async (req, res) => {
       });
     }
 
+
     res.status(500).json({
-      mensaje: "Error al registrar el empleado."
+      mensaje:
+        "Error al registrar el empleado."
     });
   }
 });
 
 
+// =====================================================
 // PUT
+// =====================================================
+
 app.put(
   "/api/empleados/:codigoOriginal",
   async (req, res) => {
 
     const { codigoOriginal } = req.params;
 
+
     const {
       codigo,
       nombre,
       apellido,
-      cedula,
       telefono,
       direccion,
+      esAdministrador,
       usuario,
       contrasena,
       rol,
@@ -2170,28 +2245,53 @@ app.put(
     } = req.body;
 
 
+    // =====================================================
+    // VALIDACIONES BÁSICAS
+    // =====================================================
+
     if (
       !codigo ||
       !nombre ||
       !apellido ||
-      !cedula ||
       !telefono ||
       !direccion ||
-      !usuario ||
-      !contrasena ||
+      !esAdministrador ||
       !rol ||
       !distrito
     ) {
       return res.status(400).json({
         mensaje:
-          "Todos los campos del empleado son obligatorios."
+          "Todos los campos obligatorios del empleado deben estar completos."
       });
+    }
+
+
+    // Usuario y contraseña solamente son obligatorios
+    // cuando el empleado es administrador.
+    if (esAdministrador === "Sí") {
+
+      if (!usuario || !usuario.trim()) {
+        return res.status(400).json({
+          mensaje:
+            "El usuario es obligatorio para un empleado administrador."
+        });
+      }
+
+      if (!contrasena || !contrasena.trim()) {
+        return res.status(400).json({
+          mensaje:
+            "La contraseña es obligatoria para un empleado administrador."
+        });
+      }
     }
 
 
     try {
 
-      // Verificar que el empleado original exista
+      // =====================================================
+      // VERIFICAR EMPLEADO ORIGINAL
+      // =====================================================
+
       const [empleadoOriginal] = await db.query(
         `
         SELECT id_empleado
@@ -2201,6 +2301,7 @@ app.put(
         [codigoOriginal]
       );
 
+
       if (empleadoOriginal.length === 0) {
         return res.status(404).json({
           mensaje:
@@ -2209,7 +2310,10 @@ app.put(
       }
 
 
-      // Verificar nuevo código
+      // =====================================================
+      // VERIFICAR NUEVA CÉDULA
+      // =====================================================
+
       if (codigo !== codigoOriginal) {
 
         const [codigoExistente] = await db.query(
@@ -2221,16 +2325,20 @@ app.put(
           [codigo]
         );
 
+
         if (codigoExistente.length > 0) {
           return res.status(409).json({
             mensaje:
-              `El código de empleado "${codigo}" ya existe.`
+              `La cédula "${codigo}" ya está registrada.`
           });
         }
       }
 
 
-      // Verificar rol
+      // =====================================================
+      // VERIFICAR ROL
+      // =====================================================
+
       const [rolExistente] = await db.query(
         `
         SELECT id_rol
@@ -2240,6 +2348,7 @@ app.put(
         [rol]
       );
 
+
       if (rolExistente.length === 0) {
         return res.status(400).json({
           mensaje:
@@ -2248,7 +2357,10 @@ app.put(
       }
 
 
-      // Verificar distrito
+      // =====================================================
+      // VERIFICAR DISTRITO
+      // =====================================================
+
       const [distritoExistente] = await db.query(
         `
         SELECT id_distrito
@@ -2258,6 +2370,7 @@ app.put(
         [distrito]
       );
 
+
       if (distritoExistente.length === 0) {
         return res.status(400).json({
           mensaje:
@@ -2266,7 +2379,25 @@ app.put(
       }
 
 
-      // Actualizar
+      // =====================================================
+      // PREPARAR USUARIO Y CONTRASEÑA
+      // =====================================================
+
+      const usuarioGuardar =
+        esAdministrador === "Sí"
+          ? usuario.trim()
+          : null;
+
+      const contrasenaGuardar =
+        esAdministrador === "Sí"
+          ? contrasena.trim()
+          : null;
+
+
+      // =====================================================
+      // ACTUALIZAR EMPLEADO
+      // =====================================================
+
       await db.query(
         `
         UPDATE Empleados
@@ -2274,24 +2405,24 @@ app.put(
           id_empleado = ?,
           nombre = ?,
           apellido = ?,
-          cedula = ?,
           telefono = ?,
           direccion = ?,
           usuario = ?,
           contrasena = ?,
+          es_administrador = ?,
           id_rol = ?,
           id_distrito = ?
         WHERE id_empleado = ?
         `,
         [
-          codigo,
-          nombre,
-          apellido,
-          cedula,
-          telefono,
-          direccion,
-          usuario,
-          contrasena,
+          codigo.trim(),
+          nombre.trim(),
+          apellido.trim(),
+          telefono.trim(),
+          direccion.trim(),
+          usuarioGuardar,
+          contrasenaGuardar,
+          esAdministrador,
           rol,
           distrito,
           codigoOriginal
@@ -2299,22 +2430,28 @@ app.put(
       );
 
 
+      // =====================================================
+      // RESPUESTA
+      // =====================================================
+
       res.json({
         mensaje:
           "Empleado actualizado correctamente.",
+
         empleado: {
-          codigo,
-          nombre,
-          apellido,
-          cedula,
-          telefono,
-          direccion,
-          usuario,
-          contrasena,
+          codigo: codigo.trim(),
+          nombre: nombre.trim(),
+          apellido: apellido.trim(),
+          telefono: telefono.trim(),
+          direccion: direccion.trim(),
+          usuario: usuarioGuardar,
+          contrasena: contrasenaGuardar,
+          esAdministrador,
           rol,
           distrito
         }
       });
+
 
     } catch (error) {
 
@@ -2327,7 +2464,7 @@ app.put(
       if (error.code === "ER_DUP_ENTRY") {
         return res.status(409).json({
           mensaje:
-            `El código de empleado "${codigo}" ya existe.`
+            `La cédula "${codigo}" ya está registrada.`
         });
       }
 
@@ -2343,7 +2480,7 @@ app.put(
       if (error.code === "ER_ROW_IS_REFERENCED_2") {
         return res.status(409).json({
           mensaje:
-            "No se puede modificar el código del empleado porque existen registros relacionados."
+            "No se puede modificar la cédula del empleado porque existen registros relacionados."
         });
       }
 
@@ -2355,6 +2492,7 @@ app.put(
     }
   }
 );
+
 
 
 // =====================================================

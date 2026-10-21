@@ -1,101 +1,391 @@
-import { useEffect, useRef, useState } from "react";
+import { useState, useRef } from "react";
 import "./Familia.css";
 
 function Familia({ familias, setFamilias, onVolver }) {
-
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [estado, setEstado] = useState("Sí");
 
-  const [codigoOriginal, setCodigoOriginal] = useState("");
-
-  const [modo, setModo] = useState("consulta");
   const [indiceActual, setIndiceActual] = useState(-1);
-  const [mensaje, setMensaje] = useState("");
+  const [modo, setModo] = useState("consulta");
 
+  const codigoRef = useRef(null);
   const nombreRef = useRef(null);
 
-  // =========================
-  // VALIDACIÓN DEL CÓDIGO
-  // =========================
+  const [codigoOriginal, setCodigoOriginal] = useState("");
+  const [errores, setErrores] = useState({});
+
+  const [fecha] = useState(
+    new Date().toLocaleDateString("es-PY")
+  );
+
+  const [hora] = useState(
+    new Date().toLocaleTimeString("es-PY", {
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  );
+
+  const formularioActivo =
+    modo === "nuevo" || modo === "editar";
+
+  // ============================================================
+  // VALIDACIÓN DE CÓDIGO DUPLICADO
+  // ============================================================
 
   const codigoExiste = familias.some(
     (familia, index) =>
-      familia.codigo.toUpperCase() === codigo.toUpperCase() &&
+      String(familia.codigo).toUpperCase() ===
+        codigo.toUpperCase() &&
       index !== indiceActual
   );
 
+  // ============================================================
+  // VALIDACIÓN DE CÓDIGO
+  // ============================================================
+
   const codigoValido =
-    codigo.length === 6 && !codigoExiste;
+    codigo.length === 6 &&
+    /^[A-Z0-9]{6}$/.test(codigo) &&
+    !codigoExiste;
 
-  // =========================
-  // ENFOCAR NOMBRE
-  // =========================
+  // ============================================================
+  // MANEJAR CÓDIGO
+  // ============================================================
 
-  useEffect(() => {
-    if (codigoValido && modo !== "consulta") {
-      nombreRef.current?.focus();
+  const manejarCodigo = (e) => {
+    let valor = e.target.value;
+
+    valor = valor.toUpperCase();
+
+    valor = valor.replace(/[^A-Z0-9]/g, "");
+
+    valor = valor.slice(0, 6);
+
+    setCodigo(valor);
+
+    // Si el código no está completo,
+    // se limpia el nombre.
+    if (valor.length !== 6) {
+      setNombre("");
     }
-  }, [codigoValido, modo]);
 
-  // =========================
-  // LIMPIAR FORMULARIO
-  // =========================
-
-  const limpiarFormulario = () => {
-
-    setCodigo("");
-    setNombre("");
-    setEstado("Sí");
-    setCodigoOriginal("");
-
-    setIndiceActual(-1);
-    setMensaje("");
-
+    setErrores((prev) => ({
+      ...prev,
+      codigo: "",
+    }));
   };
 
-  // =========================
-  // NUEVO
-  // =========================
+  // ============================================================
+  // VALIDAR CÓDIGO AL SALIR
+  // ============================================================
 
-  const nuevo = () => {
+  const validarCodigoAlSalir = () => {
+    if (!formularioActivo) return;
 
-    limpiarFormulario();
+    let mensaje = "";
 
-    setModo("nuevo");
-    setMensaje("");
+    if (codigo.length === 0) {
+      mensaje = "El código es obligatorio.";
+    } else if (codigo.length !== 6) {
+      mensaje = "El código debe tener 6 caracteres.";
+    } else if (!/^[A-Z0-9]{6}$/.test(codigo)) {
+      mensaje =
+        "El código solo puede contener letras y números.";
+    } else if (codigoExiste) {
+      mensaje =
+        `El código de familia "${codigo}" ya existe.`;
+    }
 
+    setErrores((prev) => ({
+      ...prev,
+      codigo: mensaje,
+    }));
   };
 
-  // =========================
-  // GUARDAR
-  // =========================
+  // ============================================================
+  // VALIDAR CÓDIGO PARA MOVER EL FOCO
+  // ============================================================
 
-  const guardar = async () => {
+  const validarCodigoParaMover = () => {
+    let mensaje = "";
 
-    if (modo !== "nuevo") {
-      setMensaje("Debe seleccionar Nuevo para registrar una familia.");
+    if (codigo.length === 0) {
+      mensaje = "El código es obligatorio.";
+    } else if (codigo.length !== 6) {
+      mensaje = "El código debe tener 6 caracteres.";
+    } else if (!/^[A-Z0-9]{6}$/.test(codigo)) {
+      mensaje =
+        "El código solo puede contener letras y números.";
+    } else if (codigoExiste) {
+      mensaje =
+        `El código de familia "${codigo}" ya existe.`;
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({
+        ...prev,
+        codigo: mensaje,
+      }));
+
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
+
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      codigo: "",
+    }));
+
+    return true;
+  };
+
+  // ============================================================
+  // INTENTO DE ENTRAR AL CÓDIGO
+  // ============================================================
+
+  const manejarIntentoCodigo = (e) => {
+    if (!formularioActivo) return;
+
+    if (document.activeElement === nombreRef.current) {
+      const nombreCorrecto = validarNombreParaMover();
+
+      if (!nombreCorrecto) {
+        e.preventDefault();
+
+        setTimeout(() => {
+          nombreRef.current?.focus();
+        }, 0);
+      }
+    }
+  };
+
+  // ============================================================
+  // INTENTO DE ENTRAR AL NOMBRE
+  // ============================================================
+
+  const manejarIntentoNombre = (e) => {
+    if (!formularioActivo) return;
+
+    const codigoCorrecto = validarCodigoParaMover();
+
+    if (!codigoCorrecto) {
+      e.preventDefault();
+
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
+    }
+  };
+
+  // ============================================================
+  // VALIDACIÓN DEL NOMBRE
+  // ============================================================
+
+  const validarNombreAlSalir = () => {
+    if (!formularioActivo) return;
+
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio.",
+      }));
+    } else {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "",
+      }));
+    }
+  };
+
+  // ============================================================
+  // VALIDAR NOMBRE PARA MOVER EL FOCO
+  // ============================================================
+
+  const validarNombreParaMover = () => {
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio.",
+      }));
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+
+      return false;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      nombre: "",
+    }));
+
+    return true;
+  };
+
+  // ============================================================
+  // INTENTO DE ENTRAR AL ESTADO
+  // ============================================================
+
+  const manejarIntentoEstado = (e) => {
+    if (!formularioActivo) return;
+
+    const codigoCorrecto = validarCodigoParaMover();
+
+    if (!codigoCorrecto) {
+      e.preventDefault();
+
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
+
       return;
     }
 
-    if (!codigoValido) {
+    const nombreCorrecto = validarNombreParaMover();
 
-      setMensaje(
-        codigoExiste
-          ? `El Código ${codigo.toUpperCase()} ya existe`
-          : "El código debe tener 6 caracteres."
+    if (!nombreCorrecto) {
+      e.preventDefault();
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+    }
+  };
+
+  // ============================================================
+  // TAB / ENTER EN CÓDIGO
+  // ============================================================
+
+  const validarCodigo = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+      return;
+    }
+
+    const codigoCorrecto = validarCodigoParaMover();
+
+    if (!codigoCorrecto) {
+      e.preventDefault();
+
+      alert(
+        codigo.length === 0
+          ? "Debe ingresar un código."
+          : codigoExiste
+          ? `El código de familia "${codigo}" ya existe.`
+          : "El código debe tener exactamente 6 caracteres."
       );
 
+      setTimeout(() => {
+        codigoRef.current?.focus();
+      }, 0);
+
+      return;
+    }
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+    }
+  };
+
+  // ============================================================
+  // TAB / ENTER EN NOMBRE
+  // ============================================================
+
+  const validarNombre = (e) => {
+    if (e.key !== "Tab" && e.key !== "Enter") {
       return;
     }
 
     if (!nombre.trim()) {
-      setMensaje("Ingrese el nombre de la familia.");
+      e.preventDefault();
+
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre es obligatorio.",
+      }));
+
+      alert("Debe ingresar el nombre de la familia.");
+
+      setTimeout(() => {
+        nombreRef.current?.focus();
+      }, 0);
+
+      return;
+    }
+
+    setErrores((prev) => ({
+      ...prev,
+      nombre: "",
+    }));
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+
+      document.getElementById("estado")?.focus();
+    }
+  };
+
+  // ============================================================
+  // NUEVO
+  // ============================================================
+
+  const nuevo = () => {
+    setCodigo("");
+    setNombre("");
+    setEstado("Sí");
+    setErrores({});
+    setIndiceActual(-1);
+    setCodigoOriginal("");
+    setModo("nuevo");
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 100);
+  };
+
+  // ============================================================
+  // GUARDAR
+  // ============================================================
+
+  const guardar = async () => {
+    let erroresValidacion = {};
+
+    if (!codigo || codigo.length !== 6) {
+      erroresValidacion.codigo =
+        "El código debe tener exactamente 6 caracteres.";
+    }
+
+    if (!nombre.trim()) {
+      erroresValidacion.nombre =
+        "El nombre es obligatorio.";
+    }
+
+    if (codigoExiste) {
+      erroresValidacion.codigo =
+        `El código de familia "${codigo}" ya existe.`;
+    }
+
+    if (Object.keys(erroresValidacion).length > 0) {
+      setErrores(erroresValidacion);
+
+      if (erroresValidacion.codigo) {
+        codigoRef.current?.focus();
+      } else if (erroresValidacion.nombre) {
+        nombreRef.current?.focus();
+      }
+
       return;
     }
 
     try {
-
       const respuesta = await fetch(
         "http://localhost:5000/api/familias",
         {
@@ -104,8 +394,8 @@ function Familia({ familias, setFamilias, onVolver }) {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            codigo: codigo.toUpperCase(),
-            nombre: nombre.trim(),
+            codigo,
+            nombre,
             estado,
           }),
         }
@@ -116,204 +406,46 @@ function Familia({ familias, setFamilias, onVolver }) {
       let datos = {};
 
       try {
-        datos = JSON.parse(texto);
+        datos = texto ? JSON.parse(texto) : {};
       } catch {
         datos = {};
       }
 
       if (!respuesta.ok) {
-
-        setMensaje(
+        alert(
           datos.mensaje ||
-          "Error al registrar la familia."
+            "No se pudo guardar la familia."
         );
-
         return;
       }
 
-      const nuevaFamilia = {
-        codigo: codigo.toUpperCase(),
-        nombre: nombre.trim(),
-        estado,
-      };
-
-      setFamilias([
-        ...familias,
-        nuevaFamilia,
+      setFamilias((prev) => [
+        ...prev,
+        datos.familia || {
+          codigo,
+          nombre,
+          estado,
+        },
       ]);
 
-      setIndiceActual(familias.length);
+      alert("Familia guardada correctamente.");
+
       setModo("consulta");
-      setCodigoOriginal("");
-
-      setMensaje(
-        "Familia guardada correctamente."
-      );
-
+      setErrores({});
     } catch (error) {
-
       console.error(error);
 
-      setMensaje(
+      alert(
         "No se pudo conectar con el servidor."
       );
-
     }
-
   };
 
-  // =========================
-  // EDITAR
-  // =========================
-
-  const editar = () => {
-
-    if (indiceActual === -1) {
-
-      setMensaje(
-        "Seleccione una familia para editar."
-      );
-
-      return;
-    }
-
-    setCodigoOriginal(codigo);
-
-    setModo("editar");
-    setMensaje("");
-
-  };
-
-  // =========================
-  // ACTUALIZAR
-  // =========================
-
-  const actualizar = async () => {
-
-    if (modo !== "editar") {
-
-      setMensaje(
-        "Debe seleccionar Editar para modificar una familia."
-      );
-
-      return;
-    }
-
-    if (!codigoValido) {
-
-      setMensaje(
-        codigoExiste
-          ? `El Código ${codigo.toUpperCase()} ya existe`
-          : "El código debe tener 6 caracteres."
-      );
-
-      return;
-    }
-
-    if (!nombre.trim()) {
-      setMensaje("Ingrese el nombre de la familia.");
-      return;
-    }
-
-    try {
-
-      const respuesta = await fetch(
-        `http://localhost:5000/api/familias/${codigoOriginal}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            codigo: codigo.toUpperCase(),
-            nombre: nombre.trim(),
-          }),
-        }
-      );
-
-      const texto = await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
-
-      if (!respuesta.ok) {
-
-        setMensaje(
-          datos.mensaje ||
-          "Error al modificar la familia."
-        );
-
-        return;
-      }
-
-      const familiasActualizadas = [...familias];
-
-      familiasActualizadas[indiceActual] = {
-        ...familiasActualizadas[indiceActual],
-        codigo: codigo.toUpperCase(),
-        nombre: nombre.trim(),
-        estado,
-      };
-
-      setFamilias(familiasActualizadas);
-
-      setCodigoOriginal(codigo.toUpperCase());
-      setModo("consulta");
-
-      setMensaje(
-        "Familia actualizada correctamente."
-      );
-
-    } catch (error) {
-
-      console.error(error);
-
-      setMensaje(
-        "No se pudo conectar con el servidor."
-      );
-
-    }
-
-  };
-
-  // =========================
-  // DESHACER
-  // =========================
-
-  const deshacer = () => {
-
-    if (modo === "nuevo") {
-
-      limpiarFormulario();
-
-      setModo("consulta");
-
-      return;
-
-    }
-
-    if (modo === "editar" && indiceActual !== -1) {
-
-      cargarFamilia(indiceActual);
-
-      setModo("consulta");
-      setMensaje("");
-
-    }
-
-  };
-
-  // =========================
+  // ============================================================
   // CARGAR FAMILIA
-  // =========================
+  // ============================================================
 
   const cargarFamilia = (indice) => {
-
     if (
       indice < 0 ||
       indice >= familias.length
@@ -325,101 +457,224 @@ function Familia({ familias, setFamilias, onVolver }) {
 
     setCodigo(familia.codigo);
     setNombre(familia.nombre);
-    setEstado(familia.estado);
-
-    setCodigoOriginal(familia.codigo);
-
+    setEstado(familia.estado || "Sí");
     setIndiceActual(indice);
-    setMensaje("");
-
+    setCodigoOriginal(familia.codigo);
+    setErrores({});
     setModo("consulta");
-
   };
 
-  // =========================
+  // ============================================================
   // PRIMERO
-  // =========================
+  // ============================================================
 
   const primero = () => {
-
     if (familias.length === 0) return;
 
     cargarFamilia(0);
-
   };
 
-  // =========================
+  // ============================================================
   // ANTERIOR
-  // =========================
+  // ============================================================
 
   const anterior = () => {
-
     if (familias.length === 0) return;
 
-    const nuevoIndice =
-      indiceActual <= 0
-        ? 0
-        : indiceActual - 1;
-
-    cargarFamilia(nuevoIndice);
-
+    if (indiceActual > 0) {
+      cargarFamilia(indiceActual - 1);
+    }
   };
 
-  // =========================
+  // ============================================================
   // SIGUIENTE
-  // =========================
+  // ============================================================
 
   const siguiente = () => {
-
     if (familias.length === 0) return;
 
-    const nuevoIndice =
-      indiceActual < 0
-        ? 0
-        : indiceActual >= familias.length - 1
-        ? familias.length - 1
-        : indiceActual + 1;
-
-    cargarFamilia(nuevoIndice);
-
+    if (
+      indiceActual < familias.length - 1
+    ) {
+      cargarFamilia(indiceActual + 1);
+    }
   };
 
-  // =========================
+  // ============================================================
   // ÚLTIMO
-  // =========================
+  // ============================================================
 
   const ultimo = () => {
-
     if (familias.length === 0) return;
 
-    cargarFamilia(
-      familias.length - 1
-    );
-
+    cargarFamilia(familias.length - 1);
   };
 
-  // =========================
-  // ACTIVAR / DESACTIVAR
-  // =========================
+  // ============================================================
+  // EDITAR
+  // ============================================================
 
-  const activarDesactivar = async () => {
-
+  const editar = () => {
     if (indiceActual === -1) {
-
-      setMensaje(
-        "Seleccione una familia."
+      alert(
+        "Debe seleccionar una familia para editar."
       );
+      return;
+    }
+
+    setCodigoOriginal(codigo);
+    setModo("editar");
+    setErrores({});
+
+    setTimeout(() => {
+      codigoRef.current?.focus();
+    }, 100);
+  };
+
+  // ============================================================
+  // ACTUALIZAR
+  // ============================================================
+
+  const actualizar = async () => {
+    let erroresValidacion = {};
+
+    if (!codigo || codigo.length !== 6) {
+      erroresValidacion.codigo =
+        "El código debe tener exactamente 6 caracteres.";
+    }
+
+    if (!nombre.trim()) {
+      erroresValidacion.nombre =
+        "El nombre es obligatorio.";
+    }
+
+    const codigoDuplicado = familias.some(
+      (familia, index) =>
+        String(familia.codigo).toUpperCase() ===
+          codigo.toUpperCase() &&
+        index !== indiceActual
+    );
+
+    if (codigoDuplicado) {
+      erroresValidacion.codigo =
+        `El código de familia "${codigo}" ya existe.`;
+    }
+
+    if (Object.keys(erroresValidacion).length > 0) {
+      setErrores(erroresValidacion);
+
+      if (erroresValidacion.codigo) {
+        codigoRef.current?.focus();
+      } else if (erroresValidacion.nombre) {
+        nombreRef.current?.focus();
+      }
 
       return;
     }
 
+    try {
+      const respuesta = await fetch(
+        `http://localhost:5000/api/familias/${codigoOriginal}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            codigo,
+            nombre,
+          }),
+        }
+      );
+
+      const texto = await respuesta.text();
+
+      let datos = {};
+
+      try {
+        datos = texto ? JSON.parse(texto) : {};
+      } catch {
+        datos = {};
+      }
+
+      if (!respuesta.ok) {
+        alert(
+          datos.mensaje ||
+            "No se pudo actualizar la familia."
+        );
+        return;
+      }
+
+      const familiasActualizadas = [
+        ...familias,
+      ];
+
+      familiasActualizadas[indiceActual] =
+        datos.familia || {
+          codigo,
+          nombre,
+          estado,
+        };
+
+      setFamilias(familiasActualizadas);
+
+      setCodigoOriginal(codigo);
+
+      alert(
+        "Familia actualizada correctamente."
+      );
+
+      setModo("consulta");
+      setErrores({});
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "No se pudo conectar con el servidor."
+      );
+    }
+  };
+
+  // ============================================================
+  // DESHACER
+  // ============================================================
+
+  const deshacer = () => {
+    if (
+      modo === "editar" &&
+      indiceActual !== -1
+    ) {
+      const familia = familias[indiceActual];
+
+      setCodigo(familia.codigo);
+      setNombre(familia.nombre);
+      setEstado(familia.estado || "Sí");
+    } else {
+      setCodigo("");
+      setNombre("");
+      setEstado("Sí");
+    }
+
+    setErrores({});
+    setModo("consulta");
+  };
+
+  // ============================================================
+  // ACTIVAR / DESACTIVAR
+  // ============================================================
+
+  const activarDesactivar = async () => {
+    if (indiceActual === -1) {
+      alert(
+        "Debe seleccionar una familia."
+      );
+      return;
+    }
+
     const nuevoEstado =
-      estado === "Sí"
-        ? "No"
-        : "Sí";
+      estado === "Sí" ? "No" : "Sí";
 
     try {
-
       const respuesta = await fetch(
         `http://localhost:5000/api/familias/${codigo}/estado`,
         {
@@ -438,18 +693,16 @@ function Familia({ familias, setFamilias, onVolver }) {
       let datos = {};
 
       try {
-        datos = JSON.parse(texto);
+        datos = texto ? JSON.parse(texto) : {};
       } catch {
         datos = {};
       }
 
       if (!respuesta.ok) {
-
-        setMensaje(
+        alert(
           datos.mensaje ||
-          "Error al actualizar el estado."
+            "No se pudo cambiar el estado."
         );
-
         return;
       }
 
@@ -457,158 +710,244 @@ function Familia({ familias, setFamilias, onVolver }) {
         ...familias,
       ];
 
-      familiasActualizadas[indiceActual] = {
-        ...familiasActualizadas[indiceActual],
-        estado: nuevoEstado,
-      };
+      familiasActualizadas[indiceActual] =
+        datos.familia || {
+          ...familias[indiceActual],
+          estado: nuevoEstado,
+        };
 
-      setFamilias(
-        familiasActualizadas
-      );
-
+      setFamilias(familiasActualizadas);
       setEstado(nuevoEstado);
 
-      setMensaje(
-        "Estado actualizado correctamente."
+      alert(
+        `Familia ${
+          nuevoEstado === "Sí"
+            ? "activada"
+            : "desactivada"
+        } correctamente.`
       );
-
     } catch (error) {
-
       console.error(error);
 
-      setMensaje(
+      alert(
         "No se pudo conectar con el servidor."
       );
-
     }
-
   };
 
-  // =========================
+  // ============================================================
   // IMPRIMIR
-  // =========================
+  // ============================================================
 
   const imprimir = () => {
     window.print();
   };
 
-  // =========================
+  // ============================================================
   // VOLVER
-  // =========================
+  // ============================================================
 
   const volver = () => {
-
-    if (
-      modo === "nuevo" ||
-      modo === "editar"
-    ) {
-
-      const confirmar =
-        window.confirm(
-          "Hay cambios en el formulario. ¿Desea volver sin guardar?"
-        );
-
-      if (!confirmar) return;
-
+    if (onVolver) {
+      onVolver();
     }
-
-    onVolver();
-
   };
 
-  // =========================
-  // MANEJAR CÓDIGO
-  // =========================
-
-  const manejarCodigo = (e) => {
-
-    let valor = e.target.value
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .slice(0, 6);
-
-    setCodigo(valor);
-    setMensaje("");
-
-  };
-
-  const puedeEditarCampos =
-    modo === "nuevo" ||
-    modo === "editar";
-
-  // =========================
+  // ============================================================
   // RENDER
-  // =========================
+  // ============================================================
 
   return (
     <div className="familia-container">
 
+      {/* ENCABEZADO */}
+
       <div className="form-header">
 
         <div>
-          <label>Código</label>
-
-          <input
-            type="text"
-            value={codigo}
-            onChange={manejarCodigo}
-            disabled={!puedeEditarCampos}
-            maxLength={6}
-          />
+          <strong>Datos de la Empresa</strong>
+          <p>Librería Ciclo</p>
         </div>
 
         <div>
-          <label>Nombre</label>
-
-          <input
-            ref={nombreRef}
-            type="text"
-            value={nombre}
-            onChange={(e) => {
-              setNombre(e.target.value);
-              setMensaje("");
-            }}
-            disabled={
-              !puedeEditarCampos ||
-              !codigoValido
-            }
-          />
+          <strong>Módulo</strong>
+          <p>Productos</p>
         </div>
 
         <div>
-          <label>Estado</label>
+          <strong>Fecha</strong>
+          <p>{fecha}</p>
+        </div>
 
-          <select
-            value={estado}
-            onChange={(e) =>
-              setEstado(e.target.value)
-            }
-            disabled={
-              !puedeEditarCampos ||
-              !codigoValido
-            }
-          >
-
-            <option value="Sí">
-              Sí
-            </option>
-
-            <option value="No">
-              No
-            </option>
-
-          </select>
+        <div>
+          <strong>Hora</strong>
+          <p>{hora}</p>
         </div>
 
       </div>
 
-      {mensaje && (
-        <p className="familia-mensaje">
-          {mensaje}
-        </p>
-      )}
+      {/* FORMULARIO */}
 
-      <div className="familia-navegacion">
+      <div className="familia-formulario">
+
+        <h2>Registro de Familias</h2>
+
+        {/* CÓDIGO */}
+
+        <div className="campo">
+
+          <label htmlFor="codigo">
+            Código:
+          </label>
+
+          <input
+            ref={codigoRef}
+            id="codigo"
+            type="text"
+            inputMode="text"
+            value={codigo}
+            onChange={manejarCodigo}
+            onKeyDown={validarCodigo}
+            onBlur={validarCodigoAlSalir}
+            onMouseDown={manejarIntentoCodigo}
+            placeholder="Ej: FAM001"
+            maxLength={6}
+            disabled={!formularioActivo}
+            className={
+              errores.codigo
+                ? "campo-error"
+                : ""
+            }
+          />
+
+          {/* VALIDACIÓN EN TIEMPO REAL */}
+
+          {formularioActivo &&
+            codigo.length === 0 && (
+              <small className="mensaje">
+                El código debe tener 6 caracteres.
+              </small>
+            )}
+
+          {formularioActivo &&
+            codigo.length > 0 &&
+            codigo.length < 6 && (
+              <small className="mensaje">
+                El código debe tener 6 caracteres.
+              </small>
+            )}
+
+          {formularioActivo &&
+            codigo.length === 6 &&
+            codigoExiste && (
+              <small className="error">
+                ⚠ El código de familia "{codigo}" ya existe.
+              </small>
+            )}
+
+          {formularioActivo &&
+            codigo.length === 6 &&
+            !codigoExiste &&
+            /^[A-Z0-9]{6}$/.test(codigo) && (
+              <small className="mensaje">
+                ✓ Código disponible.
+              </small>
+            )}
+
+          {errores.codigo &&
+            !(
+              codigo.length === 6 &&
+              codigoExiste
+            ) && (
+              <small className="error">
+                ⚠ {errores.codigo}
+              </small>
+            )}
+
+          <div className="contador">
+            {codigo.length}/6
+          </div>
+
+        </div>
+
+        {/* NOMBRE */}
+
+        <div className="campo">
+
+          <label htmlFor="nombre">
+            Nombre:
+          </label>
+
+          <input
+            ref={nombreRef}
+            id="nombre"
+            type="text"
+            value={nombre}
+            onChange={(e) => {
+              setNombre(e.target.value);
+
+              setErrores((prev) => ({
+                ...prev,
+                nombre: "",
+              }));
+            }}
+            onKeyDown={validarNombre}
+            onBlur={validarNombreAlSalir}
+            onMouseDown={manejarIntentoNombre}
+            placeholder={
+              codigoValido
+                ? "Ej: Útiles escolares"
+                : "Primero valide el código"
+            }
+            maxLength={100}
+            disabled={!formularioActivo}
+            className={
+              errores.nombre
+                ? "campo-error"
+                : ""
+            }
+          />
+
+          {errores.nombre && (
+            <small className="error">
+              ⚠ {errores.nombre}
+            </small>
+          )}
+
+          <div className="contador">
+            {nombre.length}/100
+          </div>
+
+        </div>
+
+        {/* ESTADO */}
+
+        <div className="campo">
+
+          <label htmlFor="estado">
+            Estado:
+          </label>
+
+          <select
+            id="estado"
+            value={estado}
+            onChange={(e) =>
+              setEstado(e.target.value)
+            }
+            onMouseDown={manejarIntentoEstado}
+            disabled={!formularioActivo}
+          >
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+
+        </div>
+
+      </div>
+
+      {/* BOTONES DE NAVEGACIÓN */}
+
+      <div className="botones-navegacion">
 
         <button onClick={primero}>
           Primero
@@ -628,34 +967,30 @@ function Familia({ familias, setFamilias, onVolver }) {
 
       </div>
 
-      <div className="familia-operaciones">
+      {/* BOTONES DE OPERACIÓN */}
+
+      <div className="botones-operacion">
 
         <button onClick={nuevo}>
           Nuevo
         </button>
 
-        {modo === "editar" ? (
-
-          <button onClick={actualizar}>
-            Guardar
-          </button>
-
-        ) : (
-
-          <button
-            onClick={guardar}
-            disabled={modo !== "nuevo"}
-          >
-            Guardar
-          </button>
-
-        )}
+        <button
+          onClick={
+            modo === "editar"
+              ? actualizar
+              : guardar
+          }
+          disabled={!formularioActivo}
+        >
+          Guardar
+        </button>
 
         <button
           onClick={editar}
           disabled={
             indiceActual === -1 ||
-            modo !== "consulta"
+            formularioActivo
           }
         >
           Editar
@@ -663,20 +998,14 @@ function Familia({ familias, setFamilias, onVolver }) {
 
         <button
           onClick={deshacer}
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
+          disabled={!formularioActivo}
         >
           Deshacer
         </button>
 
         <button
           onClick={activarDesactivar}
-          disabled={
-            indiceActual === -1 ||
-            modo !== "consulta"
-          }
+          disabled={indiceActual === -1}
         >
           Activar/Desactivar
         </button>
@@ -685,82 +1014,82 @@ function Familia({ familias, setFamilias, onVolver }) {
           Imprimir
         </button>
 
-      </div>
-
-      <div className="familia-tabla-container">
-
-        <table>
-
-          <thead>
-
-            <tr>
-              <th>#</th>
-              <th>Código</th>
-              <th>Familia</th>
-              <th>Estado</th>
-            </tr>
-
-          </thead>
-
-          <tbody>
-
-            {familias.length === 0 ? (
-
-              <tr>
-                <td colSpan="4">
-                  No existen familias registradas.
-                </td>
-              </tr>
-
-            ) : (
-
-              familias.map((familia, index) => (
-
-                <tr
-                  key={index}
-                  className={
-                    index === indiceActual
-                      ? "fila-seleccionada"
-                      : ""
-                  }
-                  onClick={() =>
-                    cargarFamilia(index)
-                  }
-                >
-
-                  <td>
-                    {index + 1}
-                  </td>
-
-                  <td>
-                    {familia.codigo}
-                  </td>
-
-                  <td>
-                    {familia.nombre}
-                  </td>
-
-                  <td>
-                    {familia.estado}
-                  </td>
-
-                </tr>
-
-              ))
-
-            )}
-
-          </tbody>
-
-        </table>
-
-      </div>
-
-      <div className="familia-salir">
-
-        <button onClick={volver}>
-          Volver
+        <button
+          className="btn-salir"
+          onClick={volver}
+        >
+          Salir
         </button>
+
+      </div>
+
+      {/* LISTADO */}
+
+      <div className="familia-listado">
+
+        <h2>Familias Registradas</h2>
+
+        <p className="descripcion-listado">
+          Seleccione un registro para consultar sus datos.
+        </p>
+
+        {familias.length === 0 ? (
+          <p>
+            No hay familias registradas.
+          </p>
+        ) : (
+          <table>
+
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {familias.map(
+                (familia, index) => (
+                  <tr
+                    key={index}
+                    onClick={() =>
+                      cargarFamilia(index)
+                    }
+                    className={
+                      index === indiceActual
+                        ? "fila-seleccionada"
+                        : ""
+                    }
+                  >
+
+                    <td>
+                      {familia.codigo}
+                    </td>
+
+                    <td>
+                      {familia.nombre}
+                    </td>
+
+                    <td>
+                      <span
+                        className={
+                          familia.estado === "Sí"
+                            ? "estado-activo"
+                            : "estado-inactivo"
+                        }
+                      >
+                        {familia.estado}
+                      </span>
+                    </td>
+
+                  </tr>
+                )
+              )}
+            </tbody>
+
+          </table>
+        )}
 
       </div>
 
