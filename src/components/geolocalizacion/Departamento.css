@@ -1,600 +1,454 @@
-
 /* =========================================================
    CONTENEDOR PRINCIPAL
 ========================================================= */
-
 .departamento-container {
-  width: 95%;
-  max-width: 1100px;
-  margin: 8px auto;
-  font-family: "Segoe UI", Arial, sans-serif;
-  color: #333;
-}
-
-
-/* =========================================================
-   ENCABEZADO
-========================================================= */
-
-.departamento-container .form-header {
-  display: grid;
-  grid-template-columns: 2fr 1.5fr 1fr 1fr;
-  gap: 8px;
-  background-color: #c5e0b3;
-  padding: 8px;
-  border-radius: 8px 8px 0 0;
-  border: 1px solid #a9c99a;
-  margin-bottom: 0;
-}
-
-.departamento-container .form-header div {
-  background-color: white;
-  padding: 6px 9px;
-  border-radius: 5px;
-  border: 1px solid #d8d8d8;
-}
-
-.departamento-container .form-header strong {
-  display: block;
-  font-size: 11px;
-  margin-bottom: 2px;
-  color: #333;
-}
-
-.departamento-container .form-header p {
-  margin: 0;
-  font-size: 12px;
-  color: #555;
-}
-
-
-/* =========================================================
-   CUERPO
-========================================================= */
-
-.departamento-formulario {
-  background-color: white;
-  padding: 13px 22px 10px;
-  border-left: 1px solid #ddd;
-  border-right: 1px solid #ddd;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
-}
-
-.departamento-formulario h2 {
-  margin: 0 0 11px;
-  text-align: center;
-  font-size: 19px;
-  color: #333;
-}
-
-.departamento-formulario form {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  column-gap: 18px;
-  row-gap: 0;
-}
-
-
-/* =========================================================
-   CAMPOS
-========================================================= */
-
-.departamento-container .campo {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 8px;
-}
-
-.departamento-container .campo label {
-  font-weight: 600;
-  margin-bottom: 3px;
-  font-size: 13px;
-}
-
-.departamento-container .campo input,
-.departamento-container .campo select {
-  padding: 7px 9px;
-  border: 1px solid #bbb;
-  border-radius: 5px;
-  font-size: 13px;
-  box-sizing: border-box;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.departamento-container .campo input:focus,
-.departamento-container .campo select:focus {
-  outline: none;
-  border-color: #8eb67c;
-  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
-}
-
-
-/* =========================================================
-   MENSAJES DE VALIDACIÓN
-========================================================= */
-
-.departamento-container .mensaje {
-  margin-top: 3px;
-  color: #777;
-  font-size: 12px;
-}
-
-.departamento-container .error {
-  margin-top: 3px;
-  color: #d9534f;
-  font-size: 12px;
-  font-weight: bold;
-}
-
-.departamento-container .contador {
-  margin-top: 2px;
-  color: #777;
-  font-size: 11px;
-  text-align: right;
-}
-
-
-/* =========================================================
-   ERROR EN CAMPO
-========================================================= */
-
-.departamento-container .campo-error {
-  border: 1px solid #d9534f !important;
-  background-color: #fff5f5;
-}
-
-.departamento-container .campo-error:focus {
-  outline: none;
-  border-color: #d9534f !important;
-}
-
-
-/* =========================================================
-   BOTONES DE NAVEGACIÓN
-========================================================= */
-
-.departamento-container .botones-navegacion {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  padding: 7px 8px;
-  margin-top: 0;
-  background-color: #f5f6f4;
-  border: 1px solid #ddd;
-}
-
-.departamento-container .botones-navegacion button {
-  padding: 5px 10px;
-  min-width: 62px;
-  border: 1px solid #c4c4c4;
-  background-color: white;
-  color: #444;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  transition: all 0.15s ease;
-}
-
-.departamento-container .botones-navegacion button:hover:not(:disabled) {
-  background-color: #e8f0e3;
-  border-color: #a9c99a;
-  color: #3f6034;
-}
-
-.departamento-container .botones-navegacion button:disabled {
-  background-color: #eeeeee;
-  color: #aaa;
-  border-color: #ddd;
-  cursor: not-allowed;
-}
-
-
-/* =========================================================
-   BOTONES DE OPERACIÓN
-========================================================= */
-
-.departamento-container .botones-operacion {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px;
-  padding: 8px;
-  margin-top: 0;
-  background-color: #fafafa;
-  border-left: 1px solid #ddd;
-  border-right: 1px solid #ddd;
-  border-bottom: 1px solid #ddd;
-}
-
-.departamento-container .botones-operacion button {
-  padding: 7px 12px;
-  border: 1px solid #abc795;
-  border-radius: 5px;
-  cursor: pointer;
-  background-color: #c5e0b3;
-  color: #30462a;
-  font-size: 12px;
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-  transition: all 0.15s ease;
-}
-
-.departamento-container .botones-operacion button:hover:not(:disabled) {
-  background-color: #b4d39f;
-  border-color: #8eb67c;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
-}
-
-.departamento-container .botones-operacion button:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.departamento-container .botones-operacion button:disabled {
-  background-color: #e4e4e4;
-  border-color: #d2d2d2;
-  color: #999;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-
-/* =========================================================
-   BOTÓN SALIR
-========================================================= */
-
-.departamento-container .btn-salir {
-  background-color: #777 !important;
-  border-color: #666 !important;
-  color: white !important;
-}
-
-.departamento-container .btn-salir:hover {
-  background-color: #666 !important;
-  border-color: #555 !important;
-}
-
-
-/* =========================================================
-   LISTADO
-========================================================= */
-
-.departamento-listado {
-  background-color: white;
-  margin-top: 12px;
-  padding: 13px;
-  border-radius: 7px;
-  border: 1px solid #ddd;
-  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.07);
-  overflow-x: auto;
-}
-
-.departamento-listado h2 {
-  margin: 0 0 9px;
-  font-size: 18px;
-  color: #333;
-}
-
-
-/* =========================================================
-   TABLA
-========================================================= */
-
-.departamento-listado table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  overflow: hidden;
-  border: 1px solid #d5d5d5;
-  border-radius: 6px;
-}
-
-.departamento-listado th,
-.departamento-listado td {
-  border-right: 1px solid #e0e0e0;
-  border-bottom: 1px solid #e0e0e0;
-  padding: 7px 9px;
-  text-align: left;
-  font-size: 12px;
-}
-
-.departamento-listado th:last-child,
-.departamento-listado td:last-child {
-  border-right: none;
-}
-
-.departamento-listado tbody tr:last-child td {
-  border-bottom: none;
-}
-
-
-/* =========================================================
-   ENCABEZADO DE TABLA
-========================================================= */
-
-.departamento-listado th {
-  background-color: #c5e0b3;
-  color: #30462a;
-  font-weight: 700;
-  font-size: 12px;
-}
-
-
-/* =========================================================
-   FILAS
-========================================================= */
-
-.departamento-listado tbody tr {
-  cursor: pointer;
-  background-color: white;
-  transition: background-color 0.12s ease;
-}
-
-.departamento-listado tbody tr:hover {
-  background-color: #f1f6ee;
-}
-
-
-/* =========================================================
-   FILA SELECCIONADA
-========================================================= */
-
-.departamento-listado .fila-seleccionada {
-  background-color: #dcebd5 !important;
-  font-weight: 600;
-}
-
-
-/* =========================================================
-   ESTADO
-========================================================= */
-
-.departamento-listado .estado-activo {
-  color: #3f6b32;
-  font-weight: 600;
-}
-
-.departamento-listado .estado-inactivo {
-  color: #d9534f;
-  font-weight: 600;
-}
-
-
-/* =========================================================
-   IMPRESIÓN
-========================================================= */
-
-@media print {
-
-  .departamento-container .botones-navegacion,
-  .departamento-container .botones-operacion {
-    display: none;
+    width: 95%;
+    max-width: 1000px;
+    margin: 16px auto;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: #1e293b;
   }
-
-  .departamento-container {
+  
+  /* =========================================================
+     ENCABEZADO
+  ========================================================= */
+  .form-header {
+    display: grid;
+    grid-template-columns: 2fr 1.5fr 1fr 1fr;
+    gap: 12px;
+    background-color: #c5e0b3;
+    padding: 12px 16px;
+    border-radius: 10px 10px 0 0;
+    border: 1px solid #a9c99a;
+  }
+  
+  .form-header div {
+    background-color: white;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+  }
+  
+  .form-header strong {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 2px;
+    color: #475569;
+  }
+  
+  .form-header p {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  
+  /* =========================================================
+     CUERPO DEL FORMULARIO
+  ========================================================= */
+  .departamento-formulario {
+    background-color: white;
+    padding: 20px 24px;
+    border-left: 1px solid #e2e8f0;
+    border-right: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  }
+  
+  .departamento-formulario h2 {
+    margin: 0 0 16px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f172a;
+    border-bottom: 1px solid #f1f5f9;
+    padding-bottom: 8px;
+  }
+  
+  /* =========================================================
+     CAMPOS COMPACTOS
+  ========================================================= */
+  .campo {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 12px;
+  }
+  
+  .campo label {
+    font-weight: 600;
+    margin-bottom: 4px;
+    font-size: 13px;
+    color: #334155;
+  }
+  
+  .campo input,
+  .campo select {
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 14px;
+    color: #0f172a;
+    background-color: #fff;
+    transition: all 0.2s ease;
+  }
+  
+  .campo input:focus,
+  .campo select:focus {
+    outline: none;
+    border-color: #8eb67c;
+    box-shadow: 0 0 0 3px rgba(197, 224, 179, 0.35);
+  }
+  
+  .campo input:disabled,
+  .campo select:disabled {
+    background-color: #f8fafc;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+    cursor: not-allowed;
+  }
+  
+  /* =========================================================
+     MENSAJES Y ERRORES
+  ========================================================= */
+  .mensaje {
+    margin-top: 4px;
+    color: #15803d;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  
+  .error {
+    margin-top: 4px;
+    color: #dc2626;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  
+  .contador {
+    margin-top: 2px;
+    color: #94a3b8;
+    font-size: 11px;
+    text-align: right;
+  }
+  
+  .campo-error {
+    border: 1px solid #ef4444 !important;
+    background-color: #fef2f2 !important;
+  }
+  
+  .campo-error:focus {
+    outline: none;
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
+  }
+  
+  /* =========================================================
+     BOTONES DE OPERACIÓN
+  ========================================================= */
+  .botones-operacion {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+  }
+  
+  .botones-operacion button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid #abc795;
+    border-radius: 6px;
+    cursor: pointer;
+    background-color: #c5e0b3;
+    color: #2b421e;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    transition: all 0.2s ease;
+  }
+  
+  .botones-operacion button .material-symbols-outlined {
+    font-size: 18px;
+  }
+  
+  .botones-operacion button:hover:not(:disabled) {
+    background-color: #b4d39f;
+    border-color: #96b580;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  }
+  
+  .botones-operacion button:active:not(:disabled) {
+    transform: translateY(0);
+  }
+  
+  .botones-operacion button:disabled {
+    background-color: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #94a3b8;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  
+  .botones-operacion .btn-salir {
+    background-color: #64748b;
+    border-color: #475569;
+    color: white;
+  }
+  
+  .botones-operacion .btn-salir:hover:not(:disabled) {
+    background-color: #475569;
+    border-color: #334155;
+  }
+  
+  /* =========================================================
+     LISTADO Y FILTROS
+  ========================================================= */
+  .departamento-listado {
+    background-color: white;
+    margin-top: 16px;
+    padding: 20px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  }
+  
+  .departamento-listado h2 {
+    margin: 0 0 6px;
+    font-size: 18px;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  
+  .descripcion-listado {
+    font-size: 13px;
+    color: #64748b;
+    margin: 0 0 16px 0;
+  }
+  
+  .filtros-tabla {
+    display: grid;
+    grid-template-columns: 2fr 1fr auto;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  
+  .filtro-grupo {
+    display: flex;
+    flex-direction: column;
+  }
+  
+  .filtro-grupo label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    margin-bottom: 4px;
+  }
+  
+  .filtro-grupo input,
+  .filtro-grupo select {
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+    transition: all 0.2s ease;
+  }
+  
+  .filtro-grupo input:focus,
+  .filtro-grupo select:focus {
+    border-color: #8eb67c;
+    box-shadow: 0 0 0 3px rgba(197, 224, 179, 0.35);
+  }
+  
+  .filtro-acciones {
+    display: flex;
+    align-items: flex-end;
+  }
+  
+  .filtro-acciones button {
+    padding: 8px 16px;
+    background-color: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
     width: 100%;
   }
-}
-
-
-/* =========================================================
-   PANTALLAS PEQUEÑAS
-========================================================= */
-
-@media (max-width: 800px) {
-
-  .departamento-container {
-    width: 98%;
-    margin: 6px auto;
+  
+  .filtro-acciones button:hover {
+    background-color: #e2e8f0;
   }
-
-  .departamento-container .form-header {
-    grid-template-columns: 1fr;
-  }
-
-  .departamento-container .form-header div {
-    border: 1px solid #d8d8d8;
-    padding: 6px 9px;
-  }
-
-  .departamento-formulario {
-    padding: 12px;
-  }
-
-  .departamento-formulario form {
-    grid-template-columns: 1fr;
-  }
-
-  .departamento-container .botones-navegacion {
-    flex-wrap: wrap;
-  }
-
-  .departamento-container .botones-operacion {
-    flex-wrap: wrap;
-  }
-
-  .departamento-container .botones-operacion button {
-    flex: 1;
-    min-width: 100px;
-  }
-}
-
-
-/* ============================================================
-   IMPRESIÓN
-   Reporte de departamentos
-   ============================================================ */
-
-@media print {
-
-  /* Mantener colores y fondos al imprimir */
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  /* Configuración general de la página */
-  @page {
-    size: A4;
-    margin: 18mm;
-  }
-
-  body {
-    background: white !important;
-    font-family: "Segoe UI", Arial, sans-serif !important;
-    color: #222 !important;
-  }
-
-  /* Contenedor principal */
-  .departamento-container {
-    width: 100% !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: white !important;
-    box-shadow: none !important;
-    border: none !important;
-  }
-
-  /* Ocultar elementos que no pertenecen al reporte */
-  .departamento-container .form-header,
-  .departamento-container .departamento-formulario,
-  .departamento-container .botones-navegacion,
-  .departamento-container .botones-operacion {
-    display: none !important;
-  }
-
-  /* ==========================================================
-     ENCABEZADO DEL REPORTE
-     ========================================================== */
-
-  .departamento-listado {
-    display: block !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: white !important;
-    box-shadow: none !important;
-    border: none !important;
-  }
-
-  .departamento-listado h2 {
-    margin: 0 0 6px 0 !important;
-    padding: 10px 0 !important;
-
-    text-align: center !important;
-
-    background: #c5e0b3 !important;
-    color: #222 !important;
-
-    border: 1px solid #9fbd91 !important;
-    border-radius: 6px !important;
-
-    font-size: 20px !important;
-    font-weight: 700 !important;
-  }
-
-  .descripcion-listado {
-    margin: 8px 0 18px 0 !important;
-
-    text-align: center !important;
-
-    color: #555 !important;
-    font-size: 12px !important;
-  }
-
-  /* ==========================================================
+  
+  /* =========================================================
      TABLA
-     ========================================================== */
-
-  .tabla-contenedor {
-    width: 100% !important;
-    overflow: visible !important;
+  ========================================================= */
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    overflow: hidden;
   }
-
-  .departamento-listado table {
-    width: 100% !important;
-
-    border-collapse: collapse !important;
-    border-spacing: 0 !important;
-
-    font-size: 12px !important;
+  
+  table th, table td {
+    border-right: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 13px;
   }
-
-  /* Encabezado de la tabla */
-  .departamento-listado th {
-    background: #c5e0b3 !important;
-    color: #222 !important;
-
-    border: 1px solid #8fae80 !important;
-
-    padding: 9px 8px !important;
-
-    text-align: center !important;
-
-    font-weight: 700 !important;
+  
+  table th:last-child, table td:last-child {
+    border-right: none;
   }
-
-  /* Celdas */
-  .departamento-listado td {
-    border: 1px solid #bdbdbd !important;
-
-    padding: 8px !important;
-
-    color: #222 !important;
-
-    background: white !important;
+  
+  table tbody tr:last-child td {
+    border-bottom: none;
   }
-
-  /* Centrar columnas numéricas y código */
-  .departamento-listado th:first-child,
-  .departamento-listado td:first-child {
-    text-align: center !important;
+  
+  table th {
+    background-color: #f8fafc;
+    color: #334155;
+    font-weight: 600;
   }
-
-  .departamento-listado th:nth-child(2),
-  .departamento-listado td:nth-child(2) {
-    text-align: center !important;
+  
+  tbody tr {
+    cursor: pointer;
+    background-color: white;
+    transition: background-color 0.2s ease;
   }
-
-  /* Estado */
-  .estado-activo {
-    color: #2e7d32 !important;
-    font-weight: 700 !important;
+  
+  tbody tr:hover {
+    background-color: #f1f5f9;
   }
-
-  .estado-inactivo {
-    color: #c62828 !important;
-    font-weight: 700 !important;
-  }
-
-  /* ==========================================================
-     FILA SELECCIONADA
-     En impresión no queremos que dependa de cuál
-     estaba seleccionada en pantalla.
-     ========================================================== */
-
+  
   .fila-seleccionada {
-    background: white !important;
-    color: #222 !important;
+    background-color: #f0fdf4 !important;
   }
-
+  
   .fila-seleccionada td {
-    background: white !important;
-    color: #222 !important;
+    color: #166534;
+    font-weight: 600;
   }
-
-  /* ==========================================================
-     EVITAR CORTES FEOS DE LA TABLA
-     ========================================================== */
-
-  .departamento-listado table,
-  .departamento-listado tr {
-    page-break-inside: avoid !important;
+  
+  /* =========================================================
+     NAVEGACIÓN (DEBAJO DE LA TABLA)
+  ========================================================= */
+  .navegacion-botones {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
   }
-
-}
+  
+  .navegacion-botones button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    background-color: white;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  
+  .navegacion-botones button:hover {
+    background-color: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+  }
+  
+  /* BADGES DE ESTADO */
+  .estado-activo {
+    background-color: #dcfce7;
+    color: #166534;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid #bbf7d0;
+    display: inline-block;
+  }
+  
+  .estado-inactivo {
+    background-color: #fee2e2;
+    color: #991b1b;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid #fecaca;
+    display: inline-block;
+  }
+  
+  /* =========================================================
+     IMPRESIÓN
+  ========================================================= */
+  @media print {
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    @page { size: A4; margin: 18mm; }
+    body { background-color: white !important; }
+    
+    .departamento-container {
+      width: 100% !important; margin: 0 !important; padding: 0 !important; border: none !important;
+    }
+    .departamento-container .form-header,
+    .departamento-container .departamento-formulario,
+    .departamento-container .botones-operacion,
+    .filtros-tabla,
+    .navegacion-botones,
+    .descripcion-listado {
+      display: none !important;
+    }
+    
+    .departamento-listado {
+      border: none !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important;
+    }
+    .departamento-listado h2 {
+      text-align: center !important; background-color: #c5e0b3 !important; border: 1px solid #9fbd91 !important;
+      padding: 10px !important; border-radius: 6px !important; color: #222 !important; margin-bottom: 12px !important;
+    }
+    .departamento-listado table { border: 1px solid #8fae80 !important; }
+    .departamento-listado table th { background-color: #c5e0b3 !important; color: #222 !important; border: 1px solid #8fae80 !important; text-align: center !important; }
+    .departamento-listado table td { border: 1px solid #bdbdbd !important; color: #222 !important; }
+    .departamento-listado table th:first-child, .departamento-listado table td:first-child { text-align: center !important; }
+    
+    .estado-activo { color: #166534 !important; background: transparent !important; border: none !important; padding: 0 !important; }
+    .estado-inactivo { color: #991b1b !important; background: transparent !important; border: none !important; padding: 0 !important; }
+    
+    .fila-seleccionada, .fila-seleccionada td { background-color: white !important; color: #333 !important; font-weight: normal !important; }
+    .departamento-listado table, .departamento-listado tr { page-break-inside: avoid !important; }
+  }
+  
+  @media (max-width: 700px) {
+    .form-header { grid-template-columns: 1fr 1fr; }
+    .botones-operacion button { flex: 1; min-width: 120px; justify-content: center; }
+    .filtros-tabla { grid-template-columns: 1fr; }
+    .navegacion-botones { flex-wrap: wrap; }
+    .navegacion-botones button { flex: 1; justify-content: center; }
+  }
+  @media (max-width: 500px) {
+    .form-header { grid-template-columns: 1fr; }
+  }

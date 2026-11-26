@@ -1,343 +1,198 @@
-
-/* =========================
-   ESTILO GENERAL
-   ========================= */
-
+/* =========================================================
+   ESTILO GENERAL Y LAYOUT
+   ========================================================= */
 .App {
   min-height: 100vh;
+  background-color: #f8fafc;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-
-/* =========================
-   ENCABEZADO
-   ========================= */
-
+/* =========================================================
+   ENCABEZADO GLOBAL (TOPBAR)
+   ========================================================= */
 header {
-  background: #c5e0b3;
-  padding: 20px;
-  text-align: center;
-  border-bottom: 1px solid #b3d49e;
+  background: white;
+  padding: 16px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  border-top: 4px solid #c5e0b3;
 }
 
 header h1 {
   margin: 0;
-  color: #333;
-  font-size: 28px;
+  color: #0f172a;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
 }
 
 header p {
-  margin: 8px 0 0;
-  color: #555;
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
 }
 
-
-/* =========================
-   BARRA DE NAVEGACIÓN
-   ========================= */
-
+/* =========================================================
+   BARRA DE NAVEGACIÓN (BREADCRUMB / CONTROLES)
+   ========================================================= */
 .barra-navegacion {
   max-width: 1100px;
-  margin: 20px auto;
-  padding: 12px 20px;
-
+  margin: 24px auto;
+  padding: 8px 16px;
   background: white;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
-
-
-/* Botones de navegación */
 
 .barra-navegacion button {
   border: none;
   background: transparent;
-
-  padding: 8px 12px;
-
-  color: #555;
-  font-size: 14px;
-  font-weight: bold;
-
+  padding: 8px 14px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   border-radius: 6px;
-
-  transition: 0.2s;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-
-
-/* Efecto al pasar el mouse */
 
 .barra-navegacion button:hover {
-  background: #f0f5eb;
-  color: #52733d;
+  background: #f1f5f9;
+  color: #0f172a;
 }
 
-
-/* Separador */
-
-.barra-navegacion span {
-  color: #aaa;
-  font-size: 20px;
+.barra-navegacion span.separador {
+  color: #cbd5e1;
+  font-size: 16px;
+  user-select: none;
 }
-
-
-/* Elemento actual */
 
 .barra-navegacion strong {
-  color: #333;
-  font-size: 14px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 14px;
+  background: #f8fafc;
+  border-radius: 6px;
 }
 
-
-/* =========================
-   MENÚ PRINCIPAL
-   ========================= */
-
-.menu-principal {
-  max-width: 1100px;
-  margin: 40px auto;
-  padding: 30px;
-}
-
-.menu-principal h2 {
-  margin-bottom: 5px;
-  color: #333;
-  font-size: 30px;
-}
-
-.subtitulo {
-  color: #777;
-  margin-bottom: 30px;
-}
-
-
-/* =========================
-   TARJETAS DEL MENÚ
-   ========================= */
-
-.menu-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-
-.menu-opcion {
-  background: white;
-  border: 1px solid #ddd;
-  border-radius: 12px;
-
-  padding: 25px 20px;
-  min-height: 160px;
-
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-
-  cursor: pointer;
-
-  transition: 0.2s;
-}
-
-.menu-opcion:hover {
-  transform: translateY(-4px);
-  border-color: #9bbb59;
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.10);
-}
-
-.menu-opcion .icono {
-  font-size: 38px;
-  margin-bottom: 12px;
-}
-
-.menu-opcion span:not(.icono) {
-  font-size: 19px;
-  font-weight: bold;
-  color: #333;
-}
-
-.menu-opcion small {
-  margin-top: 8px;
-  color: #777;
-  text-align: center;
-}
-
-
-/* =========================
-   SUBMÓDULOS
-   ========================= */
-
+/* =========================================================
+   SUBMÓDULOS (VISTA INTERNA)
+   ========================================================= */
 .submodulo-container {
-  max-width: 1000px;
-  margin: 40px auto;
-  padding: 30px;
+  max-width: 1100px;
+  margin: 30px auto;
+  padding: 0 20px;
 }
 
 .submodulo-container h2 {
-  margin-bottom: 8px;
-  color: #333;
+  margin: 0 0 4px;
+  color: #0f172a;
+  font-size: 22px;
+  letter-spacing: -0.3px;
 }
 
 .submodulo-container > p {
-  color: #777;
+  color: #64748b;
   margin-bottom: 30px;
+  font-size: 14px;
 }
-
-
-/* Tarjetas de los submódulos */
 
 .submodulo-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 24px;
 }
 
-
 .submodulo-grid button {
-  min-height: 180px;
-
-  padding: 25px;
-
   background: white;
-  border: 1px solid #ddd;
+  border: 1px solid #e2e8f0;
   border-radius: 12px;
-
+  padding: 32px 24px;
+  min-height: 160px;
   cursor: pointer;
-
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-
-  font-size: 40px;
-
-  transition: 0.2s;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
 }
-
 
 .submodulo-grid button:hover {
   transform: translateY(-4px);
-
-  border-color: #9bbb59;
-
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.10);
+  border-color: #a9c99a;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.025);
 }
 
-
-/* Icono */
-
-.submodulo-grid button span {
+/* Íconos de Submódulos */
+.submodulo-grid button .material-symbols-outlined {
   font-size: 38px;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+  color: #475569;
+  transition: color 0.3s ease;
 }
 
-
-/* Nombre del submódulo */
+.submodulo-grid button:hover .material-symbols-outlined {
+  color: #446b2e;
+}
 
 .submodulo-grid button strong {
-  font-size: 20px;
-  color: #333;
+  font-size: 16px;
+  color: #1e293b;
+  margin-bottom: 6px;
 }
-
-
-/* Descripción */
 
 .submodulo-grid button small {
-  margin-top: 8px;
-  font-size: 14px;
-  color: #777;
+  font-size: 13px;
+  color: #64748b;
   text-align: center;
+  line-height: 1.4;
 }
 
-
-/* =========================
-   MÓDULO PRÓXIMAMENTE
-   ========================= */
-
+/* =========================================================
+   MÓDULO PRÓXIMAMENTE (Si aún lo usas fuera del dashboard)
+   ========================================================= */
 .proximamente {
-  max-width: 600px;
-
-  margin: 80px auto;
-  padding: 50px 30px;
-
+  max-width: 500px;
+  margin: 60px auto;
+  padding: 40px;
   background: white;
-  border: 1px solid #ddd;
-  border-radius: 12px;
-
+  border: 1px dashed #cbd5e1;
+  border-radius: 16px;
   text-align: center;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);
 }
 
-
-.proximamente-icono {
-  font-size: 60px;
-  margin-bottom: 20px;
-}
-
-
-.proximamente h2 {
-  color: #333;
-}
-
-
-.proximamente p {
-  color: #777;
-  margin-bottom: 25px;
-}
-
-
-.proximamente button {
-  padding: 12px 20px;
-
-  border: none;
-  border-radius: 6px;
-
-  background: #c5e0b3;
-
-  font-weight: bold;
-
-  cursor: pointer;
-}
-
-
-.proximamente button:hover {
-  background: #b3d49e;
-}
-
-
-/* =========================
-   RESPONSIVE
-   ========================= */
-
+/* =========================================================
+   RESPONSIVE GLOBAL
+   ========================================================= */
 @media (max-width: 800px) {
-
-  .menu-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .submodulo-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-
 }
-
 
 @media (max-width: 500px) {
-
-  .menu-grid {
-    grid-template-columns: 1fr;
+  header {
+    padding: 16px;
   }
-
+  .barra-navegacion {
+    margin: 16px;
+    flex-wrap: wrap;
+  }
   .submodulo-grid {
     grid-template-columns: 1fr;
   }
-
-  .barra-navegacion {
-    margin: 10px;
-    flex-wrap: wrap;
-  }
-
 }

@@ -1,253 +1,365 @@
+/* =========================================================
+   CONTENEDOR PRINCIPAL
+========================================================= */
 .cliente-container {
-
-  width: 90%;
-
-  max-width: 1200px;
-
-  margin: 40px auto;
-
-  padding: 25px;
-
-  background: white;
-
-  border-radius: 10px;
-
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
-
+  width: 95%;
+  max-width: 1200px; /* Reducido para asemejarse al empleado */
+  margin: 20px auto; /* Más compacto arriba y abajo */
+  padding: 20px 25px; /* Padding reducido */
+  background-color: #ffffff;
+  border-radius: 8px; /* Bordes más sutiles */
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12); /* Sombra estándar */
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
+/* =========================================================
+   ENCABEZADO
+========================================================= */
 .cliente-container .form-header {
-
   display: grid;
-
   grid-template-columns: 2fr 1.5fr 1fr 1fr;
-
   gap: 15px;
-
-  background: #C5E0B3;
-
-  padding: 18px;
-
+  background-color: #C5E0B3;
+  padding: 15px 20px; /* Más estrecho */
   border-radius: 8px;
-
-  margin-bottom: 25px;
-
+  margin-bottom: 25px; /* Menor espacio inferior */
+  color: #333;
 }
 
 .cliente-container .form-header div {
-
-  border-right: 1px solid #999;
-
-  padding-right: 10px;
-
+  border-right: 1.5px solid #9db58d;
+  padding-right: 15px;
 }
 
 .cliente-container .form-header div:last-child {
-
   border-right: none;
+}
 
+.cliente-container .form-header strong {
+  display: block;
+  font-size: 13px; /* Letra un poco más pequeña */
+  color: #2c4021;
+  text-transform: uppercase;
+  margin-bottom: 3px; /* Compacto */
 }
 
 .cliente-container .form-header p {
-
-  margin: 6px 0 0;
-
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
 }
 
-.cliente-formulario {
-
-  padding: 10px 20px;
-
+/* =========================================================
+   FORMULARIO Y CAMPOS
+========================================================= */
+.cliente-formulario h2 {
+  margin-bottom: 15px;
+  color: #333;
+  font-size: 20px; /* Tamaño intermedio */
+  border-bottom: 2px solid #C5E0B3;
+  padding-bottom: 8px;
 }
 
-.cliente-formulario form {
-
+.campos-grid {
   display: grid;
-
-  grid-template-columns: repeat(2, 1fr);
-
-  gap: 20px;
-
+  grid-template-columns: repeat(3, 1fr); /* 3 columnas para compactar */
+  gap: 15px 20px; /* Menos espacio entre filas, más entre columnas */
 }
 
 .cliente-container .campo {
-
   display: flex;
-
   flex-direction: column;
-
 }
 
 .cliente-container .campo label {
-
-  font-weight: bold;
-
-  margin-bottom: 7px;
-
+  font-weight: 600;
+  margin-bottom: 5px; /* Compactado */
+  font-size: 13px; /* Reducido para ganar espacio */
+  color: #444;
 }
 
 .cliente-container .campo input,
-
 .cliente-container .campo select {
-
-  padding: 11px;
-
-  border: 1px solid #aaa;
-
+  padding: 8px 10px; /* Padding más compacto como Empleado */
+  border: 1px solid #ccc;
   border-radius: 5px;
-
-  font-size: 15px;
-
+  font-size: 14px;
+  background-color: #fcfcfc;
+  transition: border-color 0.3s, box-shadow 0.3s;
 }
 
-.cliente-container .campo-ancho {
-
-  grid-column: span 2;
-
+.cliente-container .campo input:focus,
+.cliente-container .campo select:focus {
+  border-color: #8ab870;
+  box-shadow: 0 0 0 3px rgba(197, 224, 179, 0.4);
+  outline: none;
 }
 
-.cliente-container .mensaje {
+.cliente-container .campo input:disabled,
+.cliente-container .campo select:disabled {
+  background-color: #f1f1f1;
+  color: #888;
+  cursor: not-allowed;
+}
 
-  color: #777;
-
-  margin-top: 5px;
-
+/* Estados de error y validación */
+.cliente-container .campo-error {
+  border-color: #d32f2f !important;
+  background-color: #fffafa !important;
 }
 
 .cliente-container .error {
-
-  color: #c62828;
-
-  font-weight: bold;
-
-  margin-top: 5px;
-
+  color: #d32f2f;
+  font-size: 12px; /* Más pequeño para que no estorbe */
+  font-weight: 600;
+  margin-top: 4px;
 }
 
 .cliente-container .contador {
-
-  color: #777;
-
+  color: #888;
   text-align: right;
-
-  margin-top: 5px;
-
+  font-size: 11px;
+  margin-top: 3px;
 }
 
-.cliente-container .botones-navegacion,
-
-.cliente-container .botones-operacion {
-
+/* =========================================================
+   BOTONES Y ACCIONES
+========================================================= */
+.cliente-container .botones-operacion,
+.cliente-container .botones-navegacion {
   display: flex;
-
   justify-content: center;
-
   flex-wrap: wrap;
-
-  gap: 10px;
-
-  margin-top: 25px;
-
+  gap: 10px; /* Reducido */
+  margin-top: 25px; /* Reducido */
 }
 
 .cliente-container button {
-
-  padding: 10px 16px;
-
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 15px; /* Botones más compactos */
   border: none;
-
   border-radius: 5px;
-
   cursor: pointer;
-
-  background: #C5E0B3;
-
+  background-color: #C5E0B3;
+  color: #2c4021;
   font-weight: bold;
-
+  font-size: 13px;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 
-.cliente-container button:hover {
+.cliente-container button .material-symbols-outlined {
+  font-size: 18px; /* Iconos un poco más pequeños */
+}
 
-  opacity: 0.8;
+.cliente-container button:hover:not(:disabled) {
+  background-color: #b0c9a0;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+}
 
+.cliente-container button:disabled {
+  background-color: #e0e0e0;
+  color: #a0a0a0;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .cliente-container .btn-salir {
-
-  background: #d88;
-
+  background-color: #ffcdd2;
+  color: #c62828;
 }
 
+.cliente-container .btn-salir:hover:not(:disabled) {
+  background-color: #ef9a9a;
+}
+
+/* =========================================================
+   LISTADO Y FILTROS
+========================================================= */
 .cliente-listado {
-
   margin-top: 30px;
+  border-top: 2px dashed #ddd;
+  padding-top: 20px;
+}
 
+.listado-header h2 {
+  margin: 0 0 5px 0;
+  color: #333;
+  font-size: 18px;
+}
+
+.descripcion-listado {
+  color: #666;
+  margin: 0 0 15px 0;
+  font-size: 13px;
+}
+
+/* Barra de Búsqueda y Filtros */
+.filtros-tabla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px; /* Compactado */
+  background-color: #f8f9fa;
+  padding: 15px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  align-items: flex-end;
+  border: 1px solid #eaeaea;
+}
+
+.filtro-grupo {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 150px; /* Reducido para que quepan mejor */
+}
+
+.filtro-grupo label {
+  font-size: 12px; /* Reducido */
+  font-weight: bold;
+  color: #555;
+  margin-bottom: 5px;
+}
+
+.filtro-grupo input,
+.filtro-grupo select {
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  font-size: 13px;
+}
+
+.filtro-acciones button {
+  padding: 8px 15px;
+  background-color: #e0e0e0;
+  color: #333;
+  height: 36px;
+  font-size: 13px;
+}
+
+.filtro-acciones button:hover {
+  background-color: #d0d0d0;
+}
+
+/* =========================================================
+   TABLA DE REGISTROS
+========================================================= */
+.tabla-contenedor {
+  width: 100%;
   overflow-x: auto;
-
+  border-radius: 5px;
+  box-shadow: 0 0 8px rgba(0,0,0,0.05);
 }
 
 .cliente-listado table {
-
   width: 100%;
-
   border-collapse: collapse;
-
+  white-space: nowrap;
 }
 
 .cliente-listado th,
-
 .cliente-listado td {
-
-  padding: 12px;
-
-  border: 1px solid #ccc;
-
+  padding: 10px 12px; /* Padding más estrecho */
+  border-bottom: 1px solid #eee;
   text-align: left;
-
+  font-size: 13px; /* Letra más pequeña */
 }
 
 .cliente-listado th {
-
-  background: #C5E0B3;
-
+  background-color: #C5E0B3;
+  color: #2c4021;
+  font-weight: bold;
+  position: sticky;
+  top: 0;
 }
 
 .cliente-listado tbody tr {
-
   cursor: pointer;
-
+  transition: background-color 0.2s;
 }
 
 .cliente-listado tbody tr:hover {
-
-  background: #f1f1f1;
-
+  background-color: #f9f9f9;
 }
 
 .cliente-listado .fila-seleccionada {
-
-  background: #e2efd9;
-
+  background-color: #e2efd9 !important;
+  border-left: 3px solid #8ab870;
 }
 
-@media (max-width: 800px) {
+.lista-vacia {
+  text-align: center;
+  padding: 30px 15px;
+  background-color: #f8f9fa;
+  border-radius: 5px;
+  border: 1px dashed #ccc;
+  color: #666;
+}
 
+.lista-vacia p {
+  font-size: 16px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+/* =========================================================
+   RESPONSIVO (MÓVILES Y TABLETS)
+========================================================= */
+@media (max-width: 1024px) {
+  .campos-grid {
+    grid-template-columns: repeat(2, 1fr); /* Pasa a 2 columnas en pantallas medianas */
+  }
   .cliente-container .form-header {
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+  }
+  .cliente-container .form-header div {
+    border-right: none;
+    border-bottom: 1px solid #9db58d;
+    padding-bottom: 10px;
+  }
+  .cliente-container .form-header div:nth-last-child(-n+2) {
+    border-bottom: none;
+  }
+}
 
+@media (max-width: 768px) {
+  .cliente-container {
+    width: 100%;
+    margin: 10px auto;
+    padding: 15px;
+    border-radius: 0;
+  }
+  
+  .cliente-container .form-header {
     grid-template-columns: 1fr;
-
   }
 
-  .cliente-formulario form {
-
-    grid-template-columns: 1fr;
-
+  .cliente-container .form-header div {
+    border-bottom: 1px solid #9db58d;
+    padding-bottom: 10px;
   }
 
-  .cliente-container .campo-ancho {
-
-    grid-column: span 1;
-
+  .cliente-container .form-header div:last-child {
+    border-bottom: none;
   }
 
+  .campos-grid {
+    grid-template-columns: 1fr; /* 1 columna en teléfonos */
+  }
+
+  .filtros-tabla {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cliente-container .botones-operacion button,
+  .cliente-container .botones-navegacion button {
+    flex: 1 1 100%;
+  }
 }

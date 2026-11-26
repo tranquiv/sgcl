@@ -1,68 +1,76 @@
-
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import "./Empleado.css";
 
 function Empleado({
-  empleados,
+  empleados = [],
   setEmpleados,
-  roles,
-  distritos,
+  empresas = [],
+  roles = [],
+  areas = [],
+  distritos = [],
   onVolver,
 }) {
-  // =========================
+  // =====================================================
   // DATOS DEL FORMULARIO
-  // =========================
-
-  // IMPORTANTE:
-  // "codigo" representa la CÉDULA del empleado
-  // dentro de la base de datos.
+  // =====================================================
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
   const [telefono, setTelefono] = useState("");
-
-  const [esAdministrador, setEsAdministrador] =
-    useState("No");
-
+  const [direccion, setDireccion] = useState("");
+  const [distrito, setDistrito] = useState("");
+  const [fechaNacimiento, setFechaNacimiento] = useState("");
+  const [fechaContratacion, setFechaContratacion] = useState("");
+  const [empresa, setEmpresa] = useState("");
+  const [rol, setRol] = useState("");
+  const [area, setArea] = useState("");
+  const [esUsuario, setEsUsuario] = useState("No");
   const [usuario, setUsuario] = useState("");
   const [contrasena, setContrasena] = useState("");
 
-  const [rol, setRol] = useState("");
-  const [direccion, setDireccion] = useState("");
-  const [distrito, setDistrito] = useState("");
-
-  // =========================
-  // CONTROL DEL FORMULARIO
-  // =========================
-
-  const [modo, setModo] = useState("consulta");
   const [indiceActual, setIndiceActual] = useState(-1);
-  const [codigoOriginal, setCodigoOriginal] =
-    useState("");
+  const [codigoOriginal, setCodigoOriginal] = useState("");
+  const [modo, setModo] = useState("consulta");
+  const [errores, setErrores] = useState({});
 
-  // =========================
+  // =====================================================
+  // FILTROS DE BÚSQUEDA
+  // =====================================================
+  const [busquedaTexto, setBusquedaTexto] = useState("");
+  const [filtroEmpresa, setFiltroEmpresa] = useState("TODOS");
+  const [filtroUsuario, setFiltroUsuario] = useState("TODOS");
+  const [filtroRol, setFiltroRol] = useState("TODOS");
+  const [filtroArea, setFiltroArea] = useState("TODOS");
+  const [filtroDistrito, setFiltroDistrito] = useState("TODOS");
+
+  const limpiarFiltros = () => {
+    setBusquedaTexto("");
+    setFiltroEmpresa("TODOS");
+    setFiltroUsuario("TODOS");
+    setFiltroRol("TODOS");
+    setFiltroArea("TODOS");
+    setFiltroDistrito("TODOS");
+  };
+
+  // =====================================================
   // REFERENCIAS
-  // =========================
-
+  // =====================================================
   const codigoRef = useRef(null);
   const nombreRef = useRef(null);
   const apellidoRef = useRef(null);
   const telefonoRef = useRef(null);
-  const esAdministradorRef = useRef(null);
-  const usuarioRef = useRef(null);
-  const contrasenaRef = useRef(null);
-  const rolRef = useRef(null);
   const direccionRef = useRef(null);
   const distritoRef = useRef(null);
+  const fechaNacimientoRef = useRef(null);
+  const fechaContratacionRef = useRef(null);
+  const empresaRef = useRef(null);
+  const rolRef = useRef(null);
+  const areaRef = useRef(null);
+  const esUsuarioRef = useRef(null);
+  const usuarioRef = useRef(null);
+  const contrasenaRef = useRef(null);
 
-  // =========================
-  // FECHA Y HORA
-  // =========================
-
-  const [fecha] = useState(
-    new Date().toLocaleDateString("es-PY")
-  );
-
+  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
   const [hora] = useState(
     new Date().toLocaleTimeString("es-PY", {
       hour: "2-digit",
@@ -70,443 +78,449 @@ function Empleado({
     })
   );
 
-  const formularioActivo =
-    modo === "nuevo" || modo === "editar";
+  const formularioActivo = modo === "nuevo" || modo === "editar";
 
-  // =========================
-  // VALIDACIONES DE EXISTENCIA
-  // =========================
-
-  const codigoExiste = empleados.some(
-    (empleado, index) =>
-      String(empleado.codigo || "") === codigo &&
-      index !== indiceActual
-  );
-
-  const rolExiste = roles.some(
-    (r) => String(r.codigo) === String(rol)
-  );
-
-  const distritoExiste = distritos.some(
-    (d) =>
-      String(d.codigo) === String(distrito)
-  );
-
-  // =========================
-  // VALIDACIONES DE CAMPOS
-  // =========================
-
-  const codigoValido =
-    codigo.trim() !== "" &&
-    /^\d+$/.test(codigo) &&
-    codigo.length <= 10 &&
-    !codigoExiste;
-
-  const nombreValido =
-    nombre.trim() !== "";
-
-  const apellidoValido =
-    apellido.trim() !== "";
-
-  const telefonoValido =
-    telefono.trim() !== "";
-
-  const esAdministradorValido =
-    esAdministrador === "Sí" ||
-    esAdministrador === "No";
-
-  const usuarioValido =
-    esAdministrador === "No" ||
-    usuario.trim() !== "";
-
-  const contrasenaValida =
-    esAdministrador === "No" ||
-    contrasena.trim() !== "";
-
-  const rolValido =
-    rol !== "" && rolExiste;
-
-  const direccionValida =
-    direccion.trim() !== "";
-
-  const distritoValido =
-    distrito !== "" && distritoExiste;
-
-  // Evita advertencias de variables no utilizadas
-  void codigoValido;
-  void nombreValido;
-  void apellidoValido;
-  void telefonoValido;
-  void usuarioValido;
-  void contrasenaValida;
-  void rolValido;
-  void direccionValida;
-  void distritoValido;
-
-  // =========================
-  // OBTENER REFERENCIA
-  // =========================
-
-  const obtenerRefCampo = (campo) => {
-    const referencias = {
-      codigo: codigoRef,
-      nombre: nombreRef,
-      apellido: apellidoRef,
-      telefono: telefonoRef,
-      esAdministrador: esAdministradorRef,
-      usuario: usuarioRef,
-      contrasena: contrasenaRef,
-      rol: rolRef,
-      direccion: direccionRef,
-      distrito: distritoRef,
+  // Carga inicial desde la API de Node.js
+  useEffect(() => {
+    const obtenerEmpleados = async () => {
+      try {
+        const res = await fetch("http://localhost:5000/api/empleados");
+        if (res.ok) {
+          const data = await res.json();
+          setEmpleados(data);
+        }
+      } catch (err) {
+        console.error("Error al obtener empleados:", err);
+      }
     };
+    obtenerEmpleados();
+  }, [setEmpleados]);
 
-    return referencias[campo];
-  };
+  // =====================================================
+  // VALIDACIONES BÁSICAS Y AUXILIARES
+  // =====================================================
 
-  // =========================
-  // MANTENER FOCO
-  // =========================
-
-  const mantenerFoco = (ref) => {
-    setTimeout(() => {
-      ref?.current?.focus();
-    }, 0);
-  };
-
-  // =========================
-  // OBTENER CAMPO ACTUAL
-  // =========================
-
-  const obtenerCampoActual = () => {
-    const activo = document.activeElement;
-
-    if (activo === codigoRef.current) {
-      return {
-        campo: "codigo",
-        ref: codigoRef,
-      };
-    }
-
-    if (activo === nombreRef.current) {
-      return {
-        campo: "nombre",
-        ref: nombreRef,
-      };
-    }
-
-    if (activo === apellidoRef.current) {
-      return {
-        campo: "apellido",
-        ref: apellidoRef,
-      };
-    }
-
-    if (activo === telefonoRef.current) {
-      return {
-        campo: "telefono",
-        ref: telefonoRef,
-      };
-    }
-
-    if (activo === esAdministradorRef.current) {
-      return {
-        campo: "esAdministrador",
-        ref: esAdministradorRef,
-      };
-    }
-
-    if (activo === usuarioRef.current) {
-      return {
-        campo: "usuario",
-        ref: usuarioRef,
-      };
-    }
-
-    if (activo === contrasenaRef.current) {
-      return {
-        campo: "contrasena",
-        ref: contrasenaRef,
-      };
-    }
-
-    if (activo === rolRef.current) {
-      return {
-        campo: "rol",
-        ref: rolRef,
-      };
-    }
-
-    if (activo === direccionRef.current) {
-      return {
-        campo: "direccion",
-        ref: direccionRef,
-      };
-    }
-
-    if (activo === distritoRef.current) {
-      return {
-        campo: "distrito",
-        ref: distritoRef,
-      };
-    }
-
-    return null;
-  };
-
-  // =========================
-  // VALIDAR CAMPO
-  // =========================
-
-  const validarCampo = (campo) => {
-    switch (campo) {
-      case "codigo":
-        if (codigo.trim() === "") {
-          return "Ingrese la cédula.";
-        }
-
-        if (
-          !/^\d+$/.test(codigo) ||
-          codigo.length < 1 ||
-          codigo.length > 10
-        ) {
-          return "La cédula debe contener únicamente números y tener hasta 10 dígitos.";
-        }
-
-        if (codigoExiste) {
-          return `La cédula "${codigo}" ya está registrada.`;
-        }
-
-        return null;
-
-      case "nombre":
-        if (nombre.trim() === "") {
-          return "Ingrese el nombre.";
-        }
-
-        return null;
-
-      case "apellido":
-        if (apellido.trim() === "") {
-          return "Ingrese el apellido.";
-        }
-
-        return null;
-
-      case "telefono":
-        if (telefono.trim() === "") {
-          return "Ingrese el teléfono.";
-        }
-
-        return null;
-
-      case "esAdministrador":
-        if (!esAdministradorValido) {
-          return "Seleccione si el empleado es administrador.";
-        }
-
-        return null;
-
-      case "usuario":
-        if (
-          esAdministrador === "Sí" &&
-          usuario.trim() === ""
-        ) {
-          return "Ingrese el usuario del administrador.";
-        }
-
-        return null;
-
-      case "contrasena":
-        if (
-          esAdministrador === "Sí" &&
-          contrasena.trim() === ""
-        ) {
-          return "Ingrese la contraseña del administrador.";
-        }
-
-        return null;
-
-      case "rol":
-        if (rol === "") {
-          return "Seleccione el rol.";
-        }
-
-        if (!rolExiste) {
-          return "El rol seleccionado no existe.";
-        }
-
-        return null;
-
-      case "direccion":
-        if (direccion.trim() === "") {
-          return "Ingrese la dirección.";
-        }
-
-        return null;
-
-      case "distrito":
-        if (distrito === "") {
-          return "Seleccione el distrito.";
-        }
-
-        if (!distritoExiste) {
-          return "El distrito seleccionado no existe.";
-        }
-
-        return null;
-
-      default:
-        return null;
-    }
-  };
-
-  // =========================
-  // BLOQUEAR CAMBIO DE CAMPO
-  // =========================
-
-  const bloquearCambioDeCampo = (e) => {
-    if (!formularioActivo) {
-      return;
-    }
-
-    // Si el clic es dentro del mismo campo,
-    // permite continuar interactuando normalmente.
-    if (
-      e.currentTarget.contains(
-        document.activeElement
-      )
-    ) {
-      return;
-    }
-
-    const campoActual =
-      obtenerCampoActual();
-
-    if (!campoActual) {
-      return;
-    }
-
-    const mensaje = validarCampo(
-      campoActual.campo
+  const codigoExiste = (valor, excluirIndice = -1) => {
+    return empleados.some(
+      (emp, index) =>
+        index !== excluirIndice &&
+        String(emp.codigo || "").trim() === String(valor || "").trim()
     );
-
-    if (mensaje) {
-      e.preventDefault();
-      e.stopPropagation();
-
-      alert(mensaje);
-
-      mantenerFoco(campoActual.ref);
-    }
   };
 
-  // =========================
-  // MANEJAR TECLADO
-  // =========================
-
-  const manejarTecla = (
-    e,
-    campoActual,
-    siguienteCampo
-  ) => {
-    if (
-      e.key !== "Tab" &&
-      e.key !== "Enter"
-    ) {
-      return;
-    }
-
-    if (!formularioActivo) {
-      return;
-    }
-
-    const mensaje =
-      validarCampo(campoActual);
-
-    if (mensaje) {
-      e.preventDefault();
-
-      alert(mensaje);
-
-      mantenerFoco(
-        obtenerRefCampo(campoActual)
-      );
-
-      return;
-    }
-
-    if (
-      e.key === "Enter" &&
-      siguienteCampo
-    ) {
-      e.preventDefault();
-
-      obtenerRefCampo(
-        siguienteCampo
-      )?.current?.focus();
-    }
+  const empresaExiste = (valor) => {
+    return empresas.some(
+      (e) => String(e.codigo || "").toUpperCase() === String(valor || "").toUpperCase()
+    );
   };
 
-  // =========================
-  // MANEJAR CÉDULA
-  // =========================
+  const rolExiste = (valor) => {
+    return roles.some(
+      (r) => String(r.codigo || "").toUpperCase() === String(valor || "").toUpperCase()
+    );
+  };
+
+  const areaExiste = (valor) => {
+    return areas.some(
+      (a) => String(a.codigo || "").toUpperCase() === String(valor || "").toUpperCase()
+    );
+  };
+
+  const distritoExiste = (valor) => {
+    return distritos.some(
+      (d) => String(d.codigo || "").toUpperCase() === String(valor || "").toUpperCase()
+    );
+  };
+
+  // =====================================================
+  // MANEJADORES DE INPUT Y VALIDACIÓN PASO A PASO
+  // =====================================================
 
   const manejarCodigo = (e) => {
-    const valor =
-      e.target.value.replace(/\D/g, "");
-
-    setCodigo(
-      valor.slice(0, 10)
-    );
-  };
-
-  // =========================
-  // MANEJAR ADMINISTRADOR
-  // =========================
-
-  const manejarAdministrador = (e) => {
-    const valor = e.target.value;
-
-    setEsAdministrador(valor);
-
-    if (valor === "No") {
+    const valor = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setCodigo(valor);
+    if (valor.length < 1) {
+      setNombre("");
+      setApellido("");
+      setTelefono("");
+      setDireccion("");
+      setDistrito("");
+      setFechaNacimiento("");
+      setFechaContratacion("");
+      setEmpresa("");
+      setRol("");
+      setArea("");
+      setEsUsuario("No");
       setUsuario("");
       setContrasena("");
     }
+    setErrores((prev) => ({ ...prev, codigo: "" }));
   };
 
-  // =========================
-  // LIMPIAR FORMULARIO
-  // =========================
+  const manejarEsUsuario = (e) => {
+    const valor = e.target.value;
+    setEsUsuario(valor);
+    if (valor === "No") {
+      setUsuario("");
+      setContrasena("");
+      setErrores((prev) => ({ ...prev, usuario: "", contrasena: "" }));
+    }
+  };
+
+  const validarCodigoParaMover = () => {
+    if (!formularioActivo) return true;
+
+    let mensaje = "";
+    if (!codigo.trim()) {
+      mensaje = "El número de cédula es obligatorio.";
+    } else if (!/^\d+$/.test(codigo) || codigo.length < 1 || codigo.length > 10) {
+      mensaje = "La cédula debe contener únicamente números (hasta 10 dígitos).";
+    } else if (codigoExiste(codigo, indiceActual)) {
+      mensaje = `La cédula "${codigo}" ya se encuentra registrada.`;
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, codigo: mensaje }));
+      setTimeout(() => codigoRef.current?.focus(), 0);
+      return false;
+    }
+
+    setErrores((prev) => ({ ...prev, codigo: "" }));
+    return true;
+  };
+
+  const validarNombreParaMover = () => {
+    if (!formularioActivo) return true;
+    if (!nombre.trim()) {
+      setErrores((prev) => ({ ...prev, nombre: "El nombre es obligatorio." }));
+      setTimeout(() => nombreRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, nombre: "" }));
+    return true;
+  };
+
+  const validarApellidoParaMover = () => {
+    if (!formularioActivo) return true;
+    if (!apellido.trim()) {
+      setErrores((prev) => ({ ...prev, apellido: "El apellido es obligatorio." }));
+      setTimeout(() => apellidoRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, apellido: "" }));
+    return true;
+  };
+
+  const validarTelefonoParaMover = () => {
+    if (!formularioActivo) return true;
+    if (!telefono.trim()) {
+      setErrores((prev) => ({ ...prev, telefono: "El teléfono es obligatorio." }));
+      setTimeout(() => telefonoRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, telefono: "" }));
+    return true;
+  };
+
+  const validarDireccionParaMover = () => {
+    if (!formularioActivo) return true;
+    if (!direccion.trim()) {
+      setErrores((prev) => ({ ...prev, direccion: "La dirección es obligatoria." }));
+      setTimeout(() => direccionRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, direccion: "" }));
+    return true;
+  };
+
+  const validarDistritoParaMover = () => {
+    if (!formularioActivo) return true;
+    let mensaje = "";
+    if (!distrito) {
+      mensaje = "Debe seleccionar un distrito.";
+    } else if (!distritoExiste(distrito)) {
+      mensaje = "El distrito seleccionado no existe.";
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, distrito: mensaje }));
+      setTimeout(() => distritoRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, distrito: "" }));
+    return true;
+  };
+
+  const obtenerFechaLimite18Anios = () => {
+    const hoy = new Date();
+    hoy.setFullYear(hoy.getFullYear() - 18);
+    return hoy;
+  };
+
+  const validarFechaNacimientoParaMover = () => {
+    if (!formularioActivo) return true;
+    let mensaje = "";
+    if (!fechaNacimiento) {
+      mensaje = "La fecha de nacimiento es obligatoria.";
+    } else {
+      const fechaIngresada = new Date(fechaNacimiento);
+      const hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
+
+      const limite18 = obtenerFechaLimite18Anios();
+      limite18.setHours(0, 0, 0, 0);
+
+      if (fechaIngresada > hoy) {
+        mensaje = "La fecha de nacimiento no puede ser una fecha futura.";
+      } else if (fechaIngresada > limite18) {
+        mensaje = "El empleado debe ser mayor de 18 años.";
+      }
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, fechaNacimiento: mensaje }));
+      setTimeout(() => fechaNacimientoRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, fechaNacimiento: "" }));
+    return true;
+  };
+
+  const validarFechaContratacionParaMover = () => {
+    if (!formularioActivo) return true;
+    let mensaje = "";
+    if (!fechaContratacion) {
+      mensaje = "La fecha de contratación es obligatoria.";
+    } else {
+      const fechaIngresada = new Date(fechaContratacion);
+      const hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
+
+      if (fechaIngresada > hoy) {
+        mensaje = "La fecha de contratación no puede ser una fecha futura.";
+      } else if (fechaNacimiento) {
+        const fechaNac = new Date(fechaNacimiento);
+        if (fechaIngresada < fechaNac) {
+          mensaje = "La fecha de contratación no puede ser anterior a la de nacimiento.";
+        }
+      }
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, fechaContratacion: mensaje }));
+      setTimeout(() => fechaContratacionRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, fechaContratacion: "" }));
+    return true;
+  };
+
+  const validarEmpresaParaMover = () => {
+    if (!formularioActivo) return true;
+    let mensaje = "";
+    if (!empresa) {
+      mensaje = "Debe seleccionar una empresa.";
+    } else if (!empresaExiste(empresa)) {
+      mensaje = "La empresa seleccionada no existe.";
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, empresa: mensaje }));
+      setTimeout(() => empresaRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, empresa: "" }));
+    return true;
+  };
+
+  const validarRolParaMover = () => {
+    if (!formularioActivo) return true;
+    let mensaje = "";
+    if (!rol) {
+      mensaje = "Debe seleccionar un rol.";
+    } else if (!rolExiste(rol)) {
+      mensaje = "El rol seleccionado no existe.";
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, rol: mensaje }));
+      setTimeout(() => rolRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, rol: "" }));
+    return true;
+  };
+
+  const validarAreaParaMover = () => {
+    if (!formularioActivo) return true;
+    let mensaje = "";
+    if (!area) {
+      mensaje = "Debe seleccionar un área.";
+    } else if (!areaExiste(area)) {
+      mensaje = "El área seleccionada no existe.";
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, area: mensaje }));
+      setTimeout(() => areaRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, area: "" }));
+    return true;
+  };
+
+  const validarUsuarioParaMover = () => {
+    if (!formularioActivo || esUsuario !== "Sí") return true;
+    if (!usuario.trim()) {
+      setErrores((prev) => ({ ...prev, usuario: "El usuario del sistema es obligatorio." }));
+      setTimeout(() => usuarioRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, usuario: "" }));
+    return true;
+  };
+
+  const validarContrasenaParaMover = () => {
+    if (!formularioActivo || esUsuario !== "Sí") return true;
+    if (!contrasena.trim()) {
+      setErrores((prev) => ({ ...prev, contrasena: "La contraseña es obligatoria." }));
+      setTimeout(() => contrasenaRef.current?.focus(), 0);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, contrasena: "" }));
+    return true;
+  };
+
+  // =====================================================
+  // CONTROL DE CLICS (ONMOUSEDOWN) E INTERCEPCIÓN EN CASCADA
+  // =====================================================
+
+  const manejarIntentoNombre = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoApellido = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoTelefono = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoDireccion = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoDistrito = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoFechaNacimiento = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoFechaContratacion = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover() || !validarFechaNacimientoParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoEmpresa = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaContratacionParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoRol = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaContratacionParaMover() || !validarEmpresaParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoArea = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaContratacionParaMover() || !validarEmpresaParaMover() || !validarRolParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoEsUsuario = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaContratacionParaMover() || !validarEmpresaParaMover() || !validarRolParaMover() || !validarAreaParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoUsuario = (e) => {
+    if (!formularioActivo || esUsuario !== "Sí") return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaContratacionParaMover() || !validarEmpresaParaMover() || !validarRolParaMover() || !validarAreaParaMover()) e.preventDefault();
+  };
+
+  const manejarIntentoContrasena = (e) => {
+    if (!formularioActivo || esUsuario !== "Sí") return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarTelefonoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaContratacionParaMover() || !validarEmpresaParaMover() || !validarRolParaMover() || !validarAreaParaMover() || !validarUsuarioParaMover()) e.preventDefault();
+  };
+
+  const prevenirDesenfoque = (e) => {
+    if (e.target.closest("button")) return;
+
+    if (!formularioActivo) return;
+    const esControl = ["INPUT", "SELECT", "BUTTON", "TEXTAREA"].includes(e.target.tagName);
+
+    if (!esControl) {
+      const activo = document.activeElement;
+      if (activo === codigoRef.current) validarCodigoParaMover();
+      else if (activo === nombreRef.current) { if (validarCodigoParaMover()) validarNombreParaMover(); }
+      else if (activo === apellidoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover()) validarApellidoParaMover(); }
+      else if (activo === telefonoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover()) validarTelefonoParaMover(); }
+      else if (activo === direccionRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarTelefonoParaMover()) validarDireccionParaMover(); }
+      else if (activo === distritoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarTelefonoParaMover() && validarDireccionParaMover()) validarDistritoParaMover(); }
+      else if (activo === fechaNacimientoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarTelefonoParaMover() && validarDireccionParaMover() && validarDistritoParaMover()) validarFechaNacimientoParaMover(); }
+      else if (activo === fechaContratacionRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarTelefonoParaMover() && validarDireccionParaMover() && validarDistritoParaMover() && validarFechaNacimientoParaMover()) validarFechaContratacionParaMover(); }
+      else if (activo === empresaRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarTelefonoParaMover() && validarDireccionParaMover() && validarDistritoParaMover() && validarFechaNacimientoParaMover() && validarFechaContratacionParaMover()) validarEmpresaParaMover(); }
+      else if (activo === rolRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarTelefonoParaMover() && validarDireccionParaMover() && validarDistritoParaMover() && validarFechaNacimientoParaMover() && validarFechaContratacionParaMover() && validarEmpresaParaMover()) validarRolParaMover(); }
+      else if (activo === areaRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarTelefonoParaMover() && validarDireccionParaMover() && validarDistritoParaMover() && validarFechaNacimientoParaMover() && validarFechaContratacionParaMover() && validarEmpresaParaMover() && validarRolParaMover()) validarAreaParaMover(); }
+      else if (activo === usuarioRef.current) { if (esUsuario === "Sí") validarUsuarioParaMover(); }
+      else if (activo === contrasenaRef.current) { if (esUsuario === "Sí") { if (validarUsuarioParaMover()) validarContrasenaParaMover(); } }
+    }
+  };
+
+  const manejarTecla = (e, validador, siguienteRef) => {
+    if (e.key === "Tab" || e.key === "Enter") {
+      if (!validador()) {
+        e.preventDefault();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        setTimeout(() => siguienteRef?.current?.focus(), 0);
+      }
+    }
+  };
+
+  // =====================================================
+  // OPERACIONES CRUD Y ACCIONES
+  // =====================================================
 
   const limpiarFormulario = () => {
     setCodigo("");
     setNombre("");
     setApellido("");
     setTelefono("");
-    setEsAdministrador("No");
-    setUsuario("");
-    setContrasena("");
-    setRol("");
     setDireccion("");
     setDistrito("");
-
-    setIndiceActual(-1);
-    setCodigoOriginal("");
+    setFechaNacimiento("");
+    setFechaContratacion("");
+    setEmpresa("");
+    setRol("");
+    setArea("");
+    setEsUsuario("No");
+    setUsuario("");
+    setContrasena("");
+    setErrores({});
   };
 
-  // =========================
-  // NUEVO
-  // =========================
-
   const nuevo = () => {
-    if (modo !== "consulta") {
-      return;
-    }
-
     limpiarFormulario();
-
+    setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
@@ -514,351 +528,113 @@ function Empleado({
     }, 100);
   };
 
-  // =========================
-  // VALIDAR TODOS LOS DATOS
-  // =========================
-
-  const validarDatos = () => {
-    const campos = [
-      "codigo",
-      "nombre",
-      "apellido",
-      "telefono",
-      "esAdministrador",
-      ...(esAdministrador === "Sí"
-        ? ["usuario", "contrasena"]
-        : []),
-      "rol",
-      "direccion",
-      "distrito",
-    ];
-
-    for (const campo of campos) {
-      const mensaje =
-        validarCampo(campo);
-
-      if (mensaje) {
-        alert(mensaje);
-
-        mantenerFoco(
-          obtenerRefCampo(campo)
-        );
-
-        return false;
-      }
+  const validarTodosLosCampos = () => {
+    if (!validarCodigoParaMover()) return false;
+    if (!validarNombreParaMover()) return false;
+    if (!validarApellidoParaMover()) return false;
+    if (!validarTelefonoParaMover()) return false;
+    if (!validarDireccionParaMover()) return false;
+    if (!validarDistritoParaMover()) return false;
+    if (!validarFechaNacimientoParaMover()) return false;
+    if (!validarFechaContratacionParaMover()) return false;
+    if (!validarEmpresaParaMover()) return false;
+    if (!validarRolParaMover()) return false;
+    if (!validarAreaParaMover()) return false;
+    if (esUsuario === "Sí") {
+      if (!validarUsuarioParaMover()) return false;
+      if (!validarContrasenaParaMover()) return false;
     }
-
     return true;
   };
 
-  // =========================
-  // GUARDAR
-  // =========================
-
   const guardar = async (e) => {
-    if (e) {
-      e.preventDefault();
-    }
+    if (e) e.preventDefault();
 
-    if (modo !== "nuevo") {
-      alert(
-        "Para registrar un empleado presione el botón Nuevo."
-      );
-
-      return;
-    }
-
-    if (!validarDatos()) {
-      return;
-    }
+    if (!validarTodosLosCampos()) return;
 
     const nuevoEmpleado = {
-      // La BD continúa utilizando "codigo".
-      // En la interfaz representa la cédula.
       codigo: codigo.trim(),
-
       nombre: nombre.trim(),
-
       apellido: apellido.trim(),
-
       telefono: telefono.trim(),
-
-      esAdministrador,
-
-      usuario:
-        esAdministrador === "Sí"
-          ? usuario.trim()
-          : null,
-
-      contrasena:
-        esAdministrador === "Sí"
-          ? contrasena.trim()
-          : null,
-
-      rol,
-
-      direccion:
-        direccion.trim(),
-
+      direccion: direccion.trim(),
       distrito,
+      fechaNacimiento,
+      fechaContratacion,
+      empresa,
+      rol,
+      area,
+      esUsuario,
+      usuario: esUsuario === "Sí" ? usuario.trim() : null,
+      contrasena: esUsuario === "Sí" ? contrasena.trim() : null,
     };
 
     try {
-      const respuesta = await fetch(
-        "http://localhost:5000/api/empleados",
-        {
-          method: "POST",
+      const respuesta = await fetch("http://localhost:5000/api/empleados", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nuevoEmpleado),
+      });
 
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-
-          body: JSON.stringify(
-            nuevoEmpleado
-          ),
-        }
-      );
-
-      const texto =
-        await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            "Error al registrar el empleado."
-        );
-
+        alert(datos.mensaje || datos.error || "Error al registrar el empleado.");
         return;
       }
 
-      const empleadoGuardado =
-        datos.empleado ||
-        nuevoEmpleado;
+      const empleadoGuardado = datos.empleado || nuevoEmpleado;
 
-      setEmpleados([
-        ...empleados,
-        empleadoGuardado,
-      ]);
+      setEmpleados((prev) => [...prev, empleadoGuardado]);
+      alert("Empleado registrado correctamente.");
 
-      alert(
-        "Empleado registrado correctamente."
-      );
-
-      const nuevoIndice =
-        empleados.length;
-
-      setCodigo(
-        String(
-          empleadoGuardado.codigo || ""
-        )
-      );
-
-      setNombre(
-        empleadoGuardado.nombre || ""
-      );
-
-      setApellido(
-        empleadoGuardado.apellido || ""
-      );
-
-      setTelefono(
-        empleadoGuardado.telefono || ""
-      );
-
-      setEsAdministrador(
-        empleadoGuardado.esAdministrador ||
-          empleadoGuardado.es_administrador ||
-          "No"
-      );
-
-      setUsuario(
-        empleadoGuardado.usuario || ""
-      );
-
-      setContrasena(
-        empleadoGuardado.contrasena || ""
-      );
-
-      setRol(
-        empleadoGuardado.rol || ""
-      );
-
-      setDireccion(
-        empleadoGuardado.direccion || ""
-      );
-
-      setDistrito(
-        empleadoGuardado.distrito || ""
-      );
-
-      setIndiceActual(nuevoIndice);
-
-      setCodigoOriginal(
-        empleadoGuardado.codigo ||
-          nuevoEmpleado.codigo
-      );
-
+      limpiarFormulario();
+      setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
     } catch (error) {
-      console.error(
-        "Error al registrar empleado:",
-        error
-      );
-
-      alert(
-        "No se pudo conectar con el servidor."
-      );
+      console.error(error);
+      alert("No se pudo conectar con el servidor.");
     }
   };
 
-  // =========================
-  // CARGAR EMPLEADO
-  // =========================
-
   const cargarEmpleado = (indice) => {
-    const empleado =
-      empleados[indice];
-
-    if (!empleado) {
+    if (formularioActivo) {
+      alert("Debe guardar o deshacer los cambios antes de seleccionar otro registro.");
       return;
     }
+    if (indice < 0 || indice >= empleados.length) return;
 
-    setCodigo(
-      String(
-        empleado.codigo || ""
-      )
-    );
+    const emp = empleados[indice];
+    setCodigo(String(emp.codigo || ""));
+    setNombre(emp.nombre || "");
+    setApellido(emp.apellido || "");
+    setTelefono(emp.telefono || "");
+    setDireccion(emp.direccion || "");
+    setDistrito(emp.distrito || "");
+    setFechaNacimiento(emp.fechaNacimiento ? emp.fechaNacimiento.split("T")[0] : emp.fecha_nacimiento ? emp.fecha_nacimiento.split("T")[0] : "");
+    setFechaContratacion(emp.fechaContratacion ? emp.fechaContratacion.split("T")[0] : emp.fecha_contratacion ? emp.fecha_contratacion.split("T")[0] : "");
+    setEmpresa(emp.empresa || emp.id_empresa || "");
+    setRol(emp.rol || "");
+    setArea(emp.area || emp.id_area || "");
+    setEsUsuario(emp.esUsuario || emp.es_usuario || emp.esAdministrador || emp.es_administrador || "No");
+    setUsuario(emp.usuario || "");
+    setContrasena(emp.contrasena || "");
 
-    setNombre(
-      empleado.nombre || ""
-    );
-
-    setApellido(
-      empleado.apellido || ""
-    );
-
-    setTelefono(
-      empleado.telefono || ""
-    );
-
-    setEsAdministrador(
-      empleado.esAdministrador ||
-        empleado.es_administrador ||
-        "No"
-    );
-
-    setUsuario(
-      empleado.usuario || ""
-    );
-
-    setContrasena(
-      empleado.contrasena || ""
-    );
-
-    setRol(
-      empleado.rol || ""
-    );
-
-    setDireccion(
-      empleado.direccion || ""
-    );
-
-    setDistrito(
-      empleado.distrito || ""
-    );
-
-    setCodigoOriginal(
-      empleado.codigo
-    );
-
+    setCodigoOriginal(emp.codigo || "");
     setIndiceActual(indice);
+    setErrores({});
     setModo("consulta");
   };
 
-  // =========================
-  // NAVEGACIÓN
-  // =========================
-
-  const primero = () => {
-    if (
-      modo !== "consulta" ||
-      empleados.length === 0
-    ) {
-      return;
-    }
-
-    cargarEmpleado(0);
-  };
-
-  const anterior = () => {
-    if (
-      modo !== "consulta" ||
-      indiceActual <= 0
-    ) {
-      return;
-    }
-
-    cargarEmpleado(
-      indiceActual - 1
-    );
-  };
-
-  const siguiente = () => {
-    if (
-      modo !== "consulta" ||
-      indiceActual < 0 ||
-      indiceActual >=
-        empleados.length - 1
-    ) {
-      return;
-    }
-
-    cargarEmpleado(
-      indiceActual + 1
-    );
-  };
-
-  const ultimo = () => {
-    if (
-      modo !== "consulta" ||
-      empleados.length === 0
-    ) {
-      return;
-    }
-
-    cargarEmpleado(
-      empleados.length - 1
-    );
-  };
-
-  // =========================
-  // EDITAR
-  // =========================
-
   const editar = () => {
-    if (modo !== "consulta") {
-      return;
-    }
-
     if (indiceActual === -1) {
-      alert(
-        "Seleccione un empleado para editar."
-      );
-
+      alert("Seleccione un empleado para editar.");
       return;
     }
 
-    setCodigoOriginal(codigo);
-
+    setCodigoOriginal(empleados[indiceActual].codigo);
+    setErrores({});
     setModo("editar");
 
     setTimeout(() => {
@@ -866,54 +642,26 @@ function Empleado({
     }, 100);
   };
 
-  // =========================
-  // ACTUALIZAR
-  // =========================
-
   const actualizar = async (e) => {
-    if (e) {
-      e.preventDefault();
-    }
+    if (e) e.preventDefault();
 
-    if (indiceActual === -1) {
-      alert(
-        "Seleccione un empleado para editar."
-      );
-
-      return;
-    }
-
-    if (!validarDatos()) {
-      return;
-    }
+    if (!validarTodosLosCampos()) return;
 
     const empleadoActualizado = {
       codigo: codigo.trim(),
-
       nombre: nombre.trim(),
-
       apellido: apellido.trim(),
-
       telefono: telefono.trim(),
-
-      esAdministrador,
-
-      usuario:
-        esAdministrador === "Sí"
-          ? usuario.trim()
-          : null,
-
-      contrasena:
-        esAdministrador === "Sí"
-          ? contrasena.trim()
-          : null,
-
-      rol,
-
-      direccion:
-        direccion.trim(),
-
+      direccion: direccion.trim(),
       distrito,
+      fechaNacimiento,
+      fechaContratacion,
+      empresa,
+      rol,
+      area,
+      esUsuario,
+      usuario: esUsuario === "Sí" ? usuario.trim() : null,
+      contrasena: esUsuario === "Sí" ? contrasena.trim() : null,
     };
 
     try {
@@ -921,1006 +669,794 @@ function Empleado({
         `http://localhost:5000/api/empleados/${codigoOriginal}`,
         {
           method: "PUT",
-
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-
-          body: JSON.stringify(
-            empleadoActualizado
-          ),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(empleadoActualizado),
         }
       );
 
-      const texto =
-        await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            "Error al actualizar el empleado."
-        );
-
+        alert(datos.mensaje || datos.error || "Error al actualizar el empleado.");
         return;
       }
 
-      const empleadosActualizados = [
-        ...empleados,
-      ];
+      const empleadoModificado = datos.empleado || empleadoActualizado;
 
-      empleadosActualizados[
-        indiceActual
-      ] =
-        datos.empleado ||
-        empleadoActualizado;
-
-      setEmpleados(
-        empleadosActualizados
-      );
-
-      const empleadoFinal =
-        datos.empleado ||
-        empleadoActualizado;
-
-      setCodigo(
-        String(
-          empleadoFinal.codigo || ""
+      setEmpleados((prev) =>
+        prev.map((emp, index) =>
+          index === indiceActual ? empleadoModificado : emp
         )
       );
 
-      setCodigoOriginal(
-        empleadoFinal.codigo ||
-          empleadoActualizado.codigo
-      );
-
-      alert(
-        "Empleado actualizado correctamente."
-      );
-
+      setCodigoOriginal(empleadoModificado.codigo);
       setModo("consulta");
-    } catch (error) {
-      console.error(
-        "Error al actualizar empleado:",
-        error
-      );
+      setErrores({});
 
-      alert(
-        "No se pudo conectar con el servidor."
-      );
+      alert("Datos del empleado actualizados correctamente.");
+    } catch (error) {
+      console.error(error);
+      alert("No se pudo conectar con el servidor.");
     }
   };
-
-  // =========================
-  // DESHACER
-  // =========================
 
   const deshacer = () => {
+    setErrores({});
+
+    if (modo === "editar" && indiceActual !== -1) {
+      cargarEmpleado(indiceActual);
+      return;
+    }
+
     if (modo === "nuevo") {
       limpiarFormulario();
+      setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
-
       return;
     }
 
-    if (
-      modo === "editar" &&
-      indiceActual !== -1
-    ) {
-      cargarEmpleado(
-        indiceActual
-      );
-
-      return;
-    }
-
-    if (indiceActual !== -1) {
-      cargarEmpleado(
-        indiceActual
-      );
-    }
+    alert("No hay cambios para deshacer.");
   };
-
-  // =========================
-  // IMPRIMIR
-  // =========================
 
   const imprimir = () => {
     window.print();
   };
 
-  // =========================
-  // VOLVER
-  // =========================
-
   const salir = () => {
-    if (
-      modo === "nuevo" ||
-      modo === "editar"
-    ) {
-      const confirmar =
-        window.confirm(
-          "Hay cambios sin guardar. ¿Desea volver sin guardar?"
-        );
-
-      if (!confirmar) {
-        return;
-      }
+    if (formularioActivo) {
+      const confirmar = window.confirm(
+        "Hay cambios en el formulario. ¿Desea salir sin guardar?"
+      );
+      if (!confirmar) return;
     }
 
-    onVolver();
+    if (onVolver) {
+      onVolver();
+    }
   };
 
-  // =========================
-  // OBTENER NOMBRE DEL ROL
-  // =========================
-
-  const obtenerNombreRol = (
-    codigoRol
-  ) => {
-    const rolEncontrado =
-      roles.find(
-        (r) =>
-          String(r.codigo) ===
-          String(codigoRol)
-      );
-
-    return rolEncontrado
-      ? rolEncontrado.nombre
-      : codigoRol;
+  // Auxiliares para mostrar nombres en el listado
+  const obtenerNombreEmpresa = (codigoEmpresa) => {
+    const empresaEncontrada = empresas.find(
+      (e) => String(e.codigo).toUpperCase() === String(codigoEmpresa).toUpperCase()
+    );
+    return empresaEncontrada ? `${empresaEncontrada.codigo} - ${empresaEncontrada.nombre}` : codigoEmpresa;
   };
 
-  // =========================
-  // OBTENER NOMBRE DEL DISTRITO
-  // =========================
+  const obtenerNombreRol = (codigoRol) => {
+    const rolEncontrado = roles.find(
+      (r) => String(r.codigo).toUpperCase() === String(codigoRol).toUpperCase()
+    );
+    return rolEncontrado ? `${rolEncontrado.codigo} - ${rolEncontrado.nombre}` : codigoRol;
+  };
 
-  const obtenerNombreDistrito = (
-    codigoDistrito
-  ) => {
-    const distritoEncontrado =
-      distritos.find(
-        (d) =>
-          String(d.codigo) ===
-          String(codigoDistrito)
-      );
+  const obtenerNombreArea = (codigoArea) => {
+    const areaEncontrada = areas.find(
+      (a) => String(a.codigo).toUpperCase() === String(codigoArea).toUpperCase()
+    );
+    return areaEncontrada ? `${areaEncontrada.codigo} - ${areaEncontrada.nombre}` : codigoArea;
+  };
 
+  const obtenerNombreDistrito = (codigoDistrito) => {
+    const distritoEncontrado = distritos.find(
+      (d) => String(d.codigo).toUpperCase() === String(codigoDistrito).toUpperCase()
+    );
     return distritoEncontrado
-      ? distritoEncontrado.nombre
+      ? `${distritoEncontrado.codigo} - ${distritoEncontrado.nombre}`
       : codigoDistrito;
   };
 
-  // =========================
-  // RENDERIZADO
-  // =========================
+  // =====================================================
+  // LÓGICA DE FILTRADO Y NAVEGACIÓN
+  // =====================================================
+
+  const empleadosFiltrados = empleados
+    .map((emp, indiceOriginal) => ({ emp, indiceOriginal }))
+    .filter(({ emp }) => {
+      const busqueda = busquedaTexto.trim().toLowerCase();
+      const coincideBusqueda =
+        busqueda === "" ||
+        String(emp.codigo || "").toLowerCase().includes(busqueda) ||
+        String(emp.nombre || "").toLowerCase().includes(busqueda) ||
+        String(emp.apellido || "").toLowerCase().includes(busqueda);
+
+      const coincideEmpresa =
+        filtroEmpresa === "TODOS" || String(emp.empresa || emp.id_empresa || "").toUpperCase() === filtroEmpresa.toUpperCase();
+
+      const usuarioValor = emp.esUsuario || emp.es_usuario || emp.esAdministrador || emp.es_administrador || "No";
+      const coincideUsuario =
+        filtroUsuario === "TODOS" || String(usuarioValor) === filtroUsuario;
+
+      const coincideRol =
+        filtroRol === "TODOS" || String(emp.rol || "").toUpperCase() === filtroRol.toUpperCase();
+
+      const coincideArea =
+        filtroArea === "TODOS" || String(emp.area || emp.id_area || "").toUpperCase() === filtroArea.toUpperCase();
+
+      const coincideDistrito =
+        filtroDistrito === "TODOS" || String(emp.distrito || "").toUpperCase() === filtroDistrito.toUpperCase();
+
+      return coincideBusqueda && coincideEmpresa && coincideUsuario && coincideRol && coincideArea && coincideDistrito;
+    });
+
+  const indicesFiltrados = empleadosFiltrados.map((item) => item.indiceOriginal);
+  const posicionActualFiltrada = indicesFiltrados.indexOf(indiceActual);
+
+  const primero = () =>
+    empleadosFiltrados.length > 0 && cargarEmpleado(empleadosFiltrados[0].indiceOriginal);
+  const anterior = () =>
+    posicionActualFiltrada > 0 && cargarEmpleado(empleadosFiltrados[posicionActualFiltrada - 1].indiceOriginal);
+  const siguiente = () =>
+    posicionActualFiltrada >= 0 &&
+    posicionActualFiltrada < empleadosFiltrados.length - 1 &&
+    cargarEmpleado(empleadosFiltrados[posicionActualFiltrada + 1].indiceOriginal);
+  const ultimo = () =>
+    empleadosFiltrados.length > 0 && cargarEmpleado(empleadosFiltrados[empleadosFiltrados.length - 1].indiceOriginal);
+
+  const hoyStr = new Date().toISOString().split("T")[0];
+  const maxNacimientoDate = obtenerFechaLimite18Anios();
+  const maxNacimientoStr = maxNacimientoDate.toISOString().split("T")[0];
 
   return (
-    <div className="empleado-container">
-
-      {/* =========================
-          ENCABEZADO
-          ========================= */}
-
+    <div className="empleado-container" onMouseDown={prevenirDesenfoque}>
+      {/* ENCABEZADO */}
       <div className="form-header">
-
         <div>
-          <strong>
-            DATOS DE LA EMPRESA
-          </strong>
-
-          <p>
-            SGCL - Sistema de Gestión Ciclo Librería
-          </p>
+          <strong>DATOS DE LA EMPRESA</strong>
+          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
         </div>
-
         <div>
           <strong>MÓDULO</strong>
-
-          <p>
-            Roles y Empleados - Empleados
-          </p>
+          <p>Roles y Empleados - Empleados</p>
         </div>
-
         <div>
           <strong>FECHA</strong>
-
           <p>{fecha}</p>
         </div>
-
         <div>
           <strong>HORA</strong>
-
           <p>{hora}</p>
         </div>
-
       </div>
 
-      {/* =========================
-          FORMULARIO
-          ========================= */}
-
+      {/* FORMULARIO */}
       <div className="empleado-formulario">
+        <h2>Gestión de Empleados</h2>
 
-        <h2>
-          Gestión de Empleados
-        </h2>
-
-        <form
-          onSubmit={
-            modo === "editar"
-              ? actualizar
-              : guardar
-          }
-        >
-
-          {/* =========================
-              CÉDULA
-              ========================= */}
-
-          <div
-            className="campo"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              Cédula
-            </label>
-
-            <input
-              ref={codigoRef}
-              type="text"
-              inputMode="numeric"
-              value={codigo}
-              onChange={manejarCodigo}
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "codigo",
-                  "nombre"
-                )
-              }
-              placeholder="Número de cédula"
-              maxLength={10}
-              disabled={!formularioActivo}
-            />
-
-            {formularioActivo &&
-              codigo.trim() === "" && (
-                <small className="mensaje">
-                  Ingrese la cédula.
-                </small>
-              )}
-
-            {formularioActivo &&
-              codigo.length > 0 &&
-              !/^\d+$/.test(codigo) && (
-                <small className="error">
-                  ✕ La cédula solo puede contener números.
-                </small>
-              )}
-
-            {formularioActivo &&
-              codigo.length > 0 &&
-              /^\d+$/.test(codigo) &&
-              codigoExiste && (
-                <small className="error">
-                  ✕ La cédula "{codigo}" ya está registrada.
-                </small>
-              )}
-
-            {formularioActivo &&
-              codigoValido && (
-                <small className="valido">
-                  ✓ Cédula válida.
-                </small>
-              )}
-
-            {formularioActivo && (
-              <small className="contador">
-                {codigo.length}/10
-              </small>
-            )}
-          </div>
-
-          {/* =========================
-              NOMBRE
-              ========================= */}
-
-          <div
-            className="campo"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              Nombre
-            </label>
-
-            <input
-              ref={nombreRef}
-              type="text"
-              value={nombre}
-              onChange={(e) =>
-                setNombre(
-                  e.target.value
-                )
-              }
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "nombre",
-                  "apellido"
-                )
-              }
-              placeholder="Nombre del empleado"
-              maxLength={100}
-              disabled={!formularioActivo}
-            />
-
-            {formularioActivo &&
-              nombre.trim() === "" && (
-                <small className="mensaje">
-                  Ingrese el nombre.
-                </small>
-              )}
-          </div>
-
-          {/* =========================
-              APELLIDO
-              ========================= */}
-
-          <div
-            className="campo"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              Apellido
-            </label>
-
-            <input
-              ref={apellidoRef}
-              type="text"
-              value={apellido}
-              onChange={(e) =>
-                setApellido(
-                  e.target.value
-                )
-              }
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "apellido",
-                  "telefono"
-                )
-              }
-              placeholder="Apellido del empleado"
-              maxLength={100}
-              disabled={!formularioActivo}
-            />
-
-            {formularioActivo &&
-              apellido.trim() === "" && (
-                <small className="mensaje">
-                  Ingrese el apellido.
-                </small>
-              )}
-          </div>
-
-          {/* =========================
-              TELÉFONO
-              ========================= */}
-
-          <div
-            className="campo"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              Teléfono
-            </label>
-
-            <input
-              ref={telefonoRef}
-              type="text"
-              inputMode="tel"
-              value={telefono}
-              onChange={(e) =>
-                setTelefono(
-                  e.target.value.slice(0, 20)
-                )
-              }
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "telefono",
-                  "esAdministrador"
-                )
-              }
-              maxLength={20}
-              placeholder="Número telefónico"
-              disabled={!formularioActivo}
-            />
-
-            {formularioActivo &&
-              telefono.trim() === "" && (
-                <small className="mensaje">
-                  Ingrese el teléfono.
-                </small>
-              )}
-
-            {formularioActivo && (
-              <small className="contador">
-                {telefono.length}/20
-              </small>
-            )}
-          </div>
-
-          {/* =========================
-              ADMINISTRADOR
-              ========================= */}
-
-          <div
-            className="campo"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              ¿Es administrador?
-            </label>
-
-            <select
-              ref={esAdministradorRef}
-              value={esAdministrador}
-              onChange={
-                manejarAdministrador
-              }
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "esAdministrador",
-                  esAdministrador === "Sí"
-                    ? "usuario"
-                    : "rol"
-                )
-              }
-              disabled={!formularioActivo}
-            >
-              <option value="No">
-                No
-              </option>
-
-              <option value="Sí">
-                Sí
-              </option>
-            </select>
-
-            {formularioActivo && (
-              <small className="mensaje">
-                Indique si el empleado tendrá acceso administrativo al sistema.
-              </small>
-            )}
-          </div>
-
-          {/* =========================
-              USUARIO
-              ========================= */}
-
-          {esAdministrador === "Sí" && (
-            <div
-              className="campo"
-              onMouseDownCapture={
-                bloquearCambioDeCampo
-              }
-            >
-              <label>
-                Usuario
-              </label>
-
+        <form onSubmit={modo === "editar" ? actualizar : guardar}>
+          <div className="campos-grid">
+            {/* 1. CÉDULA */}
+            <div className="campo">
+              <label htmlFor="cedula-emp">Cédula</label>
               <input
-                ref={usuarioRef}
+                id="cedula-emp"
+                ref={codigoRef}
                 type="text"
-                value={usuario}
-                onChange={(e) =>
-                  setUsuario(
-                    e.target.value.slice(0, 50)
-                  )
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(
-                    e,
-                    "usuario",
-                    "contrasena"
-                  )
-                }
-                maxLength={50}
-                placeholder="Usuario del sistema"
+                inputMode="numeric"
+                value={codigo}
+                onChange={manejarCodigo}
+                onBlur={validarCodigoParaMover}
+                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, nombreRef)}
+                placeholder="Ej: 1234567"
+                maxLength={10}
                 disabled={!formularioActivo}
+                className={errores.codigo ? "campo-error" : ""}
               />
-
-              {formularioActivo &&
-                usuario.trim() === "" && (
-                  <small className="mensaje">
-                    Ingrese el usuario del administrador.
-                  </small>
-                )}
-
+              {formularioActivo && errores.codigo && (
+                <small className="error">⚠ {errores.codigo}</small>
+              )}
               {formularioActivo && (
-                <small className="contador">
-                  {usuario.length}/50
-                </small>
+                <div className="contador">{codigo.length}/10</div>
               )}
             </div>
-          )}
 
-          {/* =========================
-              CONTRASEÑA
-              ========================= */}
-
-          {esAdministrador === "Sí" && (
-            <div
-              className="campo"
-              onMouseDownCapture={
-                bloquearCambioDeCampo
-              }
-            >
-              <label>
-                Contraseña
-              </label>
-
+            {/* 2. NOMBRE */}
+            <div className="campo">
+              <label htmlFor="nombre-emp">Nombre</label>
               <input
-                ref={contrasenaRef}
-                type="password"
-                value={contrasena}
-                onChange={(e) =>
-                  setContrasena(
-                    e.target.value.slice(0, 100)
-                  )
-                }
+                id="nombre-emp"
+                ref={nombreRef}
+                type="text"
+                value={nombre}
+                onChange={(e) => {
+                  setNombre(e.target.value);
+                  setErrores((prev) => ({ ...prev, nombre: "" }));
+                }}
+                onBlur={validarNombreParaMover}
+                onMouseDown={manejarIntentoNombre}
+                onKeyDown={(e) => manejarTecla(e, validarNombreParaMover, apellidoRef)}
+                placeholder="Nombre del empleado"
+                maxLength={100}
+                disabled={!formularioActivo}
+                className={errores.nombre ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.nombre && (
+                <small className="error">⚠ {errores.nombre}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{nombre.length}/100</div>
+              )}
+            </div>
+
+            {/* 3. APELLIDO */}
+            <div className="campo">
+              <label htmlFor="apellido-emp">Apellido</label>
+              <input
+                id="apellido-emp"
+                ref={apellidoRef}
+                type="text"
+                value={apellido}
+                onChange={(e) => {
+                  setApellido(e.target.value);
+                  setErrores((prev) => ({ ...prev, apellido: "" }));
+                }}
+                onBlur={validarApellidoParaMover}
+                onMouseDown={manejarIntentoApellido}
+                onKeyDown={(e) => manejarTecla(e, validarApellidoParaMover, telefonoRef)}
+                placeholder="Apellido del empleado"
+                maxLength={100}
+                disabled={!formularioActivo}
+                className={errores.apellido ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.apellido && (
+                <small className="error">⚠ {errores.apellido}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{apellido.length}/100</div>
+              )}
+            </div>
+
+            {/* 4. TELÉFONO */}
+            <div className="campo">
+              <label htmlFor="telefono-emp">Teléfono</label>
+              <input
+                id="telefono-emp"
+                ref={telefonoRef}
+                type="text"
+                inputMode="tel"
+                value={telefono}
+                onChange={(e) => {
+                  setTelefono(e.target.value);
+                  setErrores((prev) => ({ ...prev, telefono: "" }));
+                }}
+                onBlur={validarTelefonoParaMover}
+                onMouseDown={manejarIntentoTelefono}
+                onKeyDown={(e) => manejarTecla(e, validarTelefonoParaMover, direccionRef)}
+                placeholder="Ej: 0981123456"
+                maxLength={20}
+                disabled={!formularioActivo}
+                className={errores.telefono ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.telefono && (
+                <small className="error">⚠ {errores.telefono}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{telefono.length}/20</div>
+              )}
+            </div>
+
+            {/* 5. DIRECCIÓN */}
+            <div className="campo">
+              <label htmlFor="direccion-emp">Dirección</label>
+              <input
+                id="direccion-emp"
+                ref={direccionRef}
+                type="text"
+                value={direccion}
+                onChange={(e) => {
+                  setDireccion(e.target.value);
+                  setErrores((prev) => ({ ...prev, direccion: "" }));
+                }}
+                onBlur={validarDireccionParaMover}
+                onMouseDown={manejarIntentoDireccion}
+                onKeyDown={(e) => manejarTecla(e, validarDireccionParaMover, distritoRef)}
+                placeholder="Dirección del empleado"
+                maxLength={150}
+                disabled={!formularioActivo}
+                className={errores.direccion ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.direccion && (
+                <small className="error">⚠ {errores.direccion}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{direccion.length}/150</div>
+              )}
+            </div>
+
+            {/* 6. DISTRITO */}
+            <div className="campo">
+              <label htmlFor="distrito-emp">Distrito</label>
+              <select
+                id="distrito-emp"
+                ref={distritoRef}
+                value={distrito}
+                onChange={(e) => {
+                  setDistrito(e.target.value);
+                  setErrores((prev) => ({ ...prev, distrito: "" }));
+                }}
+                onBlur={validarDistritoParaMover}
+                onMouseDown={manejarIntentoDistrito}
+                onKeyDown={(e) => manejarTecla(e, validarDistritoParaMover, fechaNacimientoRef)}
+                disabled={!formularioActivo}
+                className={errores.distrito ? "campo-error" : ""}
+              >
+                <option value="">
+                  {distritos.length === 0
+                    ? "No hay distritos registrados"
+                    : "Seleccione un distrito"}
+                </option>
+                {distritos.map((dist) => (
+                  <option key={dist.codigo} value={dist.codigo}>
+                    {dist.codigo} - {dist.nombre}
+                  </option>
+                ))}
+              </select>
+              {formularioActivo && errores.distrito && (
+                <small className="error">⚠ {errores.distrito}</small>
+              )}
+            </div>
+
+            {/* 7. FECHA DE NACIMIENTO */}
+            <div className="campo">
+              <label htmlFor="fnac-emp">Fecha de Nacimiento</label>
+              <input
+                id="fnac-emp"
+                ref={fechaNacimientoRef}
+                type="date"
+                max={maxNacimientoStr}
+                value={fechaNacimiento}
+                onChange={(e) => {
+                  setFechaNacimiento(e.target.value);
+                  setErrores((prev) => ({ ...prev, fechaNacimiento: "" }));
+                }}
+                onBlur={validarFechaNacimientoParaMover}
+                onMouseDown={manejarIntentoFechaNacimiento}
                 onKeyDown={(e) =>
                   manejarTecla(
                     e,
-                    "contrasena",
-                    "rol"
+                    validarFechaNacimientoParaMover,
+                    fechaContratacionRef
                   )
                 }
-                maxLength={100}
-                placeholder="Contraseña"
                 disabled={!formularioActivo}
+                className={errores.fechaNacimiento ? "campo-error" : ""}
               />
-
-              {formularioActivo &&
-                contrasena.trim() === "" && (
-                  <small className="mensaje">
-                    Ingrese la contraseña del administrador.
-                  </small>
-                )}
-
-              {formularioActivo && (
-                <small className="contador">
-                  {contrasena.length}/100
-                </small>
+              {formularioActivo && errores.fechaNacimiento && (
+                <small className="error">⚠ {errores.fechaNacimiento}</small>
               )}
             </div>
-          )}
 
-          {/* =========================
-              ROL
-              ========================= */}
+            {/* 8. FECHA DE CONTRATACIÓN */}
+            <div className="campo">
+              <label htmlFor="fcont-emp">Fecha de Contratación</label>
+              <input
+                id="fcont-emp"
+                ref={fechaContratacionRef}
+                type="date"
+                max={hoyStr}
+                value={fechaContratacion}
+                onChange={(e) => {
+                  setFechaContratacion(e.target.value);
+                  setErrores((prev) => ({ ...prev, fechaContratacion: "" }));
+                }}
+                onBlur={validarFechaContratacionParaMover}
+                onMouseDown={manejarIntentoFechaContratacion}
+                onKeyDown={(e) =>
+                  manejarTecla(
+                    e,
+                    validarFechaContratacionParaMover,
+                    empresaRef
+                  )
+                }
+                disabled={!formularioActivo}
+                className={errores.fechaContratacion ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.fechaContratacion && (
+                <small className="error">⚠ {errores.fechaContratacion}</small>
+              )}
+            </div>
 
-          <div
-            className="campo"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              Rol
-            </label>
-
-            <select
-              ref={rolRef}
-              value={rol}
-              onChange={(e) =>
-                setRol(
-                  e.target.value
-                )
-              }
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "rol",
-                  "direccion"
-                )
-              }
-              disabled={!formularioActivo}
-            >
-              <option value="">
-                {roles.length === 0
-                  ? "No hay roles registrados"
-                  : "Seleccione un rol"}
-              </option>
-
-              {roles.map((r) => (
-                <option
-                  key={r.codigo}
-                  value={r.codigo}
-                >
-                  {r.codigo} - {r.nombre}
+            {/* 9. EMPRESA */}
+            <div className="campo">
+              <label htmlFor="empresa-emp">Empresa</label>
+              <select
+                id="empresa-emp"
+                ref={empresaRef}
+                value={empresa}
+                onChange={(e) => {
+                  setEmpresa(e.target.value);
+                  setErrores((prev) => ({ ...prev, empresa: "" }));
+                }}
+                onBlur={validarEmpresaParaMover}
+                onMouseDown={manejarIntentoEmpresa}
+                onKeyDown={(e) => manejarTecla(e, validarEmpresaParaMover, rolRef)}
+                disabled={!formularioActivo}
+                className={errores.empresa ? "campo-error" : ""}
+              >
+                <option value="">
+                  {empresas.length === 0
+                    ? "No hay empresas registradas"
+                    : "Seleccione una empresa"}
                 </option>
-              ))}
-            </select>
-
-            {formularioActivo &&
-              rol === "" && (
-                <small className="mensaje">
-                  Seleccione el rol.
-                </small>
+                {empresas.map((emp) => (
+                  <option key={emp.codigo} value={emp.codigo}>
+                    {emp.codigo} - {emp.nombre}
+                  </option>
+                ))}
+              </select>
+              {formularioActivo && errores.empresa && (
+                <small className="error">⚠ {errores.empresa}</small>
               )}
-          </div>
+            </div>
 
-          {/* =========================
-              DIRECCIÓN
-              ========================= */}
-
-          <div
-            className="campo campo-ancho"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              Dirección
-            </label>
-
-            <input
-              ref={direccionRef}
-              type="text"
-              value={direccion}
-              onChange={(e) =>
-                setDireccion(
-                  e.target.value
-                )
-              }
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "direccion",
-                  "distrito"
-                )
-              }
-              maxLength={150}
-              placeholder="Dirección del empleado"
-              disabled={!formularioActivo}
-            />
-
-            {formularioActivo &&
-              direccion.trim() === "" && (
-                <small className="mensaje">
-                  Ingrese la dirección.
-                </small>
+            {/* 10. ROL */}
+            <div className="campo">
+              <label htmlFor="rol-emp">Rol</label>
+              <select
+                id="rol-emp"
+                ref={rolRef}
+                value={rol}
+                onChange={(e) => {
+                  setRol(e.target.value);
+                  setErrores((prev) => ({ ...prev, rol: "" }));
+                }}
+                onBlur={validarRolParaMover}
+                onMouseDown={manejarIntentoRol}
+                onKeyDown={(e) => manejarTecla(e, validarRolParaMover, areaRef)}
+                disabled={!formularioActivo}
+                className={errores.rol ? "campo-error" : ""}
+              >
+                <option value="">
+                  {roles.length === 0 ? "No hay roles registrados" : "Seleccione un rol"}
+                </option>
+                {roles.map((r) => (
+                  <option key={r.codigo} value={r.codigo}>
+                    {r.codigo} - {r.nombre}
+                  </option>
+                ))}
+              </select>
+              {formularioActivo && errores.rol && (
+                <small className="error">⚠ {errores.rol}</small>
               )}
+            </div>
 
-            {formularioActivo && (
-              <small className="contador">
-                {direccion.length}/150
-              </small>
+            {/* 11. ÁREA */}
+            <div className="campo">
+              <label htmlFor="area-emp">Área</label>
+              <select
+                id="area-emp"
+                ref={areaRef}
+                value={area}
+                onChange={(e) => {
+                  setArea(e.target.value);
+                  setErrores((prev) => ({ ...prev, area: "" }));
+                }}
+                onBlur={validarAreaParaMover}
+                onMouseDown={manejarIntentoArea}
+                onKeyDown={(e) => manejarTecla(e, validarAreaParaMover, esUsuarioRef)}
+                disabled={!formularioActivo}
+                className={errores.area ? "campo-error" : ""}
+              >
+                <option value="">
+                  {areas.length === 0 ? "No hay áreas registradas" : "Seleccione un área"}
+                </option>
+                {areas.map((a) => (
+                  <option key={a.codigo} value={a.codigo}>
+                    {a.codigo} - {a.nombre}
+                  </option>
+                ))}
+              </select>
+              {formularioActivo && errores.area && (
+                <small className="error">⚠ {errores.area}</small>
+              )}
+            </div>
+
+            {/* 12. ¿ES USUARIO? */}
+            <div className="campo">
+              <label htmlFor="usuario-sistema-emp">¿Es Usuario?</label>
+              <select
+                id="usuario-sistema-emp"
+                ref={esUsuarioRef}
+                value={esUsuario}
+                onChange={manejarEsUsuario}
+                onMouseDown={manejarIntentoEsUsuario}
+                onKeyDown={(e) =>
+                  manejarTecla(
+                    e,
+                    () => true,
+                    esUsuario === "Sí" ? usuarioRef : null
+                  )
+                }
+                disabled={!formularioActivo}
+              >
+                <option value="No">No</option>
+                <option value="Sí">Sí</option>
+              </select>
+            </div>
+
+            {/* CAMPOS CONDICIONALES PARA USUARIO */}
+            {esUsuario === "Sí" && (
+              <>
+                <div className="campo">
+                  <label htmlFor="usuario-emp">Usuario</label>
+                  <input
+                    id="usuario-emp"
+                    ref={usuarioRef}
+                    type="text"
+                    value={usuario}
+                    onChange={(e) => {
+                      setUsuario(e.target.value);
+                      setErrores((prev) => ({ ...prev, usuario: "" }));
+                    }}
+                    onBlur={validarUsuarioParaMover}
+                    onMouseDown={manejarIntentoUsuario}
+                    onKeyDown={(e) => manejarTecla(e, validarUsuarioParaMover, contrasenaRef)}
+                    placeholder="Usuario del sistema"
+                    maxLength={50}
+                    disabled={!formularioActivo}
+                    className={errores.usuario ? "campo-error" : ""}
+                  />
+                  {formularioActivo && errores.usuario && (
+                    <small className="error">⚠ {errores.usuario}</small>
+                  )}
+                  {formularioActivo && (
+                    <div className="contador">{usuario.length}/50</div>
+                  )}
+                </div>
+
+                <div className="campo">
+                  <label htmlFor="contrasena-emp">Contraseña</label>
+                  <input
+                    id="contrasena-emp"
+                    ref={contrasenaRef}
+                    type="password"
+                    value={contrasena}
+                    onChange={(e) => {
+                      setContrasena(e.target.value);
+                      setErrores((prev) => ({ ...prev, contrasena: "" }));
+                    }}
+                    onBlur={validarContrasenaParaMover}
+                    onMouseDown={manejarIntentoContrasena}
+                    onKeyDown={(e) => manejarTecla(e, validarContrasenaParaMover, null)}
+                    placeholder="Contraseña"
+                    maxLength={100}
+                    disabled={!formularioActivo}
+                    className={errores.contrasena ? "campo-error" : ""}
+                  />
+                  {formularioActivo && errores.contrasena && (
+                    <small className="error">⚠ {errores.contrasena}</small>
+                  )}
+                  {formularioActivo && (
+                    <div className="contador">{contrasena.length}/100</div>
+                  )}
+                </div>
+              </>
             )}
           </div>
-
-          {/* =========================
-              DISTRITO
-              ========================= */}
-
-          <div
-            className="campo"
-            onMouseDownCapture={
-              bloquearCambioDeCampo
-            }
-          >
-            <label>
-              Distrito
-            </label>
-
-            <select
-              ref={distritoRef}
-              value={distrito}
-              onChange={(e) =>
-                setDistrito(
-                  e.target.value
-                )
-              }
-              onKeyDown={(e) =>
-                manejarTecla(
-                  e,
-                  "distrito",
-                  null
-                )
-              }
-              disabled={!formularioActivo}
-            >
-              <option value="">
-                {distritos.length === 0
-                  ? "No hay distritos registrados"
-                  : "Seleccione un distrito"}
-              </option>
-
-              {distritos.map((dist) => (
-                <option
-                  key={dist.codigo}
-                  value={dist.codigo}
-                >
-                  {dist.codigo} - {dist.nombre}
-                </option>
-              ))}
-            </select>
-
-            {formularioActivo &&
-              distrito === "" && (
-                <small className="mensaje">
-                  Seleccione el distrito.
-                </small>
-              )}
-          </div>
-
         </form>
       </div>
 
-      {/* =========================
-          NAVEGACIÓN
-          ========================= */}
-
-      <div className="botones-navegacion">
-
-        <button
-          onClick={primero}
-          disabled={
-            empleados.length === 0 ||
-            modo !== "consulta"
-          }
-        >
-          ⏮ Primero
-        </button>
-
-        <button
-          onClick={anterior}
-          disabled={
-            empleados.length === 0 ||
-            indiceActual <= 0 ||
-            modo !== "consulta"
-          }
-        >
-          ◀ Anterior
-        </button>
-
-        <button
-          onClick={siguiente}
-          disabled={
-            empleados.length === 0 ||
-            indiceActual === -1 ||
-            indiceActual >=
-              empleados.length - 1 ||
-            modo !== "consulta"
-          }
-        >
-          Siguiente ▶
-        </button>
-
-        <button
-          onClick={ultimo}
-          disabled={
-            empleados.length === 0 ||
-            modo !== "consulta"
-          }
-        >
-          Último ⏭
-        </button>
-
-      </div>
-
-      {/* =========================
-          OPERACIONES
-          ========================= */}
-
+      {/* OPERACIONES */}
       <div className="botones-operacion">
-
-        <button
-          onClick={nuevo}
-          disabled={
-            modo !== "consulta"
-          }
-        >
-          Nuevo
+        <button type="button" onClick={nuevo} disabled={formularioActivo}>
+          <span className="material-symbols-outlined">add_circle</span> Nuevo
         </button>
-
         <button
-          onClick={
-            modo === "nuevo"
-              ? guardar
-              : modo === "editar"
-              ? actualizar
-              : undefined
-          }
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
+          type="button"
+          onClick={modo === "editar" ? actualizar : guardar}
+          disabled={!formularioActivo}
         >
-          Guardar
+          <span className="material-symbols-outlined">save</span> Guardar
         </button>
-
         <button
+          type="button"
           onClick={editar}
-          disabled={
-            modo !== "consulta" ||
-            indiceActual === -1
-          }
+          disabled={indiceActual === -1 || formularioActivo}
         >
-          Editar
+          <span className="material-symbols-outlined">edit</span> Editar
         </button>
-
-        <button
-          onClick={deshacer}
-          disabled={
-            modo === "consulta" &&
-            indiceActual === -1
-          }
-        >
-          Deshacer
+        <button type="button" onClick={deshacer} disabled={!formularioActivo}>
+          <span className="material-symbols-outlined">undo</span> Deshacer
         </button>
-
-        <button
-          onClick={imprimir}
-          disabled={
-            empleados.length === 0
-          }
-        >
-          Imprimir
+        <button type="button" onClick={imprimir} disabled={formularioActivo}>
+          <span className="material-symbols-outlined">print</span> Imprimir
         </button>
-
-        <button
-          className="btn-salir"
-          onClick={salir}
-        >
-          Volver
+        <button type="button" className="btn-salir" onClick={salir}>
+          <span className="material-symbols-outlined">logout</span> Salir
         </button>
-
       </div>
 
-      {/* =========================
-          LISTADO
-          ========================= */}
-
+      {/* LISTADO DE EMPLEADOS */}
       <div className="empleado-listado">
-
         <div className="listado-header">
-
-          <h2>
-            Empleados Registrados
-          </h2>
-
-          <button
-            onClick={imprimir}
-            disabled={
-              empleados.length === 0
-            }
-          >
-            🖨 Imprimir listado
-          </button>
-
+          <div>
+            <h2>Empleados Registrados</h2>
+            <p className="descripcion-listado">
+              Seleccione un registro para consultar sus datos.
+            </p>
+          </div>
         </div>
 
-        {empleados.length === 0 ? (
+        {/* BARRA DE FILTROS */}
+        {empleados.length > 0 && (
+          <div className="filtros-tabla">
+            <div className="filtro-grupo">
+              <label>Buscar Empleado</label>
+              <input
+                type="text"
+                value={busquedaTexto}
+                placeholder="Cédula, nombre o apellido"
+                onChange={(e) => setBusquedaTexto(e.target.value)}
+              />
+            </div>
 
-          <p>
-            No hay empleados registrados.
-          </p>
+            <div className="filtro-grupo">
+              <label>Empresa</label>
+              <select value={filtroEmpresa} onChange={(e) => setFiltroEmpresa(e.target.value)}>
+                <option value="TODOS">Todas las empresas</option>
+                {empresas.map((emp) => (
+                  <option key={emp.codigo} value={emp.codigo}>
+                    {emp.codigo} - {emp.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        ) : (
+            <div className="filtro-grupo">
+              <label>Usuario</label>
+              <select value={filtroUsuario} onChange={(e) => setFiltroUsuario(e.target.value)}>
+                <option value="TODOS">Todos</option>
+                <option value="Sí">Sí</option>
+                <option value="No">No</option>
+              </select>
+            </div>
 
-          <table>
+            <div className="filtro-grupo">
+              <label>Rol</label>
+              <select value={filtroRol} onChange={(e) => setFiltroRol(e.target.value)}>
+                <option value="TODOS">Todos los roles</option>
+                {roles.map((r) => (
+                  <option key={r.codigo} value={r.codigo}>
+                    {r.codigo} - {r.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <thead>
+            <div className="filtro-grupo">
+              <label>Área</label>
+              <select value={filtroArea} onChange={(e) => setFiltroArea(e.target.value)}>
+                <option value="TODOS">Todas las áreas</option>
+                {areas.map((a) => (
+                  <option key={a.codigo} value={a.codigo}>
+                    {a.codigo} - {a.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <tr>
-                <th>Cédula</th>
-                <th>Nombre</th>
-                <th>Apellido</th>
-                <th>Teléfono</th>
-                <th>Administrador</th>
-                <th>Usuario</th>
-                <th>Rol</th>
-                <th>Distrito</th>
-              </tr>
+            <div className="filtro-grupo">
+              <label>Distrito</label>
+              <select value={filtroDistrito} onChange={(e) => setFiltroDistrito(e.target.value)}>
+                <option value="TODOS">Todos los distritos</option>
+                {distritos.map((d) => (
+                  <option key={d.codigo} value={d.codigo}>
+                    {d.codigo} - {d.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            </thead>
-
-            <tbody>
-
-              {empleados.map(
-                (empleado, index) => (
-
-                  <tr
-                    key={empleado.codigo}
-                    onClick={() => {
-                      if (
-                        modo === "consulta"
-                      ) {
-                        cargarEmpleado(
-                          index
-                        );
-                      }
-                    }}
-                    className={
-                      indiceActual === index
-                        ? "fila-seleccionada"
-                        : ""
-                    }
-                  >
-
-                    <td>
-                      {empleado.codigo}
-                    </td>
-
-                    <td>
-                      {empleado.nombre}
-                    </td>
-
-                    <td>
-                      {empleado.apellido}
-                    </td>
-
-                    <td>
-                      {empleado.telefono}
-                    </td>
-
-                    <td>
-                      {empleado.esAdministrador ||
-                        empleado.es_administrador ||
-                        "No"}
-                    </td>
-
-                    <td>
-                      {empleado.usuario ||
-                        "-"}
-                    </td>
-
-                    <td>
-                      {obtenerNombreRol(
-                        empleado.rol
-                      )}
-                    </td>
-
-                    <td>
-                      {obtenerNombreDistrito(
-                        empleado.distrito
-                      )}
-                    </td>
-
-                  </tr>
-
-                )
-              )}
-
-            </tbody>
-
-          </table>
-
+            <div className="filtro-acciones">
+              <button type="button" onClick={limpiarFiltros}>
+                Limpiar Filtros
+              </button>
+            </div>
+          </div>
         )}
 
-      </div>
+        {/* TABLA DE REGISTROS */}
+        {empleados.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay empleados registrados.</p>
+            <small>Presione "Nuevo" para registrar el primer empleado.</small>
+          </div>
+        ) : empleadosFiltrados.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay resultados para los filtros aplicados.</p>
+          </div>
+        ) : (
+          <div className="tabla-contenedor">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Cédula</th>
+                  <th>Nombre</th>
+                  <th>Apellido</th>
+                  <th>Teléfono</th>
+                  <th>Dirección</th>
+                  <th>Distrito</th>
+                  <th>Nacimiento</th>
+                  <th>Contratación</th>
+                  <th>Empresa</th>
+                  <th>Rol</th>
+                  <th>Área</th>
+                  <th>Usuario</th>
+                </tr>
+              </thead>
+              <tbody>
+                {empleadosFiltrados.map(({ emp, indiceOriginal }, index) => (
+                  <tr
+                    key={emp.codigo || index}
+                    onClick={() => cargarEmpleado(indiceOriginal)}
+                    className={indiceActual === indiceOriginal ? "fila-seleccionada" : ""}
+                  >
+                    <td>{index + 1}</td>
+                    <td>{emp.codigo}</td>
+                    <td>{emp.nombre}</td>
+                    <td>{emp.apellido}</td>
+                    <td>{emp.telefono}</td>
+                    <td>{emp.direccion}</td>
+                    <td>{obtenerNombreDistrito(emp.distrito)}</td>
+                    <td>{emp.fechaNacimiento ? emp.fechaNacimiento.split("T")[0] : emp.fecha_nacimiento ? emp.fecha_nacimiento.split("T")[0] : "-"}</td>
+                    <td>{emp.fechaContratacion ? emp.fechaContratacion.split("T")[0] : emp.fecha_contratacion ? emp.fecha_contratacion.split("T")[0] : "-"}</td>
+                    <td>{obtenerNombreEmpresa(emp.empresa || emp.id_empresa)}</td>
+                    <td>{obtenerNombreRol(emp.rol)}</td>
+                    <td>{obtenerNombreArea(emp.area || emp.id_area)}</td>
+                    <td>{emp.esUsuario || emp.es_usuario || emp.esAdministrador || emp.es_administrador || "No"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
+        {/* NAVEGACIÓN */}
+        <div className="botones-navegacion">
+          <button type="button" onClick={primero} disabled={empleadosFiltrados.length === 0 || posicionActualFiltrada === 0}>
+            <span className="material-symbols-outlined">first_page</span> Primero
+          </button>
+          <button type="button" onClick={anterior} disabled={posicionActualFiltrada <= 0}>
+            <span className="material-symbols-outlined">navigate_before</span> Anterior
+          </button>
+          <button
+            type="button"
+            onClick={siguiente}
+            disabled={posicionActualFiltrada === -1 || posicionActualFiltrada >= empleadosFiltrados.length - 1}
+          >
+            Siguiente <span className="material-symbols-outlined">navigate_next</span>
+          </button>
+          <button
+            type="button"
+            onClick={ultimo}
+            disabled={empleadosFiltrados.length === 0 || posicionActualFiltrada === empleadosFiltrados.length - 1}
+          >
+            Último <span className="material-symbols-outlined">last_page</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

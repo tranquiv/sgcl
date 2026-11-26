@@ -1,31 +1,62 @@
-import { useRef, useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import "./Producto.css";
 
 function Producto({
-  categorias,
-  productos,
+  categorias = [],
+  productos = [],
   setProductos,
-  proveedores,
+  proveedores = [],
   onVolver,
 }) {
+  // =====================================================
+  // ESTADOS DEL FORMULARIO
+  // =====================================================
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [precio, setPrecio] = useState("");
+  const [stock, setStock] = useState("");
+  const [stockMinimo, setStockMinimo] = useState("");
   const [categoria, setCategoria] = useState("");
   const [proveedor, setProveedor] = useState("");
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
-  const [modo, setModo] = useState("consulta");
   const [codigoOriginal, setCodigoOriginal] = useState("");
-
+  const [modo, setModo] = useState("consulta");
   const [errores, setErrores] = useState({});
 
-  const [fecha] = useState(
-    new Date().toLocaleDateString("es-PY")
-  );
+  // Mensaje del sistema integrado
+  const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
 
+  const mostrarMensaje = (texto, tipo = "exito") => {
+    setMensajeSistema({ texto, tipo });
+    setTimeout(() => {
+      setMensajeSistema({ texto: "", tipo: "" });
+    }, 4000);
+  };
+
+  // FILTROS EN TIEMPO REAL
+  const [busquedaTexto, setBusquedaTexto] = useState("");
+  const [filtroCategoria, setFiltroCategoria] = useState("TODOS");
+  const [filtroProveedor, setFiltroProveedor] = useState("TODOS");
+  const [filtroEstado, setFiltroEstado] = useState("TODOS");
+
+  // =====================================================
+  // REFERENCIAS
+  // =====================================================
+  const codigoRef = useRef(null);
+  const nombreRef = useRef(null);
+  const descripcionRef = useRef(null);
+  const precioRef = useRef(null);
+  const stockRef = useRef(null);
+  const stockMinimoRef = useRef(null);
+  const categoriaRef = useRef(null);
+  const proveedorRef = useRef(null);
+  const estadoRef = useRef(null);
+  const bloqueandoFocoRef = useRef(false);
+
+  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
   const [hora] = useState(
     new Date().toLocaleTimeString("es-PY", {
       hour: "2-digit",
@@ -33,1576 +64,1024 @@ function Producto({
     })
   );
 
-  const codigoRef = useRef(null);
-  const nombreRef = useRef(null);
-  const descripcionRef = useRef(null);
-  const precioRef = useRef(null);
-  const categoriaRef = useRef(null);
-  const proveedorRef = useRef(null);
-  const estadoRef = useRef(null);
+  const formularioActivo = modo === "nuevo" || modo === "editar";
 
-  const formularioActivo =
-    modo === "nuevo" || modo === "editar";
+  useEffect(() => {
+    const obtenerProductos = async () => {
+      try {
+        const res = await fetch("http://localhost:5000/api/productos");
+        if (res.ok) {
+          const data = await res.json();
+          setProductos(data);
+        }
+      } catch (err) {
+        console.error("Error al obtener productos:", err);
+      }
+    };
+    obtenerProductos();
+  }, [setProductos]);
 
-  // ============================================================
-  // VALIDACIONES
-  // ============================================================
+  // =====================================================
+  // VALIDACIONES BÁSICAS Y AUXILIARES
+  // =====================================================
 
-  const codigoExiste = productos.some(
-    (producto, index) =>
-      String(producto.codigo).toUpperCase() ===
-        codigo.toUpperCase() &&
-      index !== indiceActual
-  );
-
-  const codigoValido =
-    codigo.length === 10 &&
-    /^[A-Z0-9]{10}$/.test(codigo) &&
-    !codigoExiste;
-
-  const nombreValido = nombre.trim().length > 0;
-
-  const descripcionValida =
-    descripcion.trim().length > 0;
-
-  const precioValido =
-    precio !== "" && Number(precio) > 0;
-
-  const categoriaValida = categorias.some(
-    (item) =>
-      item.codigo === categoria &&
-      item.estado === "Sí"
-  );
-
-  const proveedorValido = proveedores.some(
-    (item) =>
-      item.codigo === proveedor &&
-      item.estado === "Sí"
-  );
-
-  // ============================================================
-  // LIMPIAR ERROR
-  // ============================================================
-
-  const limpiarError = (campo) => {
-    setErrores((prev) => ({
-      ...prev,
-      [campo]: "",
-    }));
+  const codigoExiste = (valor, excluirIndice = -1) => {
+    return productos.some(
+      (prod, index) =>
+        index !== excluirIndice &&
+        String(prod.codigo || "").toUpperCase().trim() === String(valor || "").toUpperCase().trim()
+    );
   };
 
-  // ============================================================
-  // CÓDIGO
-  // ============================================================
+  const categoriaValida = (valor) => {
+    return categorias.some(
+      (c) =>
+        String(c.codigo || "").toUpperCase() === String(valor || "").toUpperCase() &&
+        c.estado === "Sí"
+    );
+  };
+
+  const proveedorValido = (valor) => {
+    return proveedores.some(
+      (p) =>
+        String(p.codigo || "").toUpperCase() === String(valor || "").toUpperCase() &&
+        p.estado === "Sí"
+    );
+  };
+
+  const enfocarSinChoque = (ref) => {
+    bloqueandoFocoRef.current = true;
+    setTimeout(() => {
+      ref.current?.focus();
+      setTimeout(() => {
+        bloqueandoFocoRef.current = false;
+      }, 50);
+    }, 0);
+  };
+
+  // =====================================================
+  // MANEJADORES DE INPUT Y VALIDACIÓN EN CASCADA
+  // =====================================================
 
   const manejarCodigo = (e) => {
-    const valor = e.target.value
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .slice(0, 10);
-
+    const valor = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15);
     setCodigo(valor);
-
-    limpiarError("codigo");
-  };
-
-  const validarCodigoAlSalir = () => {
-    if (codigo.length === 0 || codigo.length !== 10) {
-      setErrores((prev) => ({
-        ...prev,
-        codigo: "El código debe tener 10 caracteres.",
-      }));
-
-      return false;
-    }
-
-    if (codigoExiste) {
-      setErrores((prev) => ({
-        ...prev,
-        codigo: `⚠ El código de producto "${codigo.toUpperCase()}" ya existe.`,
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      codigo: "",
-    }));
-
-    return true;
+    setErrores((prev) => ({ ...prev, codigo: "" }));
   };
 
   const validarCodigoParaMover = () => {
-    if (!validarCodigoAlSalir()) {
-      codigoRef.current?.focus();
+    if (!formularioActivo) return true;
+    let mensaje = "";
+    if (!codigo.trim()) {
+      mensaje = "El código del producto es obligatorio.";
+    } else if (codigo.length < 1 || codigo.length > 15) {
+      mensaje = "El código debe tener entre 1 y 15 caracteres alfanuméricos.";
+    } else if (codigoExiste(codigo, indiceActual)) {
+      mensaje = `El código de producto "${codigo}" ya se encuentra registrado.`;
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, codigo: mensaje }));
+      enfocarSinChoque(codigoRef);
       return false;
     }
-
-    return true;
-  };
-
-  const validarCodigo = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
-    }
-
-    e.preventDefault();
-
-    if (!validarCodigoParaMover()) {
-      alert(
-        codigoExiste
-          ? `El código de producto "${codigo.toUpperCase()}" ya existe.`
-          : "El código debe tener 10 caracteres."
-      );
-
-      return;
-    }
-
-    nombreRef.current?.focus();
-  };
-
-  // ============================================================
-  // NOMBRE
-  // ============================================================
-
-  const validarNombreAlSalir = () => {
-    if (!nombre.trim()) {
-      setErrores((prev) => ({
-        ...prev,
-        nombre: "Ingrese el nombre del producto.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      nombre: "",
-    }));
-
+    setErrores((prev) => ({ ...prev, codigo: "" }));
     return true;
   };
 
   const validarNombreParaMover = () => {
-    if (!validarNombreAlSalir()) {
-      nombreRef.current?.focus();
+    if (!formularioActivo) return true;
+    if (!validarCodigoParaMover()) return false;
+
+    if (!nombre.trim()) {
+      setErrores((prev) => ({ ...prev, nombre: "El nombre del producto es obligatorio." }));
+      enfocarSinChoque(nombreRef);
       return false;
     }
-
-    return true;
-  };
-
-  const validarNombre = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
-    }
-
-    e.preventDefault();
-
-    if (!validarNombreParaMover()) {
-      alert("Ingrese el nombre del producto.");
-      return;
-    }
-
-    descripcionRef.current?.focus();
-  };
-
-  const manejarIntentoNombre = (e) => {
-    if (!formularioActivo) {
-      return;
-    }
-
-    if (!codigoValido) {
-      e.preventDefault();
-
-      validarCodigoAlSalir();
-
-      alert(
-        codigoExiste
-          ? `El código de producto "${codigo.toUpperCase()}" ya existe.`
-          : "Primero debe ingresar un código válido de 10 caracteres."
-      );
-
-      codigoRef.current?.focus();
-    }
-  };
-
-  // ============================================================
-  // DESCRIPCIÓN
-  // ============================================================
-
-  const validarDescripcionAlSalir = () => {
-    if (!descripcion.trim()) {
-      setErrores((prev) => ({
-        ...prev,
-        descripcion:
-          "Ingrese la descripción del producto.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      descripcion: "",
-    }));
-
+    setErrores((prev) => ({ ...prev, nombre: "" }));
     return true;
   };
 
   const validarDescripcionParaMover = () => {
-    if (!validarDescripcionAlSalir()) {
-      descripcionRef.current?.focus();
+    if (!formularioActivo) return true;
+    if (!validarNombreParaMover()) return false;
+
+    if (!descripcion.trim()) {
+      setErrores((prev) => ({ ...prev, descripcion: "La descripción del producto es obligatoria." }));
+      enfocarSinChoque(descripcionRef);
       return false;
     }
-
-    return true;
-  };
-
-  const validarDescripcion = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
-    }
-
-    e.preventDefault();
-
-    if (!validarDescripcionParaMover()) {
-      alert("Ingrese la descripción del producto.");
-      return;
-    }
-
-    precioRef.current?.focus();
-  };
-
-  const manejarIntentoDescripcion = (e) => {
-    if (!formularioActivo) {
-      return;
-    }
-
-    if (!codigoValido) {
-      e.preventDefault();
-
-      validarCodigoAlSalir();
-      alert("Primero debe ingresar un código válido.");
-      codigoRef.current?.focus();
-
-      return;
-    }
-
-    if (!nombreValido) {
-      e.preventDefault();
-
-      validarNombreAlSalir();
-      alert("Primero debe ingresar el nombre del producto.");
-      nombreRef.current?.focus();
-    }
-  };
-
-  // ============================================================
-  // PRECIO
-  // ============================================================
-
-  const validarPrecioAlSalir = () => {
-    if (precio === "" || Number(precio) <= 0) {
-      setErrores((prev) => ({
-        ...prev,
-        precio: "Ingrese un precio de venta válido.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      precio: "",
-    }));
-
+    setErrores((prev) => ({ ...prev, descripcion: "" }));
     return true;
   };
 
   const validarPrecioParaMover = () => {
-    if (!validarPrecioAlSalir()) {
-      precioRef.current?.focus();
-      return false;
+    if (!formularioActivo) return true;
+    if (!validarDescripcionParaMover()) return false;
+
+    let mensaje = "";
+    if (precio === "" || precio === null || precio === undefined) {
+      mensaje = "El precio de venta es obligatorio.";
+    } else if (isNaN(precio) || Number(precio) <= 0) {
+      mensaje = "Ingrese un precio de venta mayor a 0.";
     }
 
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, precio: mensaje }));
+      enfocarSinChoque(precioRef);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, precio: "" }));
     return true;
   };
 
-  const validarPrecio = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
+  const validarStockParaMover = () => {
+    if (!formularioActivo) return true;
+    if (!validarPrecioParaMover()) return false;
+
+    let mensaje = "";
+    const num = Number(stock);
+    if (stock === "" || stock === null) {
+      mensaje = "El stock inicial/actual es obligatorio.";
+    } else if (!Number.isInteger(num) || num < 0) {
+      mensaje = "El stock debe ser un número entero mayor o igual a 0.";
     }
 
-    e.preventDefault();
-
-    if (!validarPrecioParaMover()) {
-      alert("Ingrese un precio de venta válido.");
-      return;
-    }
-
-    categoriaRef.current?.focus();
-  };
-
-  const manejarIntentoPrecio = (e) => {
-    if (!formularioActivo) {
-      return;
-    }
-
-    if (!codigoValido) {
-      e.preventDefault();
-
-      validarCodigoAlSalir();
-      alert("Primero debe ingresar un código válido.");
-      codigoRef.current?.focus();
-
-      return;
-    }
-
-    if (!nombreValido) {
-      e.preventDefault();
-
-      validarNombreAlSalir();
-      alert("Primero debe ingresar el nombre del producto.");
-      nombreRef.current?.focus();
-
-      return;
-    }
-
-    if (!descripcionValida) {
-      e.preventDefault();
-
-      validarDescripcionAlSalir();
-      alert(
-        "Primero debe ingresar la descripción del producto."
-      );
-      descripcionRef.current?.focus();
-    }
-  };
-
-  // ============================================================
-  // CATEGORÍA
-  // ============================================================
-
-  const validarCategoriaAlSalir = () => {
-    if (!categoriaValida) {
-      setErrores((prev) => ({
-        ...prev,
-        categoria:
-          "Seleccione una categoría válida y activa.",
-      }));
-
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, stock: mensaje }));
+      enfocarSinChoque(stockRef);
       return false;
     }
+    setErrores((prev) => ({ ...prev, stock: "" }));
+    return true;
+  };
 
-    setErrores((prev) => ({
-      ...prev,
-      categoria: "",
-    }));
+  const validarStockMinimoParaMover = () => {
+    if (!formularioActivo) return true;
+    if (!validarStockParaMover()) return false;
 
+    let mensaje = "";
+    const minNum = Number(stockMinimo);
+    const stockNum = Number(stock);
+
+    if (stockMinimo === "" || stockMinimo === null) {
+      mensaje = "El stock mínimo es obligatorio.";
+    } else if (!Number.isInteger(minNum) || minNum < 0) {
+      mensaje = "El stock mínimo debe ser un número entero mayor o igual a 0.";
+    } else if (minNum > stockNum) {
+      mensaje = "El stock mínimo no puede superar al stock actual.";
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, stockMinimo: mensaje }));
+      enfocarSinChoque(stockMinimoRef);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, stockMinimo: "" }));
     return true;
   };
 
   const validarCategoriaParaMover = () => {
-    if (!validarCategoriaAlSalir()) {
-      categoriaRef.current?.focus();
+    if (!formularioActivo) return true;
+    if (!validarStockMinimoParaMover()) return false;
+
+    let mensaje = "";
+    if (!categoria) {
+      mensaje = "Debe seleccionar una categoría.";
+    } else if (!categoriaValida(categoria)) {
+      mensaje = "La categoría seleccionada no existe o está inactiva.";
+    }
+
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, categoria: mensaje }));
+      enfocarSinChoque(categoriaRef);
       return false;
     }
-
-    return true;
-  };
-
-  const validarCategoria = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
-    }
-
-    e.preventDefault();
-
-    if (!validarCategoriaParaMover()) {
-      alert(
-        "Seleccione una categoría válida y activa."
-      );
-      return;
-    }
-
-    proveedorRef.current?.focus();
-  };
-
-  const manejarIntentoCategoria = (e) => {
-    if (!formularioActivo) {
-      return;
-    }
-
-    if (!codigoValido) {
-      e.preventDefault();
-
-      validarCodigoAlSalir();
-      alert("Primero debe ingresar un código válido.");
-      codigoRef.current?.focus();
-
-      return;
-    }
-
-    if (!nombreValido) {
-      e.preventDefault();
-
-      validarNombreAlSalir();
-      alert("Primero debe ingresar el nombre del producto.");
-      nombreRef.current?.focus();
-
-      return;
-    }
-
-    if (!descripcionValida) {
-      e.preventDefault();
-
-      validarDescripcionAlSalir();
-      alert(
-        "Primero debe ingresar la descripción del producto."
-      );
-      descripcionRef.current?.focus();
-
-      return;
-    }
-
-    if (!precioValido) {
-      e.preventDefault();
-
-      validarPrecioAlSalir();
-      alert(
-        "Primero debe ingresar un precio de venta válido."
-      );
-      precioRef.current?.focus();
-    }
-  };
-
-  // ============================================================
-  // PROVEEDOR
-  // ============================================================
-
-  const validarProveedorAlSalir = () => {
-    if (!proveedorValido) {
-      setErrores((prev) => ({
-        ...prev,
-        proveedor:
-          "Seleccione un proveedor válido y activo.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      proveedor: "",
-    }));
-
+    setErrores((prev) => ({ ...prev, categoria: "" }));
     return true;
   };
 
   const validarProveedorParaMover = () => {
-    if (!validarProveedorAlSalir()) {
-      proveedorRef.current?.focus();
-      return false;
+    if (!formularioActivo) return true;
+    if (!validarCategoriaParaMover()) return false;
+
+    let mensaje = "";
+    if (!proveedor) {
+      mensaje = "Debe seleccionar un proveedor.";
+    } else if (!proveedorValido(proveedor)) {
+      mensaje = "El proveedor seleccionado no existe o está inactivo.";
     }
 
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, proveedor: mensaje }));
+      enfocarSinChoque(proveedorRef);
+      return false;
+    }
+    setErrores((prev) => ({ ...prev, proveedor: "" }));
     return true;
   };
 
-  const validarProveedor = (e) => {
-    if (e.key !== "Tab" && e.key !== "Enter") {
-      return;
-    }
+  // =====================================================
+  // CONTROL INTERACTIVO DE FOCO E INTERCEPCIÓN DE CLICS
+  // =====================================================
 
-    e.preventDefault();
+  const prevenirDesenfoque = (e) => {
+    if (!formularioActivo || bloqueandoFocoRef.current) return;
+    if (e.target.closest("button, input, select, textarea")) return;
 
-    if (!validarProveedorParaMover()) {
-      alert(
-        "Seleccione un proveedor válido y activo."
-      );
-      return;
-    }
-
-    estadoRef.current?.focus();
+    const activo = document.activeElement;
+    if (activo === codigoRef.current) validarCodigoParaMover();
+    else if (activo === nombreRef.current) validarNombreParaMover();
+    else if (activo === descripcionRef.current) validarDescripcionParaMover();
+    else if (activo === precioRef.current) validarPrecioParaMover();
+    else if (activo === stockRef.current) validarStockParaMover();
+    else if (activo === stockMinimoRef.current) validarStockMinimoParaMover();
+    else if (activo === categoriaRef.current) validarCategoriaParaMover();
+    else if (activo === proveedorRef.current) validarProveedorParaMover();
   };
 
-  const manejarIntentoProveedor = (e) => {
-    if (!formularioActivo) {
+  const manejarIntentoCambio = (e, validadorPrevio) => {
+    if (!formularioActivo) return;
+    if (bloqueandoFocoRef.current) {
+      e.preventDefault();
       return;
     }
-
-    if (!codigoValido) {
+    if (!validadorPrevio()) {
       e.preventDefault();
-
-      validarCodigoAlSalir();
-      alert("Primero debe ingresar un código válido.");
-      codigoRef.current?.focus();
-
-      return;
-    }
-
-    if (!nombreValido) {
-      e.preventDefault();
-
-      validarNombreAlSalir();
-      alert("Primero debe ingresar el nombre del producto.");
-      nombreRef.current?.focus();
-
-      return;
-    }
-
-    if (!descripcionValida) {
-      e.preventDefault();
-
-      validarDescripcionAlSalir();
-      alert(
-        "Primero debe ingresar la descripción del producto."
-      );
-      descripcionRef.current?.focus();
-
-      return;
-    }
-
-    if (!precioValido) {
-      e.preventDefault();
-
-      validarPrecioAlSalir();
-      alert(
-        "Primero debe ingresar un precio de venta válido."
-      );
-      precioRef.current?.focus();
-
-      return;
-    }
-
-    if (!categoriaValida) {
-      e.preventDefault();
-
-      validarCategoriaAlSalir();
-      alert(
-        "Primero debe seleccionar una categoría válida y activa."
-      );
-      categoriaRef.current?.focus();
+      e.stopPropagation();
     }
   };
 
-  // ============================================================
-  // ESTADO
-  // ============================================================
-
-  const manejarIntentoEstado = (e) => {
-    if (!formularioActivo) {
-      return;
-    }
-
-    if (!codigoValido) {
-      e.preventDefault();
-
-      validarCodigoAlSalir();
-      alert("Primero debe ingresar un código válido.");
-      codigoRef.current?.focus();
-
-      return;
-    }
-
-    if (!nombreValido) {
-      e.preventDefault();
-
-      validarNombreAlSalir();
-      alert("Primero debe ingresar el nombre del producto.");
-      nombreRef.current?.focus();
-
-      return;
-    }
-
-    if (!descripcionValida) {
-      e.preventDefault();
-
-      validarDescripcionAlSalir();
-      alert(
-        "Primero debe ingresar la descripción del producto."
-      );
-      descripcionRef.current?.focus();
-
-      return;
-    }
-
-    if (!precioValido) {
-      e.preventDefault();
-
-      validarPrecioAlSalir();
-      alert(
-        "Primero debe ingresar un precio de venta válido."
-      );
-      precioRef.current?.focus();
-
-      return;
-    }
-
-    if (!categoriaValida) {
-      e.preventDefault();
-
-      validarCategoriaAlSalir();
-      alert(
-        "Primero debe seleccionar una categoría válida y activa."
-      );
-      categoriaRef.current?.focus();
-
-      return;
-    }
-
-    if (!proveedorValido) {
-      e.preventDefault();
-
-      validarProveedorAlSalir();
-      alert(
-        "Primero debe seleccionar un proveedor válido y activo."
-      );
-      proveedorRef.current?.focus();
+  const manejarTecla = (e, validador, siguienteRef) => {
+    if (e.key === "Tab" || e.key === "Enter") {
+      if (!validador()) {
+        e.preventDefault();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        setTimeout(() => siguienteRef?.current?.focus(), 0);
+      }
     }
   };
 
-  // ============================================================
-  // NUEVO
-  // ============================================================
+  // =====================================================
+  // OPERACIONES CRUD
+  // =====================================================
 
   const limpiarFormulario = () => {
     setCodigo("");
     setNombre("");
     setDescripcion("");
     setPrecio("");
+    setStock("");
+    setStockMinimo("");
     setCategoria("");
     setProveedor("");
     setEstado("Sí");
-
-    setIndiceActual(-1);
-    setCodigoOriginal("");
     setErrores({});
   };
 
   const nuevo = () => {
     limpiarFormulario();
+    setIndiceActual(-1);
+    setCodigoOriginal("");
     setModo("nuevo");
 
     setTimeout(() => {
       codigoRef.current?.focus();
-    }, 0);
+    }, 100);
   };
 
-  // ============================================================
-  // VALIDAR FORMULARIO
-  // ============================================================
-
-  const validarFormulario = () => {
-    if (!validarCodigoAlSalir()) {
-      alert(
-        codigoExiste
-          ? `El código de producto "${codigo.toUpperCase()}" ya existe.`
-          : "El código debe tener 10 caracteres."
-      );
-
-      codigoRef.current?.focus();
-      return false;
-    }
-
-    if (!validarNombreAlSalir()) {
-      alert("Ingrese el nombre del producto.");
-      nombreRef.current?.focus();
-      return false;
-    }
-
-    if (!validarDescripcionAlSalir()) {
-      alert("Ingrese la descripción del producto.");
-      descripcionRef.current?.focus();
-      return false;
-    }
-
-    if (!validarPrecioAlSalir()) {
-      alert("Ingrese un precio de venta válido.");
-      precioRef.current?.focus();
-      return false;
-    }
-
-    if (!validarCategoriaAlSalir()) {
-      alert("Seleccione una categoría válida y activa.");
-      categoriaRef.current?.focus();
-      return false;
-    }
-
-    if (!validarProveedorAlSalir()) {
-      alert("Seleccione un proveedor válido y activo.");
-      proveedorRef.current?.focus();
-      return false;
-    }
-
+  const validarTodosLosCampos = () => {
+    if (!validarCodigoParaMover()) return false;
+    if (!validarNombreParaMover()) return false;
+    if (!validarDescripcionParaMover()) return false;
+    if (!validarPrecioParaMover()) return false;
+    if (!validarStockParaMover()) return false;
+    if (!validarStockMinimoParaMover()) return false;
+    if (!validarCategoriaParaMover()) return false;
+    if (!validarProveedorParaMover()) return false;
     return true;
   };
 
-  // ============================================================
-  // GUARDAR
-  // ============================================================
+  const guardar = async (e) => {
+    if (e) e.preventDefault();
+    if (!validarTodosLosCampos()) return;
 
-  const guardar = async () => {
-    if (!validarFormulario()) {
-      return;
-    }
+    const nuevoProducto = {
+      codigo: codigo.trim(),
+      nombre: nombre.trim(),
+      descripcion: descripcion.trim(),
+      precio: Number(precio),
+      stock: Number(stock),
+      stockMinimo: Number(stockMinimo),
+      categoria,
+      proveedor,
+      estado,
+    };
 
     try {
-      const respuesta = await fetch(
-        "http://localhost:5000/api/productos",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            codigo: codigo.toUpperCase(),
-            nombre: nombre.trim(),
-            descripcion: descripcion.trim(),
-            precio: Number(precio),
-            categoria,
-            proveedor,
-            estado,
-          }),
-        }
-      );
+      const respuesta = await fetch("http://localhost:5000/api/productos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nuevoProducto),
+      });
 
-      const texto = await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            "Error al guardar el producto."
-        );
+        mostrarMensaje(datos.mensaje || datos.error || "Error al registrar el producto.", "error");
         return;
       }
 
-      const productoGuardado = {
-        codigo: datos.producto.codigo,
-        nombre: datos.producto.nombre,
-        descripcion: datos.producto.descripcion,
-        precio: Number(datos.producto.precio),
-        categoria: datos.producto.categoria,
-        proveedor: datos.producto.proveedor,
-        estado: datos.producto.estado,
-      };
+      const productoGuardado = datos.producto || nuevoProducto;
 
-      setProductos([
-        ...productos,
-        productoGuardado,
-      ]);
+      setProductos((prev) => [...prev, productoGuardado]);
+      mostrarMensaje("Producto registrado correctamente.", "exito");
 
-      setIndiceActual(productos.length);
-      setCodigoOriginal(productoGuardado.codigo);
+      limpiarFormulario();
+      setIndiceActual(-1);
+      setCodigoOriginal("");
       setModo("consulta");
-      setErrores({});
-
-      alert("Producto guardado correctamente.");
     } catch (error) {
       console.error(error);
-      alert("No se pudo conectar con el servidor.");
+      mostrarMensaje("No se pudo conectar con el servidor.", "error");
     }
   };
 
-  // ============================================================
-  // EDITAR
-  // ============================================================
+  const cargarProducto = (indice) => {
+    if (formularioActivo) {
+      mostrarMensaje("Debe guardar o deshacer los cambios antes de seleccionar otro registro.", "error");
+      return;
+    }
+    if (indice < 0 || indice >= productos.length) return;
+
+    const prod = productos[indice];
+    setCodigo(String(prod.codigo || ""));
+    setNombre(prod.nombre || "");
+    setDescripcion(prod.descripcion || "");
+    setPrecio(prod.precio !== undefined && prod.precio !== null ? prod.precio : "");
+    setStock(prod.stock !== undefined && prod.stock !== null ? prod.stock : 0);
+    setStockMinimo(prod.stockMinimo !== undefined && prod.stockMinimo !== null ? prod.stockMinimo : 0);
+    setCategoria(prod.categoria || "");
+    setProveedor(prod.proveedor || "");
+    setEstado(prod.estado || "Sí");
+
+    setCodigoOriginal(prod.codigo || "");
+    setIndiceActual(indice);
+    setErrores({});
+    setModo("consulta");
+  };
 
   const editar = () => {
     if (indiceActual === -1) {
-      alert("Seleccione un producto para editar.");
+      mostrarMensaje("Seleccione un producto para editar.", "error");
       return;
     }
 
-    setCodigoOriginal(
-      productos[indiceActual].codigo
-    );
-
+    setCodigoOriginal(productos[indiceActual].codigo);
     setErrores({});
     setModo("editar");
 
     setTimeout(() => {
       codigoRef.current?.focus();
-    }, 0);
+    }, 100);
   };
 
-  // ============================================================
-  // ACTUALIZAR
-  // ============================================================
+  const actualizar = async (e) => {
+    if (e) e.preventDefault();
+    if (!validarTodosLosCampos()) return;
 
-  const actualizar = async () => {
-    if (!validarFormulario()) {
-      return;
-    }
+    const productoActualizado = {
+      codigo: codigo.trim(),
+      nombre: nombre.trim(),
+      descripcion: descripcion.trim(),
+      precio: Number(precio),
+      stock: Number(stock),
+      stockMinimo: Number(stockMinimo),
+      categoria,
+      proveedor,
+      estado,
+    };
 
     try {
       const respuesta = await fetch(
         `http://localhost:5000/api/productos/${codigoOriginal}`,
         {
           method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            codigo: codigo.toUpperCase(),
-            nombre: nombre.trim(),
-            descripcion: descripcion.trim(),
-            precio: Number(precio),
-            categoria,
-            proveedor,
-          }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(productoActualizado),
         }
       );
 
-      const texto = await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            "Error al modificar el producto."
-        );
+        mostrarMensaje(datos.mensaje || datos.error || "Error al actualizar el producto.", "error");
         return;
       }
 
-      const productosActualizados = [
-        ...productos,
-      ];
+      const productoModificado = datos.producto || productoActualizado;
 
-      productosActualizados[indiceActual] = {
-        ...productosActualizados[indiceActual],
-        codigo: datos.producto.codigo,
-        nombre: datos.producto.nombre,
-        descripcion: datos.producto.descripcion,
-        precio: Number(datos.producto.precio),
-        categoria: datos.producto.categoria,
-        proveedor: datos.producto.proveedor,
-        estado: datos.producto.estado,
-      };
+      setProductos((prev) =>
+        prev.map((prod, index) =>
+          index === indiceActual ? productoModificado : prod
+        )
+      );
 
-      setProductos(productosActualizados);
-      setCodigoOriginal(datos.producto.codigo);
+      setCodigoOriginal(productoModificado.codigo);
       setModo("consulta");
       setErrores({});
 
-      alert("Producto actualizado correctamente.");
+      mostrarMensaje("Producto actualizado correctamente.", "exito");
     } catch (error) {
       console.error(error);
-      alert("No se pudo conectar con el servidor.");
+      mostrarMensaje("No se pudo conectar con el servidor.", "error");
     }
   };
 
-  // ============================================================
-  // ACTIVAR / DESACTIVAR
-  // ============================================================
+  const deshacer = () => {
+    setErrores({});
+
+    if (modo === "editar" && indiceActual !== -1) {
+      cargarProducto(indiceActual);
+      return;
+    }
+
+    if (modo === "nuevo") {
+      limpiarFormulario();
+      setIndiceActual(-1);
+      setCodigoOriginal("");
+      setModo("consulta");
+      return;
+    }
+
+    mostrarMensaje("No hay cambios para deshacer.", "error");
+  };
 
   const activarDesactivar = async () => {
     if (indiceActual === -1) {
-      alert("Seleccione un producto.");
+      mostrarMensaje("Debe seleccionar un producto de la lista.", "error");
       return;
     }
 
-    const productoActual =
-      productos[indiceActual];
-
-    const nuevoEstado =
-      productoActual.estado === "Sí"
-        ? "No"
-        : "Sí";
+    const nuevoEstado = estado === "Sí" ? "No" : "Sí";
 
     try {
       const respuesta = await fetch(
-        `http://localhost:5000/api/productos/${productoActual.codigo}/estado`,
+        `http://localhost:5000/api/productos/${codigoOriginal}/estado`,
         {
           method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            estado: nuevoEstado,
-          }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estado: nuevoEstado }),
         }
       );
 
-      const texto = await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            "Error al actualizar el estado."
-        );
+        mostrarMensaje(datos.mensaje || datos.error || "Error al cambiar el estado del producto.", "error");
         return;
       }
 
-      const productosActualizados = [
-        ...productos,
-      ];
-
-      productosActualizados[indiceActual] = {
-        ...productosActualizados[indiceActual],
-        estado: nuevoEstado,
-      };
-
-      setProductos(productosActualizados);
-      setEstado(nuevoEstado);
-
-      alert("Estado actualizado correctamente.");
-    } catch (error) {
-      console.error(error);
-      alert("No se pudo conectar con el servidor.");
-    }
-  };
-
-  // ============================================================
-  // CARGAR PRODUCTO
-  // ============================================================
-
-  const cargarProducto = (indice) => {
-    if (
-      indice < 0 ||
-      indice >= productos.length
-    ) {
-      return;
-    }
-
-    const producto = productos[indice];
-
-    setCodigo(producto.codigo);
-    setNombre(producto.nombre);
-    setDescripcion(producto.descripcion);
-    setPrecio(producto.precio);
-    setCategoria(producto.categoria);
-    setProveedor(producto.proveedor);
-    setEstado(producto.estado);
-
-    setIndiceActual(indice);
-    setCodigoOriginal(producto.codigo);
-    setErrores({});
-    setModo("consulta");
-  };
-
-  // ============================================================
-  // DESHACER
-  // ============================================================
-
-  const deshacer = () => {
-    if (modo === "nuevo") {
-      limpiarFormulario();
-      setModo("consulta");
-      return;
-    }
-
-    if (
-      modo === "editar" &&
-      indiceActual !== -1
-    ) {
-      cargarProducto(indiceActual);
-      setModo("consulta");
-      setErrores({});
-    }
-  };
-
-  // ============================================================
-  // NAVEGACIÓN
-  // ============================================================
-
-  const primero = () => {
-    if (productos.length > 0) {
-      cargarProducto(0);
-    }
-  };
-
-  const anterior = () => {
-    if (productos.length === 0) {
-      return;
-    }
-
-    const indice =
-      indiceActual <= 0
-        ? 0
-        : indiceActual - 1;
-
-    cargarProducto(indice);
-  };
-
-  const siguiente = () => {
-    if (productos.length === 0) {
-      return;
-    }
-
-    const indice =
-      indiceActual < 0
-        ? 0
-        : indiceActual >= productos.length - 1
-        ? productos.length - 1
-        : indiceActual + 1;
-
-    cargarProducto(indice);
-  };
-
-  const ultimo = () => {
-    if (productos.length > 0) {
-      cargarProducto(productos.length - 1);
-    }
-  };
-
-  // ============================================================
-  // IMPRIMIR
-  // ============================================================
-
-  const imprimir = () => {
-    window.print();
-  };
-
-  // ============================================================
-  // SALIR
-  // ============================================================
-
-  const volver = () => {
-    if (
-      modo === "nuevo" ||
-      modo === "editar"
-    ) {
-      const confirmar = window.confirm(
-        "Hay cambios en el formulario. ¿Desea volver sin guardar?"
+      setProductos((prev) =>
+        prev.map((prod, index) =>
+          index === indiceActual ? { ...prod, estado: nuevoEstado } : prod
+        )
       );
 
-      if (!confirmar) {
-        return;
-      }
+      setEstado(nuevoEstado);
+      mostrarMensaje(
+        nuevoEstado === "Sí"
+          ? "Producto activado correctamente."
+          : "Producto desactivado correctamente.",
+        "exito"
+      );
+    } catch (error) {
+      console.error(error);
+      mostrarMensaje("No se pudo conectar con el servidor.", "error");
     }
-
-    onVolver();
   };
 
-  // ============================================================
-  // RENDER
-  // ============================================================
+  const imprimir = () => window.print();
+
+  const salir = () => {
+    if (formularioActivo) {
+      const confirmar = window.confirm(
+        "Hay cambios en el formulario. ¿Desea salir sin guardar?"
+      );
+      if (!confirmar) return;
+    }
+    if (onVolver) onVolver();
+  };
+
+  // FILTRADO DINÁMICO
+  const productosFiltrados = productos
+    .map((prod, indiceOriginal) => ({ prod, indiceOriginal }))
+    .filter(({ prod }) => {
+      const busqueda = busquedaTexto.trim().toLowerCase();
+      const coincideBusqueda =
+        busqueda === "" ||
+        String(prod.codigo || "").toLowerCase().includes(busqueda) ||
+        String(prod.nombre || "").toLowerCase().includes(busqueda);
+
+      const coincideCategoria =
+        filtroCategoria === "TODOS" || String(prod.categoria || "") === filtroCategoria;
+
+      const coincideProveedor =
+        filtroProveedor === "TODOS" || String(prod.proveedor || "") === filtroProveedor;
+
+      const coincideEstado =
+        filtroEstado === "TODOS" || String(prod.estado || "") === filtroEstado;
+
+      return coincideBusqueda && coincideCategoria && coincideProveedor && coincideEstado;
+    });
+
+  const indicesFiltrados = productosFiltrados.map((item) => item.indiceOriginal);
+  const posicionActualFiltrada = indicesFiltrados.indexOf(indiceActual);
+
+  const primero = () => productosFiltrados.length > 0 && cargarProducto(productosFiltrados[0].indiceOriginal);
+  const anterior = () => posicionActualFiltrada > 0 && cargarProducto(productosFiltrados[posicionActualFiltrada - 1].indiceOriginal);
+  const siguiente = () => posicionActualFiltrada >= 0 && posicionActualFiltrada < productosFiltrados.length - 1 && cargarProducto(productosFiltrados[posicionActualFiltrada + 1].indiceOriginal);
+  const ultimo = () => productosFiltrados.length > 0 && cargarProducto(productosFiltrados[productosFiltrados.length - 1].indiceOriginal);
+
+  const obtenerNombreCategoria = (codigoCat) => {
+    const catEncontrada = categorias.find((c) => String(c.codigo).toUpperCase() === String(codigoCat).toUpperCase());
+    return catEncontrada ? `${catEncontrada.codigo} - ${catEncontrada.nombre}` : codigoCat;
+  };
+
+  const obtenerNombreProveedor = (codigoProv) => {
+    const provEncontrado = proveedores.find((p) => String(p.codigo).toUpperCase() === String(codigoProv).toUpperCase());
+    return provEncontrado ? `${provEncontrado.codigo} - ${provEncontrado.nombre}` : codigoProv;
+  };
 
   return (
-    <div className="producto-container">
-
+    <div className="producto-container" onMouseDown={prevenirDesenfoque}>
       {/* ENCABEZADO */}
-
       <div className="form-header">
         <div>
-          <strong>Datos de la Empresa</strong>
-          <span>Librería Ciclo</span>
+          <strong>DATOS DE LA EMPRESA</strong>
+          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
         </div>
-
         <div>
-          <strong>Módulo</strong>
-          <span>Productos</span>
+          <strong>MÓDULO</strong>
+          <p>Gestión de Productos / Artículos</p>
         </div>
-
         <div>
-          <strong>Fecha</strong>
-          <span>{fecha}</span>
+          <strong>FECHA</strong>
+          <p>{fecha}</p>
         </div>
-
         <div>
-          <strong>Hora</strong>
-          <span>{hora}</span>
+          <strong>HORA</strong>
+          <p>{hora}</p>
         </div>
       </div>
 
       {/* FORMULARIO */}
-
       <div className="producto-formulario">
-        <h2>Registro de Productos</h2>
+        <h2>Gestión de Productos</h2>
 
-        <div className="producto-grid">
-
-          {/* CÓDIGO */}
-
-          <div className="campo">
-            <label>Código</label>
-
-            <input
-              ref={codigoRef}
-              type="text"
-              value={codigo}
-              onChange={manejarCodigo}
-              onBlur={validarCodigoAlSalir}
-              onKeyDown={validarCodigo}
-              readOnly={!formularioActivo}
-              maxLength={10}
-              className={
-                errores.codigo
-                  ? "campo-error"
-                  : ""
-              }
-            />
-
-            {formularioActivo && (
-              <>
-                {errores.codigo ? (
-                  <p className="error">
-                    {errores.codigo}
-                  </p>
-                ) : codigo.length === 0 ? (
-                  <p className="mensaje">
-                    El código debe tener 10 caracteres.
-                  </p>
-                ) : codigoExiste ? (
-                  <p className="error">
-                    ⚠ El código de producto "
-                    {codigo.toUpperCase()}" ya existe.
-                  </p>
-                ) : codigoValido ? (
-                  <p className="mensaje">
-                    ✓ Código disponible.
-                  </p>
-                ) : (
-                  <p className="error">
-                    El código debe tener 10 caracteres.
-                  </p>
-                )}
-
-                <p className="contador">
-                  {codigo.length}/10
-                </p>
-              </>
-            )}
+        {/* MENSAJE DEL SISTEMA INTEGRADO */}
+        {mensajeSistema.texto && (
+          <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
+            <span className="material-symbols-outlined">
+              {mensajeSistema.tipo === "exito" ? "check_circle" : "error"}
+            </span>
+            <span>{mensajeSistema.texto}</span>
           </div>
+        )}
 
-          {/* NOMBRE */}
+        <form onSubmit={modo === "editar" ? actualizar : guardar}>
+          <div className="campos-grid">
+            {/* CÓDIGO */}
+            <div className="campo">
+              <label htmlFor="codigo-prod">Código</label>
+              <input
+                id="codigo-prod"
+                ref={codigoRef}
+                type="text"
+                value={codigo}
+                onChange={manejarCodigo}
+                onBlur={validarCodigoParaMover}
+                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, nombreRef)}
+                placeholder="Ej: PROD00000000001"
+                maxLength={15}
+                disabled={!formularioActivo}
+                className={errores.codigo ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.codigo && (
+                <small className="error">⚠ {errores.codigo}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{codigo.length}/15</div>
+              )}
+            </div>
 
-          <div className="campo">
-            <label>Nombre</label>
+            {/* NOMBRE */}
+            <div className="campo">
+              <label htmlFor="nombre-prod">Nombre</label>
+              <input
+                id="nombre-prod"
+                ref={nombreRef}
+                type="text"
+                value={nombre}
+                onChange={(e) => {
+                  setNombre(e.target.value);
+                  setErrores((prev) => ({ ...prev, nombre: "" }));
+                }}
+                onBlur={validarNombreParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarCodigoParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarNombreParaMover, descripcionRef)}
+                placeholder="Ej: Cuaderno Universitario 100 Hojas"
+                maxLength={100}
+                disabled={!formularioActivo}
+                className={errores.nombre ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.nombre && (
+                <small className="error">⚠ {errores.nombre}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{nombre.length}/100</div>
+              )}
+            </div>
 
-            <input
-              ref={nombreRef}
-              type="text"
-              value={nombre}
-              onChange={(e) => {
-                setNombre(e.target.value);
-                limpiarError("nombre");
-              }}
-              onMouseDown={manejarIntentoNombre}
-              onBlur={validarNombreAlSalir}
-              onKeyDown={validarNombre}
-              readOnly={!formularioActivo}
-              maxLength={100}
-              className={
-                errores.nombre
-                  ? "campo-error"
-                  : ""
-              }
-            />
+            {/* DESCRIPCIÓN */}
+            <div className="campo campo-descripcion">
+              <label htmlFor="descripcion-prod">Descripción</label>
+              <input
+                id="descripcion-prod"
+                ref={descripcionRef}
+                type="text"
+                value={descripcion}
+                onChange={(e) => {
+                  setDescripcion(e.target.value);
+                  setErrores((prev) => ({ ...prev, descripcion: "" }));
+                }}
+                onBlur={validarDescripcionParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarNombreParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarDescripcionParaMover, precioRef)}
+                placeholder="Ej: Tapa dura, espiral metálico, tapa color azul"
+                maxLength={255}
+                disabled={!formularioActivo}
+                className={errores.descripcion ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.descripcion && (
+                <small className="error">⚠ {errores.descripcion}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{descripcion.length}/255</div>
+              )}
+            </div>
 
-            {formularioActivo && (
-              <>
-                {errores.nombre ? (
-                  <p className="error">
-                    {errores.nombre}
-                  </p>
-                ) : nombreValido ? (
-                  <p className="mensaje">
-                    ✓ Nombre válido.
-                  </p>
-                ) : (
-                  <p className="mensaje">
-                    Ingrese el nombre del producto.
-                  </p>
-                )}
+            {/* PRECIO DE VENTA */}
+            <div className="campo">
+              <label htmlFor="precio-prod">Precio de Venta (Gs.)</label>
+              <input
+                id="precio-prod"
+                ref={precioRef}
+                type="number"
+                step="0.01"
+                min="0"
+                value={precio}
+                onChange={(e) => {
+                  setPrecio(e.target.value);
+                  setErrores((prev) => ({ ...prev, precio: "" }));
+                }}
+                onBlur={validarPrecioParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarDescripcionParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarPrecioParaMover, stockRef)}
+                placeholder="Ej: 15500"
+                disabled={!formularioActivo}
+                className={errores.precio ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.precio && (
+                <small className="error">⚠ {errores.precio}</small>
+              )}
+            </div>
 
-                <p className="contador">
-                  {nombre.length}/100
-                </p>
-              </>
-            )}
+            {/* STOCK INICIAL / ACTUAL */}
+            <div className="campo">
+              <label htmlFor="stock-prod">Stock Actual</label>
+              <input
+                id="stock-prod"
+                ref={stockRef}
+                type="number"
+                min="0"
+                step="1"
+                value={stock}
+                onChange={(e) => {
+                  setStock(e.target.value);
+                  setErrores((prev) => ({ ...prev, stock: "" }));
+                }}
+                onBlur={validarStockParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarPrecioParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarStockParaMover, stockMinimoRef)}
+                placeholder="Ej: 50"
+                disabled={!formularioActivo}
+                className={errores.stock ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.stock && (
+                <small className="error">⚠ {errores.stock}</small>
+              )}
+            </div>
+
+            {/* STOCK MÍNIMO */}
+            <div className="campo">
+              <label htmlFor="stock-minimo-prod">Stock Mínimo</label>
+              <input
+                id="stock-minimo-prod"
+                ref={stockMinimoRef}
+                type="number"
+                min="0"
+                step="1"
+                value={stockMinimo}
+                onChange={(e) => {
+                  setStockMinimo(e.target.value);
+                  setErrores((prev) => ({ ...prev, stockMinimo: "" }));
+                }}
+                onBlur={validarStockMinimoParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarStockParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarStockMinimoParaMover, categoriaRef)}
+                placeholder="Ej: 5"
+                disabled={!formularioActivo}
+                className={errores.stockMinimo ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.stockMinimo && (
+                <small className="error">⚠ {errores.stockMinimo}</small>
+              )}
+            </div>
+
+            {/* CATEGORÍA */}
+            <div className="campo">
+              <label htmlFor="categoria-prod">Categoría</label>
+              <select
+                id="categoria-prod"
+                ref={categoriaRef}
+                value={categoria}
+                onChange={(e) => {
+                  setCategoria(e.target.value);
+                  setErrores((prev) => ({ ...prev, categoria: "" }));
+                }}
+                onBlur={validarCategoriaParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarStockMinimoParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarCategoriaParaMover, proveedorRef)}
+                disabled={!formularioActivo}
+                className={errores.categoria ? "campo-error" : ""}
+              >
+                <option value="">
+                  {categorias.length === 0
+                    ? "No hay categorías disponibles"
+                    : "Seleccione una categoría"}
+                </option>
+                {categorias
+                  .filter((c) => c.estado === "Sí")
+                  .map((c) => (
+                    <option key={c.codigo} value={c.codigo}>
+                      {c.codigo} - {c.nombre}
+                    </option>
+                  ))}
+              </select>
+              {formularioActivo && errores.categoria && (
+                <small className="error">⚠ {errores.categoria}</small>
+              )}
+            </div>
+
+            {/* PROVEEDOR */}
+            <div className="campo">
+              <label htmlFor="proveedor-prod">Proveedor</label>
+              <select
+                id="proveedor-prod"
+                ref={proveedorRef}
+                value={proveedor}
+                onChange={(e) => {
+                  setProveedor(e.target.value);
+                  setErrores((prev) => ({ ...prev, proveedor: "" }));
+                }}
+                onBlur={validarProveedorParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarCategoriaParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarProveedorParaMover, estadoRef)}
+                disabled={!formularioActivo}
+                className={errores.proveedor ? "campo-error" : ""}
+              >
+                <option value="">
+                  {proveedores.length === 0
+                    ? "No hay proveedores disponibles"
+                    : "Seleccione un proveedor"}
+                </option>
+                {proveedores
+                  .filter((p) => p.estado === "Sí")
+                  .map((p) => (
+                    <option key={p.codigo} value={p.codigo}>
+                      {p.codigo} - {p.nombre}
+                    </option>
+                  ))}
+              </select>
+              {formularioActivo && errores.proveedor && (
+                <small className="error">⚠ {errores.proveedor}</small>
+              )}
+            </div>
+
+            {/* ESTADO */}
+            <div className="campo">
+              <label htmlFor="estado-prod">Estado</label>
+              <select
+                id="estado-prod"
+                ref={estadoRef}
+                value={estado}
+                onChange={(e) => setEstado(e.target.value)}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarProveedorParaMover)}
+                disabled={!formularioActivo}
+              >
+                <option value="Sí">Sí (Activo)</option>
+                <option value="No">No (Inactivo)</option>
+              </select>
+            </div>
           </div>
-
-          {/* ESTADO */}
-
-          <div className="campo">
-            <label>Estado</label>
-
-            <select
-              ref={estadoRef}
-              value={estado}
-              onChange={(e) =>
-                setEstado(e.target.value)
-              }
-              onMouseDown={manejarIntentoEstado}
-              disabled={!formularioActivo}
-            >
-              <option value="Sí">Sí</option>
-              <option value="No">No</option>
-            </select>
-          </div>
-
-          {/* DESCRIPCIÓN */}
-
-          <div className="campo campo-descripcion">
-            <label>Descripción</label>
-
-            <input
-              ref={descripcionRef}
-              type="text"
-              value={descripcion}
-              onChange={(e) => {
-                setDescripcion(e.target.value);
-                limpiarError("descripcion");
-              }}
-              onMouseDown={manejarIntentoDescripcion}
-              onBlur={validarDescripcionAlSalir}
-              onKeyDown={validarDescripcion}
-              readOnly={!formularioActivo}
-              maxLength={255}
-              className={
-                errores.descripcion
-                  ? "campo-error"
-                  : ""
-              }
-            />
-
-            {formularioActivo && (
-              <>
-                {errores.descripcion ? (
-                  <p className="error">
-                    {errores.descripcion}
-                  </p>
-                ) : descripcionValida ? (
-                  <p className="mensaje">
-                    ✓ Descripción válida.
-                  </p>
-                ) : (
-                  <p className="mensaje">
-                    Ingrese la descripción del producto.
-                  </p>
-                )}
-
-                <p className="contador">
-                  {descripcion.length}/255
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* PRECIO */}
-
-          <div className="campo">
-            <label>Precio de venta</label>
-
-            <input
-              ref={precioRef}
-              type="number"
-              value={precio}
-              onChange={(e) => {
-                setPrecio(e.target.value);
-                limpiarError("precio");
-              }}
-              onMouseDown={manejarIntentoPrecio}
-              onBlur={validarPrecioAlSalir}
-              onKeyDown={validarPrecio}
-              readOnly={!formularioActivo}
-              min="0"
-              step="0.01"
-              className={
-                errores.precio
-                  ? "campo-error"
-                  : ""
-              }
-            />
-
-            {formularioActivo && (
-              <>
-                {errores.precio ? (
-                  <p className="error">
-                    {errores.precio}
-                  </p>
-                ) : precioValido ? (
-                  <p className="mensaje">
-                    ✓ Precio válido.
-                  </p>
-                ) : (
-                  <p className="mensaje">
-                    Ingrese un precio de venta válido.
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* CATEGORÍA */}
-
-          <div className="campo">
-            <label>Categoría</label>
-
-            <select
-              ref={categoriaRef}
-              value={categoria}
-              onChange={(e) => {
-                setCategoria(e.target.value);
-                limpiarError("categoria");
-              }}
-              onMouseDown={manejarIntentoCategoria}
-              onBlur={validarCategoriaAlSalir}
-              onKeyDown={validarCategoria}
-              disabled={!formularioActivo}
-              className={
-                errores.categoria
-                  ? "campo-error"
-                  : ""
-              }
-            >
-              <option value="">
-                Seleccione una categoría
-              </option>
-
-              {categorias
-                .filter(
-                  (item) => item.estado === "Sí"
-                )
-                .map((item) => (
-                  <option
-                    key={item.codigo}
-                    value={item.codigo}
-                  >
-                    {item.codigo} - {item.nombre}
-                  </option>
-                ))}
-            </select>
-
-            {formularioActivo && (
-              <>
-                {errores.categoria ? (
-                  <p className="error">
-                    {errores.categoria}
-                  </p>
-                ) : categoriaValida ? (
-                  <p className="mensaje">
-                    ✓ Categoría válida.
-                  </p>
-                ) : (
-                  <p className="mensaje">
-                    Seleccione una categoría válida y activa.
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* PROVEEDOR */}
-
-          <div className="campo">
-            <label>Proveedor</label>
-
-            <select
-              ref={proveedorRef}
-              value={proveedor}
-              onChange={(e) => {
-                setProveedor(e.target.value);
-                limpiarError("proveedor");
-              }}
-              onMouseDown={manejarIntentoProveedor}
-              onBlur={validarProveedorAlSalir}
-              onKeyDown={validarProveedor}
-              disabled={!formularioActivo}
-              className={
-                errores.proveedor
-                  ? "campo-error"
-                  : ""
-              }
-            >
-              <option value="">
-                Seleccione un proveedor
-              </option>
-
-              {proveedores
-                .filter(
-                  (item) => item.estado === "Sí"
-                )
-                .map((item) => (
-                  <option
-                    key={item.codigo}
-                    value={item.codigo}
-                  >
-                    {item.codigo} - {item.nombre}
-                  </option>
-                ))}
-            </select>
-
-            {formularioActivo && (
-              <>
-                {errores.proveedor ? (
-                  <p className="error">
-                    {errores.proveedor}
-                  </p>
-                ) : proveedorValido ? (
-                  <p className="mensaje">
-                    ✓ Proveedor válido.
-                  </p>
-                ) : (
-                  <p className="mensaje">
-                    Seleccione un proveedor válido y activo.
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-
-        </div>
+        </form>
       </div>
 
       {/* NAVEGACIÓN */}
-
       <div className="botones-navegacion">
-        <button onClick={primero}>
-          Primero
+        <button type="button" onClick={primero} disabled={productosFiltrados.length === 0 || posicionActualFiltrada === 0}>
+          <span className="material-symbols-outlined">first_page</span> Primero
         </button>
-
-        <button onClick={anterior}>
-          Anterior
+        <button type="button" onClick={anterior} disabled={posicionActualFiltrada <= 0}>
+          <span className="material-symbols-outlined">navigate_before</span> Anterior
         </button>
-
-        <button onClick={siguiente}>
-          Siguiente
+        <button
+          type="button"
+          onClick={siguiente}
+          disabled={posicionActualFiltrada === -1 || posicionActualFiltrada >= productosFiltrados.length - 1}
+        >
+          Siguiente <span className="material-symbols-outlined">navigate_next</span>
         </button>
-
-        <button onClick={ultimo}>
-          Último
+        <button
+          type="button"
+          onClick={ultimo}
+          disabled={productosFiltrados.length === 0 || posicionActualFiltrada === productosFiltrados.length - 1}
+        >
+          Último <span className="material-symbols-outlined">last_page</span>
         </button>
       </div>
 
       {/* OPERACIONES */}
-
       <div className="botones-operacion">
-        <button onClick={nuevo}>
-          Nuevo
+        <button type="button" onClick={nuevo} disabled={formularioActivo}>
+          <span className="material-symbols-outlined">add_circle</span> Nuevo
         </button>
-
         <button
-          onClick={
-            modo === "nuevo"
-              ? guardar
-              : modo === "editar"
-              ? actualizar
-              : () =>
-                  alert(
-                    "Seleccione Nuevo o Editar."
-                  )
-          }
+          type="button"
+          onClick={modo === "editar" ? actualizar : guardar}
+          disabled={!formularioActivo}
         >
-          Guardar
+          <span className="material-symbols-outlined">save</span> Guardar
         </button>
-
-        <button onClick={editar}>
-          Editar
-        </button>
-
-        <button onClick={deshacer}>
-          Deshacer
-        </button>
-
-        <button onClick={activarDesactivar}>
-          {indiceActual !== -1 &&
-          productos[indiceActual]?.estado === "Sí"
-            ? "Desactivar"
-            : "Activar"}
-        </button>
-
-        <button onClick={imprimir}>
-          Imprimir
-        </button>
-
         <button
-          className="btn-salir"
-          onClick={volver}
+          type="button"
+          onClick={editar}
+          disabled={indiceActual === -1 || formularioActivo}
         >
-          Salir
+          <span className="material-symbols-outlined">edit</span> Editar
+        </button>
+        <button type="button" onClick={deshacer} disabled={!formularioActivo}>
+          <span className="material-symbols-outlined">undo</span> Deshacer
+        </button>
+        <button
+          type="button"
+          onClick={activarDesactivar}
+          disabled={indiceActual === -1 || formularioActivo}
+        >
+          <span className="material-symbols-outlined">toggle_on</span> Activar / Desactivar
+        </button>
+        <button type="button" onClick={imprimir} disabled={formularioActivo}>
+          <span className="material-symbols-outlined">print</span> Imprimir
+        </button>
+        <button type="button" className="btn-salir" onClick={salir}>
+          <span className="material-symbols-outlined">logout</span> Salir
         </button>
       </div>
 
       {/* LISTADO */}
-
       <div className="producto-listado">
-        <h3>Productos Registrados</h3>
+        <div className="listado-header">
+          <div>
+            <h2>Productos Registrados</h2>
+            <p className="descripcion-listado">
+              Seleccione un registro para consultar sus datos.
+            </p>
+          </div>
+        </div>
 
-        <p>
-          Seleccione un producto para consultar,
-          editar o cambiar su estado.
-        </p>
+        {/* BARRA DE FILTROS */}
+        {productos.length > 0 && (
+          <div className="filtros-tabla">
+            <div className="filtro-grupo">
+              <label>Buscar Producto</label>
+              <input
+                type="text"
+                value={busquedaTexto}
+                placeholder="Código o Nombre"
+                onChange={(e) => setBusquedaTexto(e.target.value)}
+              />
+            </div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Código</th>
-              <th>Producto</th>
-              <th>Precio</th>
-              <th>Categoría</th>
-              <th>Proveedor</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
+            <div className="filtro-grupo">
+              <label>Categoría</label>
+              <select value={filtroCategoria} onChange={(e) => setFiltroCategoria(e.target.value)}>
+                <option value="TODOS">Todas las categorías</option>
+                {categorias.map((c) => (
+                  <option key={c.codigo} value={c.codigo}>
+                    {c.codigo} - {c.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <tbody>
-            {productos.map((producto, index) => (
-              <tr
-                key={producto.codigo}
-                className={
-                  indiceActual === index
-                    ? "fila-seleccionada"
-                    : ""
-                }
-                onClick={() =>
-                  cargarProducto(index)
-                }
-              >
-                <td>{index + 1}</td>
+            <div className="filtro-grupo">
+              <label>Proveedor</label>
+              <select value={filtroProveedor} onChange={(e) => setFiltroProveedor(e.target.value)}>
+                <option value="TODOS">Todos los proveedores</option>
+                {proveedores.map((p) => (
+                  <option key={p.codigo} value={p.codigo}>
+                    {p.codigo} - {p.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                <td>{producto.codigo}</td>
+            <div className="filtro-grupo">
+              <label>Estado</label>
+              <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
+                <option value="TODOS">Todos</option>
+                <option value="Sí">Sí (Activos)</option>
+                <option value="No">No (Inactivos)</option>
+              </select>
+            </div>
 
-                <td>{producto.nombre}</td>
+            <div className="filtro-acciones">
+              <button type="button" onClick={() => {
+                setBusquedaTexto("");
+                setFiltroCategoria("TODOS");
+                setFiltroProveedor("TODOS");
+                setFiltroEstado("TODOS");
+              }}>
+                Limpiar Filtros
+              </button>
+            </div>
+          </div>
+        )}
 
-                <td>
-                  {Number(producto.precio).toFixed(2)}
-                </td>
-
-                <td>{producto.categoria}</td>
-
-                <td>{producto.proveedor}</td>
-
-                <td
-                  className={
-                    producto.estado === "Sí"
-                      ? "estado-activo"
-                      : "estado-inactivo"
-                  }
-                >
-                  {producto.estado}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {productos.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay productos registrados.</p>
+            <small>Presione "Nuevo" para registrar el primer producto.</small>
+          </div>
+        ) : productosFiltrados.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay resultados para los filtros aplicados.</p>
+          </div>
+        ) : (
+          <div className="tabla-contenedor">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Código</th>
+                  <th>Producto</th>
+                  <th>Precio Venta</th>
+                  <th>Stock Actual</th>
+                  <th>Stock Mínimo</th>
+                  <th>Categoría</th>
+                  <th>Proveedor</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {productosFiltrados.map(({ prod, indiceOriginal }, index) => (
+                  <tr
+                    key={prod.codigo || index}
+                    onClick={() => cargarProducto(indiceOriginal)}
+                    className={indiceActual === indiceOriginal ? "fila-seleccionada" : ""}
+                  >
+                    <td>{index + 1}</td>
+                    <td>{prod.codigo}</td>
+                    <td>{prod.nombre}</td>
+                    <td>
+                      {Number(prod.precio || 0).toLocaleString("es-PY", {
+                        minimumFractionDigits: 0,
+                        maximumFractionDigits: 2,
+                      })} Gs.
+                    </td>
+                    <td><strong>{prod.stock || 0}</strong></td>
+                    <td>{prod.stockMinimo || 0}</td>
+                    <td>{obtenerNombreCategoria(prod.categoria)}</td>
+                    <td>{obtenerNombreProveedor(prod.proveedor)}</td>
+                    <td>{prod.estado}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1042,12 +1042,9 @@ app.put(
         }
     }
 );
-
-
 // ==========================================
-// EMPRESAS
+// OBTENER EMPRESAS
 // ==========================================
-
 app.get("/api/empresas", async (req, res) => {
     try {
         const [empresas] = await db.query(`
@@ -1065,23 +1062,18 @@ app.get("/api/empresas", async (req, res) => {
         `);
 
         res.json(empresas);
-
     } catch (error) {
-        console.error(error);
-
+        console.error("Error al obtener empresas:", error);
         res.status(500).json({
-            mensaje:
-                "Error al obtener las empresas.",
+            mensaje: "Error al obtener las empresas.",
             error: error.message
         });
     }
 });
 
-
 // ==========================================
 // GUARDAR EMPRESA
 // ==========================================
-
 app.post("/api/empresas", async (req, res) => {
     try {
         const {
@@ -1106,8 +1098,7 @@ app.post("/api/empresas", async (req, res) => {
             !estado
         ) {
             return res.status(400).json({
-                mensaje:
-                    "Todos los campos de la empresa son obligatorios."
+                mensaje: "Todos los campos de la empresa son obligatorios."
             });
         }
 
@@ -1136,8 +1127,7 @@ app.post("/api/empresas", async (req, res) => {
         ]);
 
         res.status(201).json({
-            mensaje:
-                "Empresa registrada correctamente.",
+            mensaje: "Empresa registrada correctamente.",
             empresa: {
                 codigo,
                 nombre,
@@ -1151,274 +1141,204 @@ app.post("/api/empresas", async (req, res) => {
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("Error al guardar empresa:", error);
 
         if (error.code === "ER_DUP_ENTRY") {
             return res.status(409).json({
-                mensaje:
-                    "El código de empresa ya existe."
+                mensaje: `El código de empresa "${req.body.codigo}" ya existe.`
             });
         }
 
-        if (
-            error.code ===
-            "ER_NO_REFERENCED_ROW_2"
-        ) {
+        if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
             return res.status(400).json({
-                mensaje:
-                    "El distrito seleccionado no existe."
+                mensaje: "El distrito seleccionado no existe en la base de datos."
             });
         }
 
         res.status(500).json({
-            mensaje:
-                "Error al guardar la empresa.",
+            mensaje: "Error al guardar la empresa.",
             error: error.message
         });
     }
 });
 
-
 // ==========================================
 // ACTIVAR / DESACTIVAR EMPRESA
-// IMPORTANTE: ESTA RUTA DEBE IR ANTES
-// DEL PUT GENERAL
 // ==========================================
+app.put("/api/empresas/:codigo/estado", async (req, res) => {
+    try {
+        const { codigo } = req.params;
+        const { estado } = req.body;
 
-app.put(
-    "/api/empresas/:codigo/estado",
-    async (req, res) => {
-        try {
-            const codigo = req.params.codigo;
-            const { estado } = req.body;
-
-            if (
-                estado !== "Sí" &&
-                estado !== "No"
-            ) {
-                return res.status(400).json({
-                    mensaje:
-                        "El estado debe ser Sí o No."
-                });
-            }
-
-            const [resultado] =
-                await db.query(`
-                    UPDATE Empresa
-                    SET estado = ?
-                    WHERE id_empresa = ?
-                `, [
-                    estado,
-                    codigo
-                ]);
-
-            if (
-                resultado.affectedRows === 0
-            ) {
-                return res.status(404).json({
-                    mensaje:
-                        "Empresa no encontrada."
-                });
-            }
-
-            res.json({
-                mensaje:
-                    estado === "Sí"
-                        ? "Empresa activada correctamente."
-                        : "Empresa desactivada correctamente.",
-                estado
-            });
-
-        } catch (error) {
-            console.error(error);
-
-            res.status(500).json({
-                mensaje:
-                    "Error al cambiar el estado de la empresa.",
-                error: error.message
+        if (estado !== "Sí" && estado !== "No") {
+            return res.status(400).json({
+                mensaje: "El estado debe ser 'Sí' o 'No'."
             });
         }
-    }
-);
 
+        const [resultado] = await db.query(`
+            UPDATE Empresa
+            SET estado = ?
+            WHERE id_empresa = ?
+        `, [estado, codigo]);
+
+        if (resultado.affectedRows === 0) {
+            return res.status(404).json({
+                mensaje: "Empresa no encontrada."
+            });
+        }
+
+        res.json({
+            mensaje: estado === "Sí"
+                ? "Empresa activada correctamente."
+                : "Empresa desactivada correctamente.",
+            estado
+        });
+
+    } catch (error) {
+        console.error("Error al cambiar estado:", error);
+        res.status(500).json({
+            mensaje: "Error al cambiar el estado de la empresa.",
+            error: error.message
+        });
+    }
+});
 
 // ==========================================
 // MODIFICAR EMPRESA
 // ==========================================
+app.put("/api/empresas/:codigoOriginal", async (req, res) => {
+    try {
+        const { codigoOriginal } = req.params;
+        const {
+            codigo,
+            nombre,
+            ruc,
+            direccion,
+            telefono,
+            correo,
+            distrito
+        } = req.body;
 
-app.put(
-    "/api/empresas/:codigoOriginal",
-    async (req, res) => {
-        try {
-            const codigoOriginal =
-                req.params.codigoOriginal;
+        if (
+            !codigo ||
+            !nombre ||
+            !ruc ||
+            !direccion ||
+            !telefono ||
+            !correo ||
+            !distrito
+        ) {
+            return res.status(400).json({
+                mensaje: "Todos los campos de la empresa son obligatorios."
+            });
+        }
 
-            const {
+        // Buscar empresa original
+        const [empresasEncontradas] = await db.query(`
+            SELECT id_empresa, estado
+            FROM Empresa
+            WHERE id_empresa = ?
+        `, [codigoOriginal]);
+
+        if (empresasEncontradas.length === 0) {
+            return res.status(404).json({
+                mensaje: "Empresa no encontrada."
+            });
+        }
+
+        const empresaActual = empresasEncontradas[0];
+
+        // Verificar si se cambia el código y si ya existe
+        if (codigo !== codigoOriginal) {
+            const [existente] = await db.query(`
+                SELECT id_empresa
+                FROM Empresa
+                WHERE id_empresa = ?
+            `, [codigo]);
+
+            if (existente.length > 0) {
+                return res.status(409).json({
+                    mensaje: `El nuevo código "${codigo}" ya se encuentra registrado.`
+                });
+            }
+        }
+
+        // Verificar existencia de distrito (Usando nombre de tabla en singular: Distrito)
+        const [distritoExiste] = await db.query(`
+            SELECT id_distrito
+            FROM Distrito
+            WHERE id_distrito = ?
+        `, [distrito]);
+
+        if (distritoExiste.length === 0) {
+            return res.status(400).json({
+                mensaje: "El distrito seleccionado no existe."
+            });
+        }
+
+        // Actualizar empresa
+        const [resultado] = await db.query(`
+            UPDATE Empresa
+            SET
+                id_empresa = ?,
+                nombre_empresa = ?,
+                ruc = ?,
+                direccion = ?,
+                telefono = ?,
+                correo = ?,
+                id_distrito = ?
+            WHERE id_empresa = ?
+        `, [
+            codigo,
+            nombre,
+            ruc,
+            direccion,
+            telefono,
+            correo,
+            distrito,
+            codigoOriginal
+        ]);
+
+        if (resultado.affectedRows === 0) {
+            return res.status(404).json({
+                mensaje: "Empresa no encontrada para actualizar."
+            });
+        }
+
+        res.json({
+            mensaje: "Datos de la empresa actualizados correctamente.",
+            empresa: {
                 codigo,
                 nombre,
                 ruc,
                 direccion,
                 telefono,
                 correo,
-                distrito
-            } = req.body;
-
-            if (
-                !codigo ||
-                !nombre ||
-                !ruc ||
-                !direccion ||
-                !telefono ||
-                !correo ||
-                !distrito
-            ) {
-                return res.status(400).json({
-                    mensaje:
-                        "Todos los campos de la empresa son obligatorios."
-                });
+                distrito,
+                estado: empresaActual.estado || "Sí"
             }
+        });
 
-            // Buscar empresa original
-            const [empresasEncontradas] =
-                await db.query(`
-                    SELECT
-                        id_empresa,
-                        nombre_empresa,
-                        ruc,
-                        direccion,
-                        telefono,
-                        correo,
-                        id_distrito,
-                        estado
-                    FROM Empresa
-                    WHERE id_empresa = ?
-                `, [
-                    codigoOriginal
-                ]);
+    } catch (error) {
+        console.error("Error al actualizar empresa:", error);
 
-            if (
-                empresasEncontradas.length === 0
-            ) {
-                return res.status(404).json({
-                    mensaje:
-                        "Empresa no encontrada."
-                });
-            }
-
-            const empresaActual =
-                empresasEncontradas[0];
-
-            // Verificar nuevo código
-            if (
-                codigo !== codigoOriginal
-            ) {
-                const [existente] =
-                    await db.query(`
-                        SELECT id_empresa
-                        FROM Empresa
-                        WHERE id_empresa = ?
-                    `, [
-                        codigo
-                    ]);
-
-                if (existente.length > 0) {
-                    return res.status(409).json({
-                        mensaje:
-                            "El nuevo código de empresa ya existe."
-                    });
-                }
-            }
-
-            // Verificar distrito
-            const [distritoExiste] =
-                await db.query(`
-                    SELECT id_distrito
-                    FROM Distritos
-                    WHERE id_distrito = ?
-                `, [
-                    distrito
-                ]);
-
-            if (
-                distritoExiste.length === 0
-            ) {
-                return res.status(400).json({
-                    mensaje:
-                        "El distrito seleccionado no existe."
-                });
-            }
-
-            // Actualizar empresa
-            const [resultado] =
-                await db.query(`
-                    UPDATE Empresa
-                    SET
-                        id_empresa = ?,
-                        nombre_empresa = ?,
-                        ruc = ?,
-                        direccion = ?,
-                        telefono = ?,
-                        correo = ?,
-                        id_distrito = ?
-                    WHERE id_empresa = ?
-                `, [
-                    codigo,
-                    nombre,
-                    ruc,
-                    direccion,
-                    telefono,
-                    correo,
-                    distrito,
-                    codigoOriginal
-                ]);
-
-            if (
-                resultado.affectedRows === 0
-            ) {
-                return res.status(404).json({
-                    mensaje:
-                        "Empresa no encontrada."
-                });
-            }
-
-            res.json({
-                mensaje:
-                    "Datos de la empresa actualizados correctamente.",
-                empresa: {
-                    codigo,
-                    nombre,
-                    ruc,
-                    direccion,
-                    telefono,
-                    correo,
-                    distrito,
-                    estado:
-                        empresaActual.estado || "Sí"
-                }
-            });
-
-        } catch (error) {
-            console.error(error);
-
-            if (
-                error.code ===
-                "ER_ROW_IS_REFERENCED_2"
-            ) {
-                return res.status(409).json({
-                    mensaje:
-                        "No se puede cambiar el código de la empresa porque está siendo utilizado por otros registros."
-                });
-            }
-
-            res.status(500).json({
-                mensaje:
-                    "Error al actualizar la empresa.",
-                error: error.message
+        if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+            return res.status(409).json({
+                mensaje: "No se puede cambiar el código de la empresa porque está en uso por otros registros."
             });
         }
-    }
-);
 
+        res.status(500).json({
+            mensaje: "Error al actualizar la empresa.",
+            error: error.message
+        });
+    }
+});
+
+// =====================================================
+// ÁREAS
+// =====================================================
 
 // =====================================================
 // ÁREAS
@@ -1431,7 +1351,6 @@ app.get("/api/areas", async (req, res) => {
       SELECT
         a.id_area AS codigo,
         a.nombre_area AS nombre,
-        a.descripcion AS descripcion,
         a.id_empresa AS empresa,
         a.estado AS estado
       FROM Area a
@@ -1439,37 +1358,29 @@ app.get("/api/areas", async (req, res) => {
     `);
 
     res.json(filas);
-
   } catch (error) {
     console.error("Error al obtener áreas:", error);
     res.status(500).json({
-      mensaje: "Error al obtener las áreas."
+      mensaje: "Error al obtener las áreas.",
+      error: error.message
     });
   }
 });
 
-
 // REGISTRAR NUEVA ÁREA
 app.post("/api/areas", async (req, res) => {
   try {
-    const {
-      codigo,
-      nombre,
-      empresa,
-      estado
-    } = req.body;
+    const { codigo, nombre, empresa, estado } = req.body;
 
     if (!codigo || !nombre || !empresa) {
       return res.status(400).json({
-        mensaje: "Código, nombre y empresa son obligatorios."
+        mensaje: "El código, nombre y empresa son obligatorios."
       });
     }
 
     // Verificar código duplicado
     const [existente] = await db.query(
-      `SELECT id_area
-       FROM Area
-       WHERE id_area = ?`,
+      `SELECT id_area FROM Area WHERE id_area = ?`,
       [codigo]
     );
 
@@ -1481,36 +1392,32 @@ app.post("/api/areas", async (req, res) => {
 
     // Verificar que la empresa exista
     const [empresaExiste] = await db.query(
-      `SELECT id_empresa
-       FROM Empresa
-       WHERE id_empresa = ?`,
+      `SELECT id_empresa FROM Empresa WHERE id_empresa = ?`,
       [empresa]
     );
 
     if (empresaExiste.length === 0) {
       return res.status(400).json({
-        mensaje: "La empresa seleccionada no existe."
+        mensaje: "La empresa seleccionada no existe en la base de datos."
       });
     }
 
+    const estadoFinal = estado || "Sí";
+
     await db.query(
-      `INSERT INTO Area
-       (id_area, nombre_area, id_empresa, estado)
+      `INSERT INTO Area (id_area, nombre_area, id_empresa, estado)
        VALUES (?, ?, ?, ?)`,
-      [
-        codigo,
-        nombre,
-        empresa,
-        estado || "Sí"
-      ]
+      [codigo, nombre, empresa, estadoFinal]
     );
 
     res.status(201).json({
       mensaje: "Área registrada correctamente.",
-      codigo,
-      nombre,
-      empresa,
-      estado: estado || "Sí"
+      area: {
+        codigo,
+        nombre,
+        empresa,
+        estado: estadoFinal
+      }
     });
 
   } catch (error) {
@@ -1518,40 +1425,38 @@ app.post("/api/areas", async (req, res) => {
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje: "El código de área ya existe."
+        mensaje: `El código de área "${req.body.codigo}" ya existe.`
       });
     }
 
-    if (error.code === "ER_NO_REFERENCED_ROW_2") {
+    if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
       return res.status(400).json({
-        mensaje: "La empresa seleccionada no existe."
+        mensaje: "La empresa seleccionada no existe en la base de datos."
       });
     }
 
     res.status(500).json({
-      mensaje: "Error al registrar el área."
+      mensaje: "Error al registrar el área.",
+      error: error.message
     });
   }
 });
 
-
 // ACTIVAR / DESACTIVAR ÁREA
-// IMPORTANTE: esta ruta va antes del PUT general
+// IMPORTANTE: esta ruta debe ir antes del PUT general
 app.put("/api/areas/:codigo/estado", async (req, res) => {
   try {
     const { codigo } = req.params;
     const { estado } = req.body;
 
-    if (!estado) {
+    if (estado !== "Sí" && estado !== "No") {
       return res.status(400).json({
-        mensaje: "El estado es obligatorio."
+        mensaje: "El estado debe ser 'Sí' o 'No'."
       });
     }
 
     const [resultado] = await db.query(
-      `UPDATE Area
-       SET estado = ?
-       WHERE id_area = ?`,
+      `UPDATE Area SET estado = ? WHERE id_area = ?`,
       [estado, codigo]
     );
 
@@ -1562,47 +1467,51 @@ app.put("/api/areas/:codigo/estado", async (req, res) => {
     }
 
     res.json({
-      mensaje: "Estado del área actualizado correctamente.",
+      mensaje: estado === "Sí"
+        ? "Área activada correctamente."
+        : "Área desactivada correctamente.",
       estado
     });
 
   } catch (error) {
-    console.error(
-      "Error al cambiar estado del área:",
-      error
-    );
-
+    console.error("Error al cambiar estado del área:", error);
     res.status(500).json({
-      mensaje: "Error al cambiar el estado del área."
+      mensaje: "Error al cambiar el estado del área.",
+      error: error.message
     });
   }
 });
-
 
 // MODIFICAR ÁREA
 app.put("/api/areas/:codigoOriginal", async (req, res) => {
   try {
     const { codigoOriginal } = req.params;
-
-    const {
-      codigo,
-      nombre,
-      empresa
-    } = req.body;
+    const { codigo, nombre, empresa } = req.body;
 
     if (!codigo || !nombre || !empresa) {
       return res.status(400).json({
-        mensaje: "Código, nombre y empresa son obligatorios."
+        mensaje: "El código, nombre y empresa son obligatorios."
       });
     }
 
-    // Verificar que el nuevo código no pertenezca
-    // a otra área
+    // Verificar área original
+    const [areaActual] = await db.query(
+      `SELECT id_area, estado FROM Area WHERE id_area = ?`,
+      [codigoOriginal]
+    );
+
+    if (areaActual.length === 0) {
+      return res.status(404).json({
+        mensaje: "Área no encontrada."
+      });
+    }
+
+    const estadoActual = areaActual[0].estado || "Sí";
+
+    // Verificar si se cambia el código y si el nuevo código ya existe
     if (codigo !== codigoOriginal) {
       const [existente] = await db.query(
-        `SELECT id_area
-         FROM Area
-         WHERE id_area = ?`,
+        `SELECT id_area FROM Area WHERE id_area = ?`,
         [codigo]
       );
 
@@ -1613,92 +1522,76 @@ app.put("/api/areas/:codigoOriginal", async (req, res) => {
       }
     }
 
-    // Verificar empresa
+    // Verificar que la empresa exista
     const [empresaExiste] = await db.query(
-      `SELECT id_empresa
-       FROM Empresa
-       WHERE id_empresa = ?`,
+      `SELECT id_empresa FROM Empresa WHERE id_empresa = ?`,
       [empresa]
     );
 
     if (empresaExiste.length === 0) {
       return res.status(400).json({
-        mensaje: "La empresa seleccionada no existe."
+        mensaje: "La empresa seleccionada no existe en la base de datos."
       });
     }
 
-    // Obtener estado actual
-    const [areaActual] = await db.query(
-      `SELECT estado
-       FROM Area
-       WHERE id_area = ?`,
-      [codigoOriginal]
-    );
-
-    if (areaActual.length === 0) {
-      return res.status(404).json({
-        mensaje: "Área no encontrada."
-      });
-    }
-
-    const estadoActual =
-      areaActual[0].estado || "Sí";
-
-    await db.query(
+    const [resultado] = await db.query(
       `UPDATE Area
        SET
          id_area = ?,
          nombre_area = ?,
          id_empresa = ?
        WHERE id_area = ?`,
-      [
+      [codigo, nombre, empresa, codigoOriginal]
+    );
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Área no encontrada para actualizar."
+      });
+    }
+
+    res.json({
+      mensaje: "Datos del área actualizados correctamente.",
+      area: {
         codigo,
         nombre,
         empresa,
-        codigoOriginal
-      ]
-    );
-
-    res.json({
-      mensaje: "Área modificada correctamente.",
-      codigo,
-      nombre,
-      empresa,
-      estado: estadoActual
+        estado: estadoActual
+      }
     });
 
   } catch (error) {
-    console.error(
-      "Error al modificar área:",
-      error
-    );
+    console.error("Error al modificar área:", error);
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje: "El código de área ya existe."
+        mensaje: `El código de área "${req.body.codigo}" ya existe.`
       });
     }
 
-    if (error.code === "ER_NO_REFERENCED_ROW_2") {
+    if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
       return res.status(400).json({
-        mensaje: "La empresa seleccionada no existe."
+        mensaje: "La empresa seleccionada no existe en la base de datos."
       });
     }
 
-    if (error.code === "ER_ROW_IS_REFERENCED_2") {
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
       return res.status(409).json({
-        mensaje:
-          "No se puede cambiar el código del área porque existen registros relacionados."
+        mensaje: "No se puede cambiar el código del área porque existen registros relacionados."
       });
     }
 
     res.status(500).json({
-      mensaje: "Error al modificar el área."
+      mensaje: "Error al modificar el área.",
+      error: error.message
     });
   }
 });
 
 
+// =====================================================
+// ROLES
+// =====================================================
 // =====================================================
 // ROLES
 // =====================================================
@@ -1710,94 +1603,57 @@ app.get("/api/roles", async (req, res) => {
       SELECT
         r.id_rol AS codigo,
         r.nombre_rol AS nombre,
-        r.descripcion AS descripcion,
-        r.id_area AS area
+        r.descripcion AS descripcion
       FROM Roles r
       ORDER BY r.id_rol
     `);
 
     res.json(filas);
-
   } catch (error) {
     console.error("Error al obtener roles:", error);
-
     res.status(500).json({
-      mensaje: "Error al obtener los roles."
+      mensaje: "Error al obtener los roles.",
+      error: error.message
     });
   }
 });
 
-
 // REGISTRAR NUEVO ROL
 app.post("/api/roles", async (req, res) => {
   try {
-    const {
-      codigo,
-      nombre,
-      descripcion,
-      area
-    } = req.body;
+    const { codigo, nombre, descripcion } = req.body;
 
-    if (!codigo || !nombre || !area) {
+    if (!codigo || !nombre) {
       return res.status(400).json({
-        mensaje:
-          "Código, nombre y área son obligatorios."
+        mensaje: "El código y el nombre del rol son obligatorios."
       });
     }
 
-    // Verificar código duplicado
+    // Verificar si el código de rol ya existe
     const [existente] = await db.query(
-      `SELECT id_rol
-       FROM Roles
-       WHERE id_rol = ?`,
+      `SELECT id_rol FROM Roles WHERE id_rol = ?`,
       [codigo]
     );
 
     if (existente.length > 0) {
       return res.status(409).json({
-        mensaje:
-          `El código de rol "${codigo}" ya existe.`
-      });
-    }
-
-    // Verificar que el área exista
-    const [areaExiste] = await db.query(
-      `SELECT id_area
-       FROM Area
-       WHERE id_area = ?`,
-      [area]
-    );
-
-    if (areaExiste.length === 0) {
-      return res.status(400).json({
-        mensaje:
-          "El área seleccionada no existe."
+        mensaje: `El código de rol "${codigo}" ya existe.`
       });
     }
 
     await db.query(
-      `INSERT INTO Roles
-       (
-         id_rol,
-         nombre_rol,
-         descripcion,
-         id_area
-       )
-       VALUES (?, ?, ?, ?)`,
-      [
-        codigo,
-        nombre,
-        descripcion || null,
-        area
-      ]
+      `INSERT INTO Roles (id_rol, nombre_rol, descripcion)
+       VALUES (?, ?, ?)`,
+      [codigo, nombre, descripcion || null]
     );
 
     res.status(201).json({
       mensaje: "Rol registrado correctamente.",
-      codigo,
-      nombre,
-      descripcion: descripcion || "",
-      area
+      rol: {
+        codigo,
+        nombre,
+        descripcion: descripcion || ""
+      }
     });
 
   } catch (error) {
@@ -1805,117 +1661,84 @@ app.post("/api/roles", async (req, res) => {
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje:
-          "El código de rol ya existe."
+        mensaje: `El código de rol "${req.body.codigo}" ya existe.`
       });
     }
 
-    if (error.code === "ER_NO_REFERENCED_ROW_2") {
+    if (error.code === "ER_DATA_TOO_LONG") {
       return res.status(400).json({
-        mensaje:
-          "El área seleccionada no existe."
+        mensaje: "El código de rol excede el tamaño máximo permitido en la base de datos."
       });
     }
 
     res.status(500).json({
-      mensaje:
-        "Error al registrar el rol."
+      mensaje: "Error al registrar el rol.",
+      error: error.message
     });
   }
 });
-
 
 // MODIFICAR ROL
 app.put("/api/roles/:codigoOriginal", async (req, res) => {
   try {
     const { codigoOriginal } = req.params;
+    const { codigo, nombre, descripcion } = req.body;
 
-    const {
-      codigo,
-      nombre,
-      descripcion,
-      area
-    } = req.body;
-
-    if (!codigo || !nombre || !area) {
+    if (!codigo || !nombre) {
       return res.status(400).json({
-        mensaje:
-          "Código, nombre y área son obligatorios."
-      });
-    }
-
-    // Verificar que el nuevo código
-    // no pertenezca a otro rol
-    if (codigo !== codigoOriginal) {
-
-      const [existente] = await db.query(
-        `SELECT id_rol
-         FROM Roles
-         WHERE id_rol = ?`,
-        [codigo]
-      );
-
-      if (existente.length > 0) {
-        return res.status(409).json({
-          mensaje:
-            `El código de rol "${codigo}" ya existe.`
-        });
-      }
-    }
-
-    // Verificar que el área exista
-    const [areaExiste] = await db.query(
-      `SELECT id_area
-       FROM Area
-       WHERE id_area = ?`,
-      [area]
-    );
-
-    if (areaExiste.length === 0) {
-      return res.status(400).json({
-        mensaje:
-          "El área seleccionada no existe."
+        mensaje: "El código y el nombre del rol son obligatorios."
       });
     }
 
     // Verificar que el rol original exista
     const [rolExiste] = await db.query(
-      `SELECT id_rol
-       FROM Roles
-       WHERE id_rol = ?`,
+      `SELECT id_rol FROM Roles WHERE id_rol = ?`,
       [codigoOriginal]
     );
 
     if (rolExiste.length === 0) {
       return res.status(404).json({
-        mensaje:
-          "El rol no fue encontrado."
+        mensaje: "Rol no encontrado."
       });
     }
 
-    await db.query(
+    // Si cambió el código, verificar que no esté ocupado
+    if (codigo !== codigoOriginal) {
+      const [existente] = await db.query(
+        `SELECT id_rol FROM Roles WHERE id_rol = ?`,
+        [codigo]
+      );
+
+      if (existente.length > 0) {
+        return res.status(409).json({
+          mensaje: `El código de rol "${codigo}" ya existe.`
+        });
+      }
+    }
+
+    const [resultado] = await db.query(
       `UPDATE Roles
        SET
          id_rol = ?,
          nombre_rol = ?,
-         descripcion = ?,
-         id_area = ?
+         descripcion = ?
        WHERE id_rol = ?`,
-      [
-        codigo,
-        nombre,
-        descripcion || null,
-        area,
-        codigoOriginal
-      ]
+      [codigo, nombre, descripcion || null, codigoOriginal]
     );
 
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Rol no encontrado para actualizar."
+      });
+    }
+
     res.json({
-      mensaje: "Rol modificado correctamente.",
-      codigo,
-      nombre,
-      descripcion: descripcion || "",
-      area
+      mensaje: "Datos del rol actualizados correctamente.",
+      rol: {
+        codigo,
+        nombre,
+        descripcion: descripcion || ""
+      }
     });
 
   } catch (error) {
@@ -1923,39 +1746,34 @@ app.put("/api/roles/:codigoOriginal", async (req, res) => {
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje:
-          "El código de rol ya existe."
+        mensaje: `El código de rol "${req.body.codigo}" ya existe.`
       });
     }
 
-    if (error.code === "ER_NO_REFERENCED_ROW_2") {
+    if (error.code === "ER_DATA_TOO_LONG") {
       return res.status(400).json({
-        mensaje:
-          "El área seleccionada no existe."
+        mensaje: "El código excede la longitud permitida en la base de datos."
       });
     }
 
-    if (error.code === "ER_ROW_IS_REFERENCED_2") {
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
       return res.status(409).json({
-        mensaje:
-          "No se puede cambiar el código del rol porque existen empleados relacionados con este rol."
+        mensaje: "No se puede cambiar el código del rol porque existen registros relacionados."
       });
     }
 
     res.status(500).json({
-      mensaje:
-        "Error al modificar el rol."
+      mensaje: "Error al modificar el rol.",
+      error: error.message
     });
   }
 });
-
-
 
 // =====================================================
 // EMPLEADOS
 // =====================================================
 
-// GET
+// OBTENER TODOS LOS EMPLEADOS
 app.get("/api/empleados", async (req, res) => {
   try {
     const [filas] = await db.query(`
@@ -1965,535 +1783,507 @@ app.get("/api/empleados", async (req, res) => {
         e.apellido AS apellido,
         e.telefono AS telefono,
         e.direccion AS direccion,
-        e.usuario AS usuario,
-        e.contrasena AS contrasena,
-        e.es_administrador AS esAdministrador,
+        e.fecha_nacimiento AS fechaNacimiento,
+        e.fecha_contratacion AS fechaContratacion,
+        e.id_empresa AS empresa,
         e.id_rol AS rol,
-        e.id_distrito AS distrito
+        e.id_area AS area,
+        e.id_distrito AS distrito,
+        e.es_usuario AS esUsuario,
+        e.usuario AS usuario,
+        e.contrasena AS contrasena
       FROM Empleados e
       ORDER BY e.id_empleado
     `);
 
     res.json(filas);
-
   } catch (error) {
-    console.error(
-      "Error al obtener empleados:",
-      error
-    );
-
+    console.error("Error al obtener empleados:", error);
     res.status(500).json({
-      mensaje: "Error al obtener los empleados."
+      mensaje: "Error al obtener los empleados.",
+      error: error.message
     });
   }
 });
 
-
-// POST
+// REGISTRAR NUEVO EMPLEADO
 app.post("/api/empleados", async (req, res) => {
-
   const {
     codigo,
     nombre,
     apellido,
     telefono,
     direccion,
-    esAdministrador,
-    usuario,
-    contrasena,
+    distrito,
+    fechaNacimiento,
+    fechaContratacion,
+    empresa,
     rol,
-    distrito
+    area,
+    esUsuario,
+    usuario,
+    contrasena
   } = req.body;
 
-
-  // =====================================================
-  // VALIDACIONES BÁSICAS
-  // =====================================================
-
+  // Validaciones básicas de campos obligatorios (incluyendo empresa)
   if (
     !codigo ||
     !nombre ||
     !apellido ||
     !telefono ||
     !direccion ||
-    !esAdministrador ||
+    !distrito ||
+    !fechaNacimiento ||
+    !fechaContratacion ||
+    !empresa ||
     !rol ||
-    !distrito
+    !area ||
+    !esUsuario
   ) {
     return res.status(400).json({
-      mensaje:
-        "Todos los campos obligatorios del empleado deben estar completos."
+      mensaje: "Todos los campos obligatorios del empleado deben estar completos."
     });
   }
 
+  // Validar que las fechas no sean futuras
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
 
-  // Usuario y contraseña solamente son obligatorios
-  // cuando el empleado es administrador.
-  if (esAdministrador === "Sí") {
+  const fNac = new Date(fechaNacimiento);
+  const fCont = new Date(fechaContratacion);
 
+  if (fNac > hoy || fCont > hoy) {
+    return res.status(400).json({
+      mensaje: "Las fechas no pueden ser posteriores a la fecha actual."
+    });
+  }
+
+  if (fCont < fNac) {
+    return res.status(400).json({
+      mensaje: "La fecha de contratación no puede ser anterior a la de nacimiento."
+    });
+  }
+
+  // Validar mayoría de edad (mínimo 18 años)
+  const limite18 = new Date();
+  limite18.setFullYear(limite18.getFullYear() - 18);
+  if (fNac > limite18) {
+    return res.status(400).json({
+      mensaje: "El empleado debe ser mayor de 18 años."
+    });
+  }
+
+  // Usuario y contraseña obligatorios si es usuario del sistema
+  if (esUsuario === "Sí") {
     if (!usuario || !usuario.trim()) {
       return res.status(400).json({
-        mensaje:
-          "El usuario es obligatorio para un empleado administrador."
+        mensaje: "El usuario es obligatorio para un empleado que accede al sistema."
       });
     }
 
     if (!contrasena || !contrasena.trim()) {
       return res.status(400).json({
-        mensaje:
-          "La contraseña es obligatoria para un empleado administrador."
+        mensaje: "La contraseña es obligatoria para un empleado que accede al sistema."
       });
     }
   }
 
-
   try {
-
-    // =====================================================
-    // VERIFICAR CÉDULA / CÓDIGO
-    // =====================================================
-
+    // 1. Verificar si la cédula / código ya existe
     const [empleadoExistente] = await db.query(
-      `
-      SELECT id_empleado
-      FROM Empleados
-      WHERE id_empleado = ?
-      `,
+      `SELECT id_empleado FROM Empleados WHERE id_empleado = ?`,
       [codigo]
     );
 
-
     if (empleadoExistente.length > 0) {
       return res.status(409).json({
-        mensaje:
-          `La cédula "${codigo}" ya está registrada.`
+        mensaje: `La cédula "${codigo}" ya está registrada.`
       });
     }
 
+    // 2. Verificar que la empresa exista
+    const [empresaExistente] = await db.query(
+      `SELECT id_empresa FROM Empresa WHERE id_empresa = ?`,
+      [empresa]
+    );
 
-    // =====================================================
-    // VERIFICAR ROL
-    // =====================================================
+    if (empresaExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "La empresa seleccionada no existe."
+      });
+    }
 
+    // 3. Verificar que el rol exista
     const [rolExistente] = await db.query(
-      `
-      SELECT id_rol
-      FROM Roles
-      WHERE id_rol = ?
-      `,
+      `SELECT id_rol FROM Roles WHERE id_rol = ?`,
       [rol]
     );
 
-
     if (rolExistente.length === 0) {
       return res.status(400).json({
-        mensaje:
-          "El rol seleccionado no existe."
+        mensaje: "El rol seleccionado no existe."
       });
     }
 
+    // 4. Verificar que el área exista
+    const [areaExistente] = await db.query(
+      `SELECT id_area FROM Area WHERE id_area = ?`,
+      [area]
+    );
 
-    // =====================================================
-    // VERIFICAR DISTRITO
-    // =====================================================
+    if (areaExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "El área seleccionada no existe."
+      });
+    }
 
+    // 5. Verificar que el distrito exista
     const [distritoExistente] = await db.query(
-      `
-      SELECT id_distrito
-      FROM Distritos
-      WHERE id_distrito = ?
-      `,
+      `SELECT id_distrito FROM Distritos WHERE id_distrito = ?`,
       [distrito]
     );
 
-
     if (distritoExistente.length === 0) {
       return res.status(400).json({
-        mensaje:
-          "El distrito seleccionado no existe."
+        mensaje: "El distrito seleccionado no existe."
       });
     }
 
+    // Preparar valores condicionales de usuario y contraseña
+    const usuarioGuardar = esUsuario === "Sí" ? usuario.trim() : null;
+    const contrasenaGuardar = esUsuario === "Sí" ? contrasena.trim() : null;
 
-    // =====================================================
-    // PREPARAR USUARIO Y CONTRASEÑA
-    // =====================================================
-
-    const usuarioGuardar =
-      esAdministrador === "Sí"
-        ? usuario.trim()
-        : null;
-
-    const contrasenaGuardar =
-      esAdministrador === "Sí"
-        ? contrasena.trim()
-        : null;
-
-
-    // =====================================================
-    // INSERTAR EMPLEADO
-    // =====================================================
-
+    // Insertar empleado
     await db.query(
-      `
-      INSERT INTO Empleados (
+      `INSERT INTO Empleados (
         id_empleado,
         nombre,
         apellido,
         telefono,
         direccion,
-        usuario,
-        contrasena,
-        es_administrador,
+        id_distrito,
+        fecha_nacimiento,
+        fecha_contratacion,
+        id_empresa,
         id_rol,
-        id_distrito
+        id_area,
+        es_usuario,
+        usuario,
+        contrasena
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         codigo.trim(),
         nombre.trim(),
         apellido.trim(),
         telefono.trim(),
         direccion.trim(),
-        usuarioGuardar,
-        contrasenaGuardar,
-        esAdministrador,
+        distrito,
+        fechaNacimiento,
+        fechaContratacion,
+        empresa,
         rol,
-        distrito
+        area,
+        esUsuario,
+        usuarioGuardar,
+        contrasenaGuardar
       ]
     );
 
-
-    // =====================================================
-    // RESPUESTA
-    // =====================================================
-
     res.status(201).json({
-      mensaje:
-        "Empleado registrado correctamente.",
-
+      mensaje: "Empleado registrado correctamente.",
       empleado: {
         codigo: codigo.trim(),
         nombre: nombre.trim(),
         apellido: apellido.trim(),
         telefono: telefono.trim(),
         direccion: direccion.trim(),
-        usuario: usuarioGuardar,
-        contrasena: contrasenaGuardar,
-        esAdministrador,
+        distrito,
+        fechaNacimiento,
+        fechaContratacion,
+        empresa,
         rol,
-        distrito
+        area,
+        esUsuario,
+        usuario: usuarioGuardar,
+        contrasena: contrasenaGuardar
       }
     });
 
-
   } catch (error) {
-
-    console.error(
-      "Error al registrar empleado:",
-      error
-    );
-
+    console.error("Error al registrar empleado:", error);
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje:
-          "La cédula o algún dato único del empleado ya existe."
+        mensaje: `La cédula "${req.body.codigo}" o usuario ya está registrado.`
       });
     }
 
-
-    if (error.code === "ER_NO_REFERENCED_ROW_2") {
+    if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
       return res.status(400).json({
-        mensaje:
-          "El rol o distrito seleccionado no existe."
+        mensaje: "La empresa, rol, área o distrito seleccionado no existe en la base de datos."
       });
     }
-
 
     res.status(500).json({
-      mensaje:
-        "Error al registrar el empleado."
+      mensaje: "Error al registrar el empleado.",
+      error: error.message
     });
   }
 });
 
+// MODIFICAR EMPLEADO
+app.put("/api/empleados/:codigoOriginal", async (req, res) => {
+  const { codigoOriginal } = req.params;
+  const {
+    codigo,
+    nombre,
+    apellido,
+    telefono,
+    direccion,
+    distrito,
+    fechaNacimiento,
+    fechaContratacion,
+    empresa,
+    rol,
+    area,
+    esUsuario,
+    usuario,
+    contrasena
+  } = req.body;
 
-// =====================================================
-// PUT
-// =====================================================
+  // Validaciones básicas de campos obligatorios
+  if (
+    !codigo ||
+    !nombre ||
+    !apellido ||
+    !telefono ||
+    !direccion ||
+    !distrito ||
+    !fechaNacimiento ||
+    !fechaContratacion ||
+    !empresa ||
+    !rol ||
+    !area ||
+    !esUsuario
+  ) {
+    return res.status(400).json({
+      mensaje: "Todos los campos obligatorios del empleado deben estar completos."
+    });
+  }
 
-app.put(
-  "/api/empleados/:codigoOriginal",
-  async (req, res) => {
+  // Validar fechas lógicas y que no sean futuras
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
 
-    const { codigoOriginal } = req.params;
+  const fNac = new Date(fechaNacimiento);
+  const fCont = new Date(fechaContratacion);
 
+  if (fNac > hoy || fCont > hoy) {
+    return res.status(400).json({
+      mensaje: "Las fechas no pueden ser posteriores a la fecha actual."
+    });
+  }
 
-    const {
-      codigo,
-      nombre,
-      apellido,
-      telefono,
-      direccion,
-      esAdministrador,
-      usuario,
-      contrasena,
-      rol,
-      distrito
-    } = req.body;
+  if (fCont < fNac) {
+    return res.status(400).json({
+      mensaje: "La fecha de contratación no puede ser anterior a la de nacimiento."
+    });
+  }
 
+  const limite18 = new Date();
+  limite18.setFullYear(limite18.getFullYear() - 18);
+  if (fNac > limite18) {
+    return res.status(400).json({
+      mensaje: "El empleado debe ser mayor de 18 años."
+    });
+  }
 
-    // =====================================================
-    // VALIDACIONES BÁSICAS
-    // =====================================================
-
-    if (
-      !codigo ||
-      !nombre ||
-      !apellido ||
-      !telefono ||
-      !direccion ||
-      !esAdministrador ||
-      !rol ||
-      !distrito
-    ) {
+  // Usuario y contraseña obligatorios si es usuario
+  if (esUsuario === "Sí") {
+    if (!usuario || !usuario.trim()) {
       return res.status(400).json({
-        mensaje:
-          "Todos los campos obligatorios del empleado deben estar completos."
+        mensaje: "El usuario es obligatorio para un empleado que accede al sistema."
       });
     }
 
+    if (!contrasena || !contrasena.trim()) {
+      return res.status(400).json({
+        mensaje: "La contraseña es obligatoria para un empleado que accede al sistema."
+      });
+    }
+  }
 
-    // Usuario y contraseña solamente son obligatorios
-    // cuando el empleado es administrador.
-    if (esAdministrador === "Sí") {
+  try {
+    // 1. Verificar si el empleado original existe
+    const [empleadoOriginal] = await db.query(
+      `SELECT id_empleado FROM Empleados WHERE id_empleado = ?`,
+      [codigoOriginal]
+    );
 
-      if (!usuario || !usuario.trim()) {
-        return res.status(400).json({
-          mensaje:
-            "El usuario es obligatorio para un empleado administrador."
-        });
-      }
+    if (empleadoOriginal.length === 0) {
+      return res.status(404).json({
+        mensaje: "El empleado que desea modificar no existe."
+      });
+    }
 
-      if (!contrasena || !contrasena.trim()) {
-        return res.status(400).json({
-          mensaje:
-            "La contraseña es obligatoria para un empleado administrador."
+    // 2. Si cambió la cédula, verificar que no esté repetida
+    if (codigo !== codigoOriginal) {
+      const [codigoExistente] = await db.query(
+        `SELECT id_empleado FROM Empleados WHERE id_empleado = ?`,
+        [codigo]
+      );
+
+      if (codigoExistente.length > 0) {
+        return res.status(409).json({
+          mensaje: `La cédula "${codigo}" ya está registrada.`
         });
       }
     }
 
+    // 3. Verificar que la empresa exista
+    const [empresaExistente] = await db.query(
+      `SELECT id_empresa FROM Empresa WHERE id_empresa = ?`,
+      [empresa]
+    );
 
-    try {
+    if (empresaExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "La empresa seleccionada no existe."
+      });
+    }
 
-      // =====================================================
-      // VERIFICAR EMPLEADO ORIGINAL
-      // =====================================================
+    // 4. Verificar que el rol exista
+    const [rolExistente] = await db.query(
+      `SELECT id_rol FROM Roles WHERE id_rol = ?`,
+      [rol]
+    );
 
-      const [empleadoOriginal] = await db.query(
-        `
-        SELECT id_empleado
-        FROM Empleados
-        WHERE id_empleado = ?
-        `,
-        [codigoOriginal]
-      );
+    if (rolExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "El rol seleccionado no existe."
+      });
+    }
 
+    // 5. Verificar que el área exista
+    const [areaExistente] = await db.query(
+      `SELECT id_area FROM Area WHERE id_area = ?`,
+      [area]
+    );
 
-      if (empleadoOriginal.length === 0) {
-        return res.status(404).json({
-          mensaje:
-            "El empleado que desea modificar no existe."
-        });
-      }
+    if (areaExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "El área seleccionada no existe."
+      });
+    }
 
+    // 6. Verificar que el distrito exista
+    const [distritoExistente] = await db.query(
+      `SELECT id_distrito FROM Distritos WHERE id_distrito = ?`,
+      [distrito]
+    );
 
-      // =====================================================
-      // VERIFICAR NUEVA CÉDULA
-      // =====================================================
+    if (distritoExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "El distrito seleccionado no existe."
+      });
+    }
 
-      if (codigo !== codigoOriginal) {
+    // Preparar valores condicionales
+    const usuarioGuardar = esUsuario === "Sí" ? usuario.trim() : null;
+    const contrasenaGuardar = esUsuario === "Sí" ? contrasena.trim() : null;
 
-        const [codigoExistente] = await db.query(
-          `
-          SELECT id_empleado
-          FROM Empleados
-          WHERE id_empleado = ?
-          `,
-          [codigo]
-        );
-
-
-        if (codigoExistente.length > 0) {
-          return res.status(409).json({
-            mensaje:
-              `La cédula "${codigo}" ya está registrada.`
-          });
-        }
-      }
-
-
-      // =====================================================
-      // VERIFICAR ROL
-      // =====================================================
-
-      const [rolExistente] = await db.query(
-        `
-        SELECT id_rol
-        FROM Roles
-        WHERE id_rol = ?
-        `,
-        [rol]
-      );
-
-
-      if (rolExistente.length === 0) {
-        return res.status(400).json({
-          mensaje:
-            "El rol seleccionado no existe."
-        });
-      }
-
-
-      // =====================================================
-      // VERIFICAR DISTRITO
-      // =====================================================
-
-      const [distritoExistente] = await db.query(
-        `
-        SELECT id_distrito
-        FROM Distritos
-        WHERE id_distrito = ?
-        `,
-        [distrito]
-      );
-
-
-      if (distritoExistente.length === 0) {
-        return res.status(400).json({
-          mensaje:
-            "El distrito seleccionado no existe."
-        });
-      }
-
-
-      // =====================================================
-      // PREPARAR USUARIO Y CONTRASEÑA
-      // =====================================================
-
-      const usuarioGuardar =
-        esAdministrador === "Sí"
-          ? usuario.trim()
-          : null;
-
-      const contrasenaGuardar =
-        esAdministrador === "Sí"
-          ? contrasena.trim()
-          : null;
-
-
-      // =====================================================
-      // ACTUALIZAR EMPLEADO
-      // =====================================================
-
-      await db.query(
-        `
-        UPDATE Empleados
-        SET
+    // Actualizar empleado
+    const [resultado] = await db.query(
+      `UPDATE Empleados
+       SET
           id_empleado = ?,
           nombre = ?,
           apellido = ?,
           telefono = ?,
           direccion = ?,
-          usuario = ?,
-          contrasena = ?,
-          es_administrador = ?,
+          id_distrito = ?,
+          fecha_nacimiento = ?,
+          fecha_contratacion = ?,
+          id_empresa = ?,
           id_rol = ?,
-          id_distrito = ?
-        WHERE id_empleado = ?
-        `,
-        [
-          codigo.trim(),
-          nombre.trim(),
-          apellido.trim(),
-          telefono.trim(),
-          direccion.trim(),
-          usuarioGuardar,
-          contrasenaGuardar,
-          esAdministrador,
-          rol,
-          distrito,
-          codigoOriginal
-        ]
-      );
+          id_area = ?,
+          es_usuario = ?,
+          usuario = ?,
+          contrasena = ?
+       WHERE id_empleado = ?`,
+      [
+        codigo.trim(),
+        nombre.trim(),
+        apellido.trim(),
+        telefono.trim(),
+        direccion.trim(),
+        distrito,
+        fechaNacimiento,
+        fechaContratacion,
+        empresa,
+        rol,
+        area,
+        esUsuario,
+        usuarioGuardar,
+        contrasenaGuardar,
+        codigoOriginal
+      ]
+    );
 
-
-      // =====================================================
-      // RESPUESTA
-      // =====================================================
-
-      res.json({
-        mensaje:
-          "Empleado actualizado correctamente.",
-
-        empleado: {
-          codigo: codigo.trim(),
-          nombre: nombre.trim(),
-          apellido: apellido.trim(),
-          telefono: telefono.trim(),
-          direccion: direccion.trim(),
-          usuario: usuarioGuardar,
-          contrasena: contrasenaGuardar,
-          esAdministrador,
-          rol,
-          distrito
-        }
-      });
-
-
-    } catch (error) {
-
-      console.error(
-        "Error al actualizar empleado:",
-        error
-      );
-
-
-      if (error.code === "ER_DUP_ENTRY") {
-        return res.status(409).json({
-          mensaje:
-            `La cédula "${codigo}" ya está registrada.`
-        });
-      }
-
-
-      if (error.code === "ER_NO_REFERENCED_ROW_2") {
-        return res.status(400).json({
-          mensaje:
-            "El rol o distrito seleccionado no existe."
-        });
-      }
-
-
-      if (error.code === "ER_ROW_IS_REFERENCED_2") {
-        return res.status(409).json({
-          mensaje:
-            "No se puede modificar la cédula del empleado porque existen registros relacionados."
-        });
-      }
-
-
-      res.status(500).json({
-        mensaje:
-          "Error al actualizar el empleado."
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Empleado no encontrado para actualizar."
       });
     }
+
+    res.json({
+      mensaje: "Empleado actualizado correctamente.",
+      empleado: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        apellido: apellido.trim(),
+        telefono: telefono.trim(),
+        direccion: direccion.trim(),
+        distrito,
+        fechaNacimiento,
+        fechaContratacion,
+        empresa,
+        rol,
+        area,
+        esUsuario,
+        usuario: usuarioGuardar,
+        contrasena: contrasenaGuardar
+      }
+    });
+
+  } catch (error) {
+    console.error("Error al actualizar empleado:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `La cédula "${codigo}" ya está registrada.`
+      });
+    }
+
+    if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
+      return res.status(400).json({
+        mensaje: "La empresa, rol, área o distrito seleccionado no existe."
+      });
+    }
+
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+      return res.status(409).json({
+        mensaje: "No se puede modificar la cédula del empleado porque existen registros relacionados."
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al actualizar el empleado.",
+      error: error.message
+    });
   }
-);
-
-
+});
 
 // =====================================================
 // CLIENTES
@@ -2502,15 +2292,16 @@ app.put(
 // GET
 app.get("/api/clientes", async (req, res) => {
   try {
-
     const [filas] = await db.query(`
       SELECT
         c.id_cliente AS codigo,
         c.nombre AS nombre,
-        c.cedula_ruc AS ruc,
-        c.direccion AS direccion,
+        c.apellido AS apellido,
+        c.fecha_nacimiento AS fechaNacimiento,
+        c.fecha_ingreso AS fechaIngreso,
         c.telefono AS telefono,
         c.correo AS correo,
+        c.direccion AS direccion,
         c.id_distrito AS distrito,
         c.estado AS estado
       FROM Cliente c
@@ -2520,19 +2311,12 @@ app.get("/api/clientes", async (req, res) => {
     res.json(filas);
 
   } catch (error) {
-
-    console.error(
-      "Error al obtener clientes:",
-      error
-    );
-
+    console.error("Error al obtener clientes:", error);
     res.status(500).json({
       mensaje: "Error al obtener los clientes."
     });
-
   }
 });
-
 
 // POST
 app.post("/api/clientes", async (req, res) => {
@@ -2540,10 +2324,12 @@ app.post("/api/clientes", async (req, res) => {
   const {
     codigo,
     nombre,
-    ruc,
-    direccion,
+    apellido,
+    fechaNacimiento,
+    fechaIngreso,
     telefono,
     correo,
+    direccion,
     distrito,
     estado
   } = req.body;
@@ -2551,10 +2337,12 @@ app.post("/api/clientes", async (req, res) => {
   if (
     !codigo ||
     !nombre ||
-    !ruc ||
-    !direccion ||
+    !apellido ||
+    !fechaNacimiento ||
+    !fechaIngreso ||
     !telefono ||
     !correo ||
+    !direccion ||
     !distrito ||
     !estado
   ) {
@@ -2566,7 +2354,7 @@ app.post("/api/clientes", async (req, res) => {
 
   try {
 
-    // Verificar código
+    // Verificar código (Cédula / RUC)
     const [clienteExistente] = await db.query(
       `
       SELECT id_cliente
@@ -2577,12 +2365,10 @@ app.post("/api/clientes", async (req, res) => {
     );
 
     if (clienteExistente.length > 0) {
-
       return res.status(409).json({
         mensaje:
-          `El código de cliente "${codigo}" ya existe.`
+          `La cédula / RUC de cliente "${codigo}" ya existe.`
       });
-
     }
 
 
@@ -2597,12 +2383,10 @@ app.post("/api/clientes", async (req, res) => {
     );
 
     if (distritoExistente.length === 0) {
-
       return res.status(400).json({
         mensaje:
           "El distrito seleccionado no existe."
       });
-
     }
 
 
@@ -2612,22 +2396,26 @@ app.post("/api/clientes", async (req, res) => {
       INSERT INTO Cliente (
         id_cliente,
         nombre,
-        cedula_ruc,
+        apellido,
+        fecha_nacimiento,
+        fecha_ingreso,
         telefono,
-        direccion,
         correo,
+        direccion,
         id_distrito,
         estado
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       [
         codigo,
         nombre,
-        ruc,
+        apellido,
+        fechaNacimiento,
+        fechaIngreso,
         telefono,
-        direccion,
         correo,
+        direccion,
         distrito,
         estado
       ]
@@ -2641,10 +2429,12 @@ app.post("/api/clientes", async (req, res) => {
       cliente: {
         codigo,
         nombre,
-        ruc,
-        direccion,
+        apellido,
+        fechaNacimiento,
+        fechaIngreso,
         telefono,
         correo,
+        direccion,
         distrito,
         estado
       }
@@ -2657,26 +2447,19 @@ app.post("/api/clientes", async (req, res) => {
       error
     );
 
-
     if (error.code === "ER_DUP_ENTRY") {
-
       return res.status(409).json({
         mensaje:
-          `El código de cliente "${codigo}" ya existe.`
+          `La cédula / RUC de cliente "${codigo}" ya existe.`
       });
-
     }
 
-
     if (error.code === "ER_NO_REFERENCED_ROW_2") {
-
       return res.status(400).json({
         mensaje:
           "El distrito seleccionado no existe."
       });
-
     }
-
 
     res.status(500).json({
       mensaje:
@@ -2697,24 +2480,20 @@ app.put(
     const { estado } = req.body;
 
     if (!estado) {
-
       return res.status(400).json({
         mensaje:
           "Debe indicar el estado del cliente."
       });
-
     }
 
     if (
       estado !== "Sí" &&
       estado !== "No"
     ) {
-
       return res.status(400).json({
         mensaje:
           "El estado debe ser Sí o No."
       });
-
     }
 
     try {
@@ -2733,12 +2512,10 @@ app.put(
 
 
       if (resultado.affectedRows === 0) {
-
         return res.status(404).json({
           mensaje:
             "El cliente no existe."
         });
-
       }
 
 
@@ -2776,10 +2553,12 @@ app.put(
     const {
       codigo,
       nombre,
-      ruc,
-      direccion,
+      apellido,
+      fechaNacimiento,
+      fechaIngreso,
       telefono,
       correo,
+      direccion,
       distrito,
       estado
     } = req.body;
@@ -2788,19 +2567,19 @@ app.put(
     if (
       !codigo ||
       !nombre ||
-      !ruc ||
-      !direccion ||
+      !apellido ||
+      !fechaNacimiento ||
+      !fechaIngreso ||
       !telefono ||
       !correo ||
+      !direccion ||
       !distrito ||
       !estado
     ) {
-
       return res.status(400).json({
         mensaje:
           "Todos los campos del cliente son obligatorios."
       });
-
     }
 
 
@@ -2818,16 +2597,14 @@ app.put(
 
 
       if (clienteOriginal.length === 0) {
-
         return res.status(404).json({
           mensaje:
             "El cliente que desea modificar no existe."
         });
-
       }
 
 
-      // Verificar nuevo código
+      // Verificar nuevo código si cambió
       if (codigo !== codigoOriginal) {
 
         const [codigoExistente] = await db.query(
@@ -2841,12 +2618,10 @@ app.put(
 
 
         if (codigoExistente.length > 0) {
-
           return res.status(409).json({
             mensaje:
-              `El código de cliente "${codigo}" ya existe.`
+              `La cédula / RUC de cliente "${codigo}" ya existe.`
           });
-
         }
 
       }
@@ -2864,12 +2639,10 @@ app.put(
 
 
       if (distritoExistente.length === 0) {
-
         return res.status(400).json({
           mensaje:
             "El distrito seleccionado no existe."
         });
-
       }
 
 
@@ -2880,10 +2653,12 @@ app.put(
         SET
           id_cliente = ?,
           nombre = ?,
-          cedula_ruc = ?,
+          apellido = ?,
+          fecha_nacimiento = ?,
+          fecha_ingreso = ?,
           telefono = ?,
-          direccion = ?,
           correo = ?,
+          direccion = ?,
           id_distrito = ?,
           estado = ?
         WHERE id_cliente = ?
@@ -2891,10 +2666,12 @@ app.put(
         [
           codigo,
           nombre,
-          ruc,
+          apellido,
+          fechaNacimiento,
+          fechaIngreso,
           telefono,
-          direccion,
           correo,
+          direccion,
           distrito,
           estado,
           codigoOriginal
@@ -2909,10 +2686,12 @@ app.put(
         cliente: {
           codigo,
           nombre,
-          ruc,
-          direccion,
+          apellido,
+          fechaNacimiento,
+          fechaIngreso,
           telefono,
           correo,
+          direccion,
           distrito,
           estado
         }
@@ -2927,32 +2706,26 @@ app.put(
 
 
       if (error.code === "ER_DUP_ENTRY") {
-
         return res.status(409).json({
           mensaje:
-            `El código de cliente "${codigo}" ya existe.`
+            `La cédula / RUC de cliente "${codigo}" ya existe.`
         });
-
       }
 
 
       if (error.code === "ER_NO_REFERENCED_ROW_2") {
-
         return res.status(400).json({
           mensaje:
             "El distrito seleccionado no existe."
         });
-
       }
 
 
       if (error.code === "ER_ROW_IS_REFERENCED_2") {
-
         return res.status(409).json({
           mensaje:
-            "No se puede modificar el código del cliente porque existen registros relacionados."
+            "No se puede modificar la cédula / RUC del cliente porque existen registros relacionados."
         });
-
       }
 
 
@@ -2965,1451 +2738,1193 @@ app.put(
 
   }
 );
-
-
 // =====================================================
 // PROVEEDORES
 // =====================================================
 
-// GET - Obtener proveedores
+// OBTENER TODOS LOS PROVEEDORES
 app.get("/api/proveedores", async (req, res) => {
+  try {
+    const [filas] = await db.query(`
+      SELECT
+        p.id_proveedor AS codigo,
+        p.nombre_proveedor AS nombre,
+        p.telefono AS telefono,
+        p.correo AS correo,
+        p.direccion AS direccion,
+        p.id_distrito AS distrito,
+        p.fecha_ingreso AS fechaIngreso,
+        p.estado AS estado
+      FROM Proveedor p
+      ORDER BY p.id_proveedor
+    `);
 
-    try {
-
-        const [filas] = await db.query(`
-            SELECT
-                p.id_proveedor AS codigo,
-                p.nombre_proveedor AS nombre,
-                p.ruc AS ruc,
-                p.direccion AS direccion,
-                p.telefono AS telefono,
-                p.correo AS correo,
-                p.id_distrito AS distrito,
-                p.estado AS estado
-            FROM Proveedor p
-            ORDER BY p.id_proveedor
-        `);
-
-        res.json(filas);
-
-    } catch (error) {
-
-        console.error("Error al obtener proveedores:", error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener los proveedores."
-        });
-
-    }
-
+    res.json(filas);
+  } catch (error) {
+    console.error("Error al obtener proveedores:", error);
+    res.status(500).json({
+      mensaje: "Error al obtener los proveedores.",
+      error: error.message,
+    });
+  }
 });
 
-
-// POST - Registrar proveedor
+// REGISTRAR NUEVO PROVEEDOR
 app.post("/api/proveedores", async (req, res) => {
+  const {
+    codigo, // RUC / id_proveedor
+    nombre,
+    telefono,
+    correo,
+    direccion,
+    distrito,
+    fechaIngreso,
+    estado,
+  } = req.body;
 
-    const {
-        codigo,
-        nombre,
-        ruc,
-        direccion,
+  if (
+    !codigo ||
+    !nombre ||
+    !telefono ||
+    !correo ||
+    !direccion ||
+    !distrito ||
+    !fechaIngreso ||
+    !estado
+  ) {
+    return res.status(400).json({
+      mensaje: "Todos los campos son obligatorios.",
+    });
+  }
+
+  try {
+    // 1. Verificar si el RUC (código) ya existe
+    const [proveedorExistente] = await db.query(
+      `SELECT id_proveedor FROM Proveedor WHERE id_proveedor = ?`,
+      [codigo]
+    );
+
+    if (proveedorExistente.length > 0) {
+      return res.status(409).json({
+        mensaje: `El RUC / Código "${codigo}" ya existe.`,
+      });
+    }
+
+    // 2. Verificar que el distrito exista en la tabla Distritos
+    const [distritoExistente] = await db.query(
+      `SELECT id_distrito FROM Distritos WHERE id_distrito = ?`,
+      [distrito]
+    );
+
+    if (distritoExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "El distrito seleccionado no existe.",
+      });
+    }
+
+    // 3. Insertar proveedor
+    await db.query(
+      `INSERT INTO Proveedor (
+        id_proveedor,
+        nombre_proveedor,
         telefono,
         correo,
-        distrito,
+        direccion,
+        id_distrito,
+        fecha_ingreso,
         estado
-    } = req.body;
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        codigo.trim(),
+        nombre.trim(),
+        telefono.trim(),
+        correo.trim(),
+        direccion.trim(),
+        distrito,
+        fechaIngreso,
+        estado,
+      ]
+    );
 
-    try {
+    res.status(201).json({
+      mensaje: "Proveedor registrado correctamente.",
+      proveedor: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        telefono: telefono.trim(),
+        correo: correo.trim(),
+        direccion: direccion.trim(),
+        distrito,
+        fechaIngreso,
+        estado,
+      },
+    });
 
-        if (
-            !codigo ||
-            !nombre ||
-            !ruc ||
-            !direccion ||
-            !telefono ||
-            !correo ||
-            !distrito ||
-            !estado
-        ) {
-            return res.status(400).json({
-                mensaje: "Todos los campos son obligatorios."
-            });
-        }
+  } catch (error) {
+    console.error("Error al registrar proveedor:", error);
 
-
-        // Verificar código duplicado
-        const [proveedorExistente] = await db.query(
-            `
-            SELECT id_proveedor
-            FROM Proveedor
-            WHERE id_proveedor = ?
-            `,
-            [codigo]
-        );
-
-        if (proveedorExistente.length > 0) {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-
-        // Verificar distrito
-        const [distritoExistente] = await db.query(
-            `
-            SELECT id_distrito
-            FROM Distritos
-            WHERE id_distrito = ?
-            `,
-            [distrito]
-        );
-
-        if (distritoExistente.length === 0) {
-
-            return res.status(400).json({
-                mensaje: "El distrito seleccionado no existe."
-            });
-
-        }
-
-
-        await db.query(
-            `
-            INSERT INTO Proveedor (
-                id_proveedor,
-                nombre_proveedor,
-                ruc,
-                telefono,
-                direccion,
-                correo,
-                id_distrito,
-                estado
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            `,
-            [
-                codigo,
-                nombre,
-                ruc,
-                telefono,
-                direccion,
-                correo,
-                distrito,
-                estado
-            ]
-        );
-
-
-        res.status(201).json({
-            mensaje: "Proveedor registrado correctamente."
-        });
-
-    } catch (error) {
-
-        console.error("Error al registrar proveedor:", error);
-
-        if (error.code === "ER_DUP_ENTRY") {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-        if (error.code === "ER_NO_REFERENCED_ROW_2") {
-
-            return res.status(400).json({
-                mensaje: "El distrito seleccionado no existe."
-            });
-
-        }
-
-        res.status(500).json({
-            mensaje: "Error al registrar el proveedor."
-        });
-
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El RUC / Código "${codigo}" ya existe.`,
+      });
     }
 
+    if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
+      return res.status(400).json({
+        mensaje: "El distrito seleccionado no existe.",
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al registrar el proveedor.",
+      error: error.message,
+    });
+  }
 });
 
-
-// PUT - Activar / Desactivar proveedor
+// ACTIVAR / DESACTIVAR PROVEEDOR
 app.put("/api/proveedores/:codigo/estado", async (req, res) => {
+  const { codigo } = req.params;
+  const { estado } = req.body;
 
-    const { codigo } = req.params;
-    const { estado } = req.body;
+  if (estado !== "Sí" && estado !== "No") {
+    return res.status(400).json({
+      mensaje: "El estado debe ser Sí o No.",
+    });
+  }
 
-    try {
+  try {
+    const [resultado] = await db.query(
+      `UPDATE Proveedor SET estado = ? WHERE id_proveedor = ?`,
+      [estado, codigo]
+    );
 
-        if (estado !== "Sí" && estado !== "No") {
-
-            return res.status(400).json({
-                mensaje: "El estado debe ser Sí o No."
-            });
-
-        }
-
-
-        const [resultado] = await db.query(
-            `
-            UPDATE Proveedor
-            SET estado = ?
-            WHERE id_proveedor = ?
-            `,
-            [estado, codigo]
-        );
-
-
-        if (resultado.affectedRows === 0) {
-
-            return res.status(404).json({
-                mensaje: "Proveedor no encontrado."
-            });
-
-        }
-
-
-        res.json({
-            mensaje: "Estado actualizado correctamente."
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Error al cambiar estado del proveedor:",
-            error
-        );
-
-        res.status(500).json({
-            mensaje: "Error al cambiar el estado del proveedor."
-        });
-
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Proveedor no encontrado.",
+      });
     }
 
+    res.json({
+      mensaje: "Estado actualizado correctamente.",
+      estado,
+    });
+  } catch (error) {
+    console.error("Error al cambiar estado del proveedor:", error);
+    res.status(500).json({
+      mensaje: "Error al cambiar el estado del proveedor.",
+      error: error.message,
+    });
+  }
 });
 
-
-// PUT - Modificar proveedor
+// MODIFICAR PROVEEDOR
 app.put("/api/proveedores/:codigoOriginal", async (req, res) => {
+  const { codigoOriginal } = req.params;
+  const {
+    codigo,
+    nombre,
+    telefono,
+    correo,
+    direccion,
+    distrito,
+    fechaIngreso,
+  } = req.body;
 
-    const { codigoOriginal } = req.params;
+  if (
+    !codigo ||
+    !nombre ||
+    !telefono ||
+    !correo ||
+    !direccion ||
+    !distrito ||
+    !fechaIngreso
+  ) {
+    return res.status(400).json({
+      mensaje: "Todos los campos son obligatorios.",
+    });
+  }
 
-    const {
-        codigo,
-        nombre,
-        ruc,
-        direccion,
-        telefono,
-        correo,
-        distrito
-    } = req.body;
+  try {
+    // 1. Verificar proveedor original
+    const [proveedorOriginal] = await db.query(
+      `SELECT id_proveedor, estado FROM Proveedor WHERE id_proveedor = ?`,
+      [codigoOriginal]
+    );
 
-    try {
-
-        if (
-            !codigo ||
-            !nombre ||
-            !ruc ||
-            !direccion ||
-            !telefono ||
-            !correo ||
-            !distrito
-        ) {
-
-            return res.status(400).json({
-                mensaje: "Todos los campos son obligatorios."
-            });
-
-        }
-
-
-        // Verificar proveedor original
-        const [proveedorOriginal] = await db.query(
-            `
-            SELECT id_proveedor, estado
-            FROM Proveedor
-            WHERE id_proveedor = ?
-            `,
-            [codigoOriginal]
-        );
-
-        if (proveedorOriginal.length === 0) {
-
-            return res.status(404).json({
-                mensaje: "El proveedor original no existe."
-            });
-
-        }
-
-
-        // Verificar código nuevo si cambió
-        if (codigo !== codigoOriginal) {
-
-            const [codigoExistente] = await db.query(
-                `
-                SELECT id_proveedor
-                FROM Proveedor
-                WHERE id_proveedor = ?
-                `,
-                [codigo]
-            );
-
-            if (codigoExistente.length > 0) {
-
-                return res.status(400).json({
-                    mensaje: `El Código ${codigo} ya existe.`
-                });
-
-            }
-
-        }
-
-
-        // Verificar distrito
-        const [distritoExistente] = await db.query(
-            `
-            SELECT id_distrito
-            FROM Distritos
-            WHERE id_distrito = ?
-            `,
-            [distrito]
-        );
-
-        if (distritoExistente.length === 0) {
-
-            return res.status(400).json({
-                mensaje: "El distrito seleccionado no existe."
-            });
-
-        }
-
-
-        // Mantener el estado actual
-        const estadoActual =
-            proveedorOriginal[0].estado;
-
-
-        await db.query(
-            `
-            UPDATE Proveedor
-            SET
-                id_proveedor = ?,
-                nombre_proveedor = ?,
-                ruc = ?,
-                direccion = ?,
-                telefono = ?,
-                correo = ?,
-                id_distrito = ?,
-                estado = ?
-            WHERE id_proveedor = ?
-            `,
-            [
-                codigo,
-                nombre,
-                ruc,
-                direccion,
-                telefono,
-                correo,
-                distrito,
-                estadoActual,
-                codigoOriginal
-            ]
-        );
-
-
-        res.json({
-            mensaje: "Proveedor actualizado correctamente."
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Error al modificar proveedor:",
-            error
-        );
-
-
-        if (error.code === "ER_DUP_ENTRY") {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-
-        if (error.code === "ER_NO_REFERENCED_ROW_2") {
-
-            return res.status(400).json({
-                mensaje: "El distrito seleccionado no existe."
-            });
-
-        }
-
-
-        if (error.code === "ER_ROW_IS_REFERENCED_2") {
-
-            return res.status(400).json({
-                mensaje:
-                    "No se puede cambiar el código porque el proveedor ya está relacionado con otros registros."
-            });
-
-        }
-
-
-        res.status(500).json({
-            mensaje: "Error al modificar el proveedor."
-        });
-
+    if (proveedorOriginal.length === 0) {
+      return res.status(404).json({
+        mensaje: "El proveedor que desea modificar no existe.",
+      });
     }
 
-});
+    // 2. Si cambió el código, verificar que no esté en uso
+    if (codigo !== codigoOriginal) {
+      const [codigoExistente] = await db.query(
+        `SELECT id_proveedor FROM Proveedor WHERE id_proveedor = ?`,
+        [codigo]
+      );
 
+      if (codigoExistente.length > 0) {
+        return res.status(409).json({
+          mensaje: `El RUC / Código "${codigo}" ya existe.`,
+        });
+      }
+    }
+
+    // 3. Verificar distrito
+    const [distritoExistente] = await db.query(
+      `SELECT id_distrito FROM Distritos WHERE id_distrito = ?`,
+      [distrito]
+    );
+
+    if (distritoExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "El distrito seleccionado no existe.",
+      });
+    }
+
+    const estadoActual = proveedorOriginal[0].estado;
+
+    // 4. Actualizar proveedor (sin el campo ruc redundante)
+    const [resultado] = await db.query(
+      `UPDATE Proveedor
+       SET
+          id_proveedor = ?,
+          nombre_proveedor = ?,
+          telefono = ?,
+          correo = ?,
+          direccion = ?,
+          id_distrito = ?,
+          fecha_ingreso = ?,
+          estado = ?
+       WHERE id_proveedor = ?`,
+      [
+        codigo.trim(),
+        nombre.trim(),
+        telefono.trim(),
+        correo.trim(),
+        direccion.trim(),
+        distrito,
+        fechaIngreso,
+        estadoActual,
+        codigoOriginal,
+      ]
+    );
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Proveedor no encontrado para actualizar.",
+      });
+    }
+
+    res.json({
+      mensaje: "Proveedor actualizado correctamente.",
+      proveedor: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        telefono: telefono.trim(),
+        correo: correo.trim(),
+        direccion: direccion.trim(),
+        distrito,
+        fechaIngreso,
+        estado: estadoActual,
+      },
+    });
+
+  } catch (error) {
+    console.error("Error al modificar proveedor:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El RUC / Código "${codigo}" ya existe.`,
+      });
+    }
+
+    if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
+      return res.status(400).json({
+        mensaje: "El distrito seleccionado no existe.",
+      });
+    }
+
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+      return res.status(409).json({
+        mensaje:
+          "No se puede cambiar el código porque el proveedor ya está relacionado con otros registros.",
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al modificar el proveedor.",
+      error: error.message,
+    });
+  }
+});
 
 // =====================================================
 // FAMILIAS
 // =====================================================
 
-// GET - Obtener familias
+// GET - Obtener todas las familias
 app.get("/api/familias", async (req, res) => {
+  try {
+    const [filas] = await db.query(`
+      SELECT
+        f.id_familia AS codigo,
+        f.nombre_familia AS nombre,
+        f.estado AS estado
+      FROM Familia f
+      ORDER BY f.id_familia
+    `);
 
-    try {
-
-        const [filas] = await db.query(`
-            SELECT
-                f.id_familia AS codigo,
-                f.nombre_familia AS nombre,
-                f.descripcion AS descripcion,
-                f.estado AS estado
-            FROM Familia f
-            ORDER BY f.id_familia
-        `);
-
-        res.json(filas);
-
-    } catch (error) {
-
-        console.error("Error al obtener familias:", error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener las familias."
-        });
-
-    }
-
+    res.json(filas);
+  } catch (error) {
+    console.error("Error al obtener familias:", error);
+    res.status(500).json({
+      mensaje: "Error al obtener las familias.",
+      error: error.message,
+    });
+  }
 });
 
-
-// POST - Registrar familia
+// POST - Registrar nueva familia
 app.post("/api/familias", async (req, res) => {
+  const { codigo, nombre, estado } = req.body;
 
-    const {
-        codigo,
-        nombre,
-        estado
-    } = req.body;
+  if (!codigo || !nombre || !estado) {
+    return res.status(400).json({
+      mensaje: "Todos los campos son obligatorios.",
+    });
+  }
 
-    try {
+  try {
+    // 1. Verificar si el código ya existe
+    const [familiaExistente] = await db.query(
+      `SELECT id_familia FROM Familia WHERE id_familia = ?`,
+      [codigo.trim()]
+    );
 
-        if (!codigo || !nombre || !estado) {
-
-            return res.status(400).json({
-                mensaje: "Todos los campos son obligatorios."
-            });
-
-        }
-
-
-        // Verificar código duplicado
-        const [familiaExistente] = await db.query(
-            `
-            SELECT id_familia
-            FROM Familia
-            WHERE id_familia = ?
-            `,
-            [codigo]
-        );
-
-        if (familiaExistente.length > 0) {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-
-        await db.query(
-            `
-            INSERT INTO Familia (
-                id_familia,
-                nombre_familia,
-                estado
-            )
-            VALUES (?, ?, ?)
-            `,
-            [
-                codigo,
-                nombre,
-                estado
-            ]
-        );
-
-
-        res.status(201).json({
-            mensaje: "Familia registrada correctamente."
-        });
-
-    } catch (error) {
-
-        console.error("Error al registrar familia:", error);
-
-        if (error.code === "ER_DUP_ENTRY") {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-        res.status(500).json({
-            mensaje: "Error al registrar la familia."
-        });
-
+    if (familiaExistente.length > 0) {
+      return res.status(409).json({
+        mensaje: `El código de familia "${codigo}" ya existe.`,
+      });
     }
 
-});
+    // 2. Insertar nueva familia
+    await db.query(
+      `INSERT INTO Familia (
+        id_familia,
+        nombre_familia,
+        estado
+      ) VALUES (?, ?, ?)`,
+      [codigo.trim(), nombre.trim(), estado]
+    );
 
+    res.status(201).json({
+      mensaje: "Familia registrada correctamente.",
+      familia: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        estado,
+      },
+    });
+  } catch (error) {
+    console.error("Error al registrar familia:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El código de familia "${codigo}" ya existe.`,
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al registrar la familia.",
+      error: error.message,
+    });
+  }
+});
 
 // PUT - Activar / Desactivar familia
 app.put("/api/familias/:codigo/estado", async (req, res) => {
+  const { codigo } = req.params;
+  const { estado } = req.body;
 
-    const { codigo } = req.params;
-    const { estado } = req.body;
+  if (estado !== "Sí" && estado !== "No") {
+    return res.status(400).json({
+      mensaje: "El estado debe ser Sí o No.",
+    });
+  }
 
-    try {
+  try {
+    const [resultado] = await db.query(
+      `UPDATE Familia SET estado = ? WHERE id_familia = ?`,
+      [estado, codigo]
+    );
 
-        if (
-            estado !== "Sí" &&
-            estado !== "No"
-        ) {
-
-            return res.status(400).json({
-                mensaje: "El estado debe ser Sí o No."
-            });
-
-        }
-
-
-        const [resultado] = await db.query(
-            `
-            UPDATE Familia
-            SET estado = ?
-            WHERE id_familia = ?
-            `,
-            [
-                estado,
-                codigo
-            ]
-        );
-
-
-        if (resultado.affectedRows === 0) {
-
-            return res.status(404).json({
-                mensaje: "Familia no encontrada."
-            });
-
-        }
-
-
-        res.json({
-            mensaje: "Estado actualizado correctamente."
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Error al cambiar estado de familia:",
-            error
-        );
-
-        res.status(500).json({
-            mensaje: "Error al cambiar el estado de la familia."
-        });
-
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Familia no encontrada.",
+      });
     }
 
+    res.json({
+      mensaje: "Estado actualizado correctamente.",
+      estado,
+    });
+  } catch (error) {
+    console.error("Error al cambiar estado de familia:", error);
+    res.status(500).json({
+      mensaje: "Error al cambiar el estado de la familia.",
+      error: error.message,
+    });
+  }
 });
-
 
 // PUT - Modificar familia
 app.put("/api/familias/:codigoOriginal", async (req, res) => {
+  const { codigoOriginal } = req.params;
+  const { codigo, nombre } = req.body;
 
-    const { codigoOriginal } = req.params;
+  if (!codigo || !nombre) {
+    return res.status(400).json({
+      mensaje: "Todos los campos son obligatorios.",
+    });
+  }
 
-    const {
-        codigo,
-        nombre
-    } = req.body;
+  try {
+    // 1. Verificar si existe la familia original
+    const [familiaOriginal] = await db.query(
+      `SELECT id_familia, estado FROM Familia WHERE id_familia = ?`,
+      [codigoOriginal]
+    );
 
-    try {
-
-        if (!codigo || !nombre) {
-
-            return res.status(400).json({
-                mensaje: "Todos los campos son obligatorios."
-            });
-
-        }
-
-
-        // Verificar familia original
-        const [familiaOriginal] = await db.query(
-            `
-            SELECT id_familia, estado
-            FROM Familia
-            WHERE id_familia = ?
-            `,
-            [codigoOriginal]
-        );
-
-        if (familiaOriginal.length === 0) {
-
-            return res.status(404).json({
-                mensaje: "La familia original no existe."
-            });
-
-        }
-
-
-        // Verificar código nuevo
-        if (codigo !== codigoOriginal) {
-
-            const [codigoExistente] = await db.query(
-                `
-                SELECT id_familia
-                FROM Familia
-                WHERE id_familia = ?
-                `,
-                [codigo]
-            );
-
-            if (codigoExistente.length > 0) {
-
-                return res.status(400).json({
-                    mensaje: `El Código ${codigo} ya existe.`
-                });
-
-            }
-
-        }
-
-
-        // Mantener estado actual
-        const estadoActual =
-            familiaOriginal[0].estado;
-
-
-        await db.query(
-            `
-            UPDATE Familia
-            SET
-                id_familia = ?,
-                nombre_familia = ?,
-                estado = ?
-            WHERE id_familia = ?
-            `,
-            [
-                codigo,
-                nombre,
-                estadoActual,
-                codigoOriginal
-            ]
-        );
-
-
-        res.json({
-            mensaje: "Familia actualizada correctamente."
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Error al modificar familia:",
-            error
-        );
-
-
-        if (error.code === "ER_DUP_ENTRY") {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-
-        if (error.code === "ER_ROW_IS_REFERENCED_2") {
-
-            return res.status(400).json({
-                mensaje:
-                    "No se puede cambiar el código porque la familia ya está relacionada con categorías."
-            });
-
-        }
-
-
-        res.status(500).json({
-            mensaje: "Error al modificar la familia."
-        });
-
+    if (familiaOriginal.length === 0) {
+      return res.status(404).json({
+        mensaje: "La familia que desea modificar no existe.",
+      });
     }
 
-});
+    // 2. Si cambió el código, verificar que el nuevo no esté registrado
+    if (codigo.trim() !== codigoOriginal) {
+      const [codigoExistente] = await db.query(
+        `SELECT id_familia FROM Familia WHERE id_familia = ?`,
+        [codigo.trim()]
+      );
 
+      if (codigoExistente.length > 0) {
+        return res.status(409).json({
+          mensaje: `El código de familia "${codigo}" ya existe.`,
+        });
+      }
+    }
+
+    const estadoActual = familiaOriginal[0].estado;
+
+    // 3. Actualizar la familia
+    const [resultado] = await db.query(
+      `UPDATE Familia
+       SET
+         id_familia = ?,
+         nombre_familia = ?,
+         estado = ?
+       WHERE id_familia = ?`,
+      [codigo.trim(), nombre.trim(), estadoActual, codigoOriginal]
+    );
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Familia no encontrada para actualizar.",
+      });
+    }
+
+    res.json({
+      mensaje: "Familia actualizada correctamente.",
+      familia: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        estado: estadoActual,
+      },
+    });
+  } catch (error) {
+    console.error("Error al modificar familia:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El código de familia "${codigo}" ya existe.`,
+      });
+    }
+
+    if (
+      error.code === "ER_ROW_IS_REFERENCED_2" ||
+      error.code === "ER_ROW_IS_REFERENCED"
+    ) {
+      return res.status(409).json({
+        mensaje:
+          "No se puede cambiar el código porque la familia ya está relacionada con otros registros (categorías/productos).",
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al modificar la familia.",
+      error: error.message,
+    });
+  }
+});
 
 // =====================================================
 // CATEGORÍAS
 // =====================================================
 
-// GET - Obtener categorías
+// GET - Obtener todas las categorías
 app.get("/api/categorias", async (req, res) => {
+  try {
+    const [filas] = await db.query(`
+      SELECT
+        c.id_categoria AS codigo,
+        c.nombre_categoria AS nombre,
+        c.descripcion AS descripcion,
+        c.id_familia AS familia,
+        c.estado AS estado
+      FROM Categoria c
+      ORDER BY c.id_categoria
+    `);
 
-    try {
-
-        const [filas] = await db.query(`
-            SELECT
-                c.id_categoria AS codigo,
-                c.nombre_categoria AS nombre,
-                c.descripcion AS descripcion,
-                c.id_familia AS familia,
-                c.estado AS estado
-            FROM Categoria c
-            ORDER BY c.id_categoria
-        `);
-
-        res.json(filas);
-
-    } catch (error) {
-
-        console.error("Error al obtener categorías:", error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener las categorías."
-        });
-
-    }
-
+    res.json(filas);
+  } catch (error) {
+    console.error("Error al obtener categorías:", error);
+    res.status(500).json({
+      mensaje: "Error al obtener las categorías.",
+      error: error.message,
+    });
+  }
 });
 
-
-// POST - Registrar categoría
+// POST - Registrar nueva categoría
 app.post("/api/categorias", async (req, res) => {
+  const { codigo, nombre, familia, estado } = req.body;
 
-    const {
-        codigo,
-        nombre,
-        familia,
-        estado
-    } = req.body;
+  if (!codigo || !nombre || !familia || !estado) {
+    return res.status(400).json({
+      mensaje: "Todos los campos son obligatorios.",
+    });
+  }
 
-    try {
+  if (codigo.trim().length < 1 || codigo.trim().length > 10) {
+    return res.status(400).json({
+      mensaje: "El código debe tener entre 1 y 10 caracteres.",
+    });
+  }
 
-        if (
-            !codigo ||
-            !nombre ||
-            !familia ||
-            !estado
-        ) {
+  try {
+    // 1. Verificar si el código ya existe
+    const [categoriaExistente] = await db.query(
+      `SELECT id_categoria FROM Categoria WHERE id_categoria = ?`,
+      [codigo.trim()]
+    );
 
-            return res.status(400).json({
-                mensaje: "Todos los campos son obligatorios."
-            });
-
-        }
-
-
-        // Verificar código duplicado
-        const [categoriaExistente] = await db.query(
-            `
-            SELECT id_categoria
-            FROM Categoria
-            WHERE id_categoria = ?
-            `,
-            [codigo]
-        );
-
-        if (categoriaExistente.length > 0) {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-
-        // Verificar que la familia exista y esté activa
-        const [familiaExistente] = await db.query(
-            `
-            SELECT id_familia
-            FROM Familia
-            WHERE id_familia = ?
-            AND estado = 'Sí'
-            `,
-            [familia]
-        );
-
-        if (familiaExistente.length === 0) {
-
-            return res.status(400).json({
-                mensaje: "La familia seleccionada no existe o está inactiva."
-            });
-
-        }
-
-
-        await db.query(
-            `
-            INSERT INTO Categoria (
-                id_categoria,
-                nombre_categoria,
-                id_familia,
-                estado
-            )
-            VALUES (?, ?, ?, ?)
-            `,
-            [
-                codigo,
-                nombre,
-                familia,
-                estado
-            ]
-        );
-
-
-        res.status(201).json({
-            mensaje: "Categoría registrada correctamente."
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Error al registrar categoría:",
-            error
-        );
-
-
-        if (error.code === "ER_DUP_ENTRY") {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-
-        if (error.code === "ER_NO_REFERENCED_ROW_2") {
-
-            return res.status(400).json({
-                mensaje: "La familia seleccionada no existe."
-            });
-
-        }
-
-
-        res.status(500).json({
-            mensaje: "Error al registrar la categoría."
-        });
-
+    if (categoriaExistente.length > 0) {
+      return res.status(409).json({
+        mensaje: `El código de categoría "${codigo}" ya existe.`,
+      });
     }
 
-});
+    // 2. Verificar que la familia exista y esté activa
+    const [familiaExistente] = await db.query(
+      `SELECT id_familia FROM Familia WHERE id_familia = ? AND estado = 'Sí'`,
+      [familia]
+    );
 
+    if (familiaExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "La familia seleccionada no existe o se encuentra inactiva.",
+      });
+    }
+
+    // 3. Insertar categoría
+    await db.query(
+      `INSERT INTO Categoria (
+        id_categoria,
+        nombre_categoria,
+        id_familia,
+        estado
+      ) VALUES (?, ?, ?, ?)`,
+      [codigo.trim(), nombre.trim(), familia, estado]
+    );
+
+    res.status(201).json({
+      mensaje: "Categoría registrada correctamente.",
+      categoria: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        familia,
+        estado,
+      },
+    });
+  } catch (error) {
+    console.error("Error al registrar categoría:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El código de categoría "${codigo}" ya existe.`,
+      });
+    }
+
+    if (
+      error.code === "ER_NO_REFERENCED_ROW_2" ||
+      error.code === "ER_NO_REFERENCED_ROW"
+    ) {
+      return res.status(400).json({
+        mensaje: "La familia seleccionada no existe.",
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al registrar la categoría.",
+      error: error.message,
+    });
+  }
+});
 
 // PUT - Activar / Desactivar categoría
 app.put("/api/categorias/:codigo/estado", async (req, res) => {
+  const { codigo } = req.params;
+  const { estado } = req.body;
 
-    const { codigo } = req.params;
-    const { estado } = req.body;
+  if (estado !== "Sí" && estado !== "No") {
+    return res.status(400).json({
+      mensaje: "El estado debe ser Sí o No.",
+    });
+  }
 
-    try {
+  try {
+    const [resultado] = await db.query(
+      `UPDATE Categoria SET estado = ? WHERE id_categoria = ?`,
+      [estado, codigo]
+    );
 
-        if (
-            estado !== "Sí" &&
-            estado !== "No"
-        ) {
-
-            return res.status(400).json({
-                mensaje: "El estado debe ser Sí o No."
-            });
-
-        }
-
-
-        const [resultado] = await db.query(
-            `
-            UPDATE Categoria
-            SET estado = ?
-            WHERE id_categoria = ?
-            `,
-            [
-                estado,
-                codigo
-            ]
-        );
-
-
-        if (resultado.affectedRows === 0) {
-
-            return res.status(404).json({
-                mensaje: "Categoría no encontrada."
-            });
-
-        }
-
-
-        res.json({
-            mensaje: "Estado actualizado correctamente."
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Error al cambiar estado de categoría:",
-            error
-        );
-
-        res.status(500).json({
-            mensaje: "Error al cambiar el estado de la categoría."
-        });
-
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Categoría no encontrada.",
+      });
     }
 
+    res.json({
+      mensaje: "Estado actualizado correctamente.",
+      estado,
+    });
+  } catch (error) {
+    console.error("Error al cambiar estado de categoría:", error);
+    res.status(500).json({
+      mensaje: "Error al cambiar el estado de la categoría.",
+      error: error.message,
+    });
+  }
 });
-
 
 // PUT - Modificar categoría
 app.put("/api/categorias/:codigoOriginal", async (req, res) => {
+  const { codigoOriginal } = req.params;
+  const { codigo, nombre, familia } = req.body;
 
-    const { codigoOriginal } = req.params;
+  if (!codigo || !nombre || !familia) {
+    return res.status(400).json({
+      mensaje: "Todos los campos son obligatorios.",
+    });
+  }
 
-    const {
-        codigo,
-        nombre,
-        familia
-    } = req.body;
+  if (codigo.trim().length < 1 || codigo.trim().length > 10) {
+    return res.status(400).json({
+      mensaje: "El código debe tener entre 1 y 10 caracteres.",
+    });
+  }
 
-    try {
+  try {
+    // 1. Verificar categoría original
+    const [categoriaOriginal] = await db.query(
+      `SELECT id_categoria, estado FROM Categoria WHERE id_categoria = ?`,
+      [codigoOriginal]
+    );
 
-        if (
-            !codigo ||
-            !nombre ||
-            !familia
-        ) {
-
-            return res.status(400).json({
-                mensaje: "Todos los campos son obligatorios."
-            });
-
-        }
-
-
-        // Verificar categoría original
-        const [categoriaOriginal] = await db.query(
-            `
-            SELECT
-                id_categoria,
-                estado
-            FROM Categoria
-            WHERE id_categoria = ?
-            `,
-            [codigoOriginal]
-        );
-
-        if (categoriaOriginal.length === 0) {
-
-            return res.status(404).json({
-                mensaje: "La categoría original no existe."
-            });
-
-        }
-
-
-        // Verificar código nuevo
-        if (codigo !== codigoOriginal) {
-
-            const [codigoExistente] = await db.query(
-                `
-                SELECT id_categoria
-                FROM Categoria
-                WHERE id_categoria = ?
-                `,
-                [codigo]
-            );
-
-            if (codigoExistente.length > 0) {
-
-                return res.status(400).json({
-                    mensaje: `El Código ${codigo} ya existe.`
-                });
-
-            }
-
-        }
-
-
-        // Verificar familia activa
-        const [familiaExistente] = await db.query(
-            `
-            SELECT id_familia
-            FROM Familia
-            WHERE id_familia = ?
-            AND estado = 'Sí'
-            `,
-            [familia]
-        );
-
-        if (familiaExistente.length === 0) {
-
-            return res.status(400).json({
-                mensaje: "La familia seleccionada no existe o está inactiva."
-            });
-
-        }
-
-
-        // Mantener estado actual
-        const estadoActual =
-            categoriaOriginal[0].estado;
-
-
-        await db.query(
-            `
-            UPDATE Categoria
-            SET
-                id_categoria = ?,
-                nombre_categoria = ?,
-                id_familia = ?,
-                estado = ?
-            WHERE id_categoria = ?
-            `,
-            [
-                codigo,
-                nombre,
-                familia,
-                estadoActual,
-                codigoOriginal
-            ]
-        );
-
-
-        res.json({
-            mensaje: "Categoría actualizada correctamente."
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Error al modificar categoría:",
-            error
-        );
-
-
-        if (error.code === "ER_DUP_ENTRY") {
-
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-
-        }
-
-
-        if (error.code === "ER_NO_REFERENCED_ROW_2") {
-
-            return res.status(400).json({
-                mensaje: "La familia seleccionada no existe."
-            });
-
-        }
-
-
-        if (error.code === "ER_ROW_IS_REFERENCED_2") {
-
-            return res.status(400).json({
-                mensaje:
-                    "No se puede cambiar el código porque la categoría ya está relacionada con productos."
-            });
-
-        }
-
-
-        res.status(500).json({
-            mensaje: "Error al modificar la categoría."
-        });
-
+    if (categoriaOriginal.length === 0) {
+      return res.status(404).json({
+        mensaje: "La categoría que desea modificar no existe.",
+      });
     }
 
+    // 2. Si cambió el código, verificar que no exista el nuevo
+    if (codigo.trim() !== codigoOriginal) {
+      const [codigoExistente] = await db.query(
+        `SELECT id_categoria FROM Categoria WHERE id_categoria = ?`,
+        [codigo.trim()]
+      );
+
+      if (codigoExistente.length > 0) {
+        return res.status(409).json({
+          mensaje: `El código de categoría "${codigo}" ya existe.`,
+        });
+      }
+    }
+
+    // 3. Verificar que la familia exista y esté activa
+    const [familiaExistente] = await db.query(
+      `SELECT id_familia FROM Familia WHERE id_familia = ? AND estado = 'Sí'`,
+      [familia]
+    );
+
+    if (familiaExistente.length === 0) {
+      return res.status(400).json({
+        mensaje: "La familia seleccionada no existe o se encuentra inactiva.",
+      });
+    }
+
+    const estadoActual = categoriaOriginal[0].estado;
+
+    // 4. Actualizar categoría
+    const [resultado] = await db.query(
+      `UPDATE Categoria
+       SET
+         id_categoria = ?,
+         nombre_categoria = ?,
+         id_familia = ?,
+         estado = ?
+       WHERE id_categoria = ?`,
+      [codigo.trim(), nombre.trim(), familia, estadoActual, codigoOriginal]
+    );
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Categoría no encontrada para actualizar.",
+      });
+    }
+
+    res.json({
+      mensaje: "Categoría actualizada correctamente.",
+      categoria: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        familia,
+        estado: estadoActual,
+      },
+    });
+  } catch (error) {
+    console.error("Error al modificar categoría:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El código de categoría "${codigo}" ya existe.`,
+      });
+    }
+
+    if (
+      error.code === "ER_NO_REFERENCED_ROW_2" ||
+      error.code === "ER_NO_REFERENCED_ROW"
+    ) {
+      return res.status(400).json({
+        mensaje: "La familia seleccionada no existe.",
+      });
+    }
+
+    if (
+      error.code === "ER_ROW_IS_REFERENCED_2" ||
+      error.code === "ER_ROW_IS_REFERENCED"
+    ) {
+      return res.status(409).json({
+        mensaje:
+          "No se puede cambiar el código porque la categoría ya está relacionada con productos.",
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al modificar la categoría.",
+      error: error.message,
+    });
+  }
 });
 
-
 // =====================================================
-// PRODUCTOS
+// PRODUCTOS (CON STOCK ACTUAL Y STOCK MÍNIMO)
 // =====================================================
 
-// GET - Obtener productos
+// GET - Obtener todos los productos
 app.get("/api/productos", async (req, res) => {
-    try {
-        const [filas] = await db.query(`
-            SELECT
-                p.id_producto AS codigo,
-                p.nombre_producto AS nombre,
-                p.descripcion AS descripcion,
-                p.precio_venta AS precio,
-                p.id_categoria AS categoria,
-                p.id_proveedor AS proveedor,
-                p.estado AS estado
-            FROM Productos p
-            ORDER BY p.id_producto
-        `);
+  try {
+    const [filas] = await db.query(`
+      SELECT
+        p.id_producto AS codigo,
+        p.nombre_producto AS nombre,
+        p.descripcion AS descripcion,
+        p.precio_venta AS precio,
+        p.stock AS stock,
+        p.stock_minimo AS stockMinimo,
+        p.id_categoria AS categoria,
+        p.id_proveedor AS proveedor,
+        p.estado AS estado
+      FROM Productos p
+      ORDER BY p.id_producto
+    `);
 
-        res.json(filas);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({
-            mensaje: "Error al obtener los productos."
-        });
-    }
+    res.json(filas);
+  } catch (error) {
+    console.error("Error al obtener productos:", error);
+    res.status(500).json({
+      mensaje: "Error al obtener los productos.",
+      error: error.message,
+    });
+  }
 });
-
 
 // POST - Registrar producto
 app.post("/api/productos", async (req, res) => {
-    const {
-        codigo,
-        nombre,
+  const {
+    codigo,
+    nombre,
+    descripcion,
+    precio,
+    stock,
+    stockMinimo,
+    categoria,
+    proveedor,
+    estado,
+  } = req.body;
+
+  if (
+    !codigo ||
+    !nombre ||
+    !descripcion ||
+    precio === undefined ||
+    precio === null ||
+    stock === undefined ||
+    stock === null ||
+    stockMinimo === undefined ||
+    stockMinimo === null ||
+    !categoria ||
+    !proveedor
+  ) {
+    return res.status(400).json({
+      mensaje: "Todos los campos obligatorios deben estar completos.",
+    });
+  }
+
+  if (codigo.trim().length < 1 || codigo.trim().length > 15) {
+    return res.status(400).json({
+      mensaje: "El código del producto debe tener entre 1 y 15 caracteres.",
+    });
+  }
+
+  try {
+    // 1. Verificar código duplicado
+    const [productoExistente] = await db.query(
+      `SELECT id_producto FROM Productos WHERE id_producto = ?`,
+      [codigo.trim()]
+    );
+
+    if (productoExistente.length > 0) {
+      return res.status(409).json({
+        mensaje: `El código de producto "${codigo}" ya existe.`,
+      });
+    }
+
+    // 2. Verificar categoría activa
+    const [categoriaExiste] = await db.query(
+      `SELECT id_categoria FROM Categoria WHERE id_categoria = ? AND estado = 'Sí'`,
+      [categoria]
+    );
+
+    if (categoriaExiste.length === 0) {
+      return res.status(400).json({
+        mensaje: "La categoría seleccionada no existe o se encuentra inactiva.",
+      });
+    }
+
+    // 3. Verificar proveedor activo
+    const [proveedorExiste] = await db.query(
+      `SELECT id_proveedor FROM Proveedor WHERE id_proveedor = ? AND estado = 'Sí'`,
+      [proveedor]
+    );
+
+    if (proveedorExiste.length === 0) {
+      return res.status(400).json({
+        mensaje: "El proveedor seleccionado no existe o se encuentra inactivo.",
+      });
+    }
+
+    const estadoFinal = estado === "No" ? "No" : "Sí";
+
+    // 4. Insertar producto incluyendo stock y stock_minimo
+    await db.query(
+      `INSERT INTO Productos (
+        id_producto,
+        nombre_producto,
         descripcion,
+        precio_venta,
+        stock,
+        stock_minimo,
+        id_categoria,
+        id_proveedor,
+        estado
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        codigo.trim(),
+        nombre.trim(),
+        descripcion.trim(),
         precio,
+        Number(stock) || 0,
+        Number(stockMinimo) || 0,
         categoria,
         proveedor,
-        estado
-    } = req.body;
+        estadoFinal,
+      ]
+    );
+
+    res.status(201).json({
+      mensaje: "Producto registrado correctamente.",
+      producto: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        descripcion: descripcion.trim(),
+        precio: Number(precio),
+        stock: Number(stock) || 0,
+        stockMinimo: Number(stockMinimo) || 0,
+        categoria,
+        proveedor,
+        estado: estadoFinal,
+      },
+    });
+  } catch (error) {
+    console.error("Error al registrar producto:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El código de producto "${codigo}" ya existe.`,
+      });
+    }
 
     if (
-        !codigo ||
-        !nombre ||
-        !descripcion ||
-        precio === undefined ||
-        precio === null ||
-        !categoria ||
-        !proveedor
+      error.code === "ER_NO_REFERENCED_ROW_2" ||
+      error.code === "ER_NO_REFERENCED_ROW"
     ) {
-        return res.status(400).json({
-            mensaje: "Todos los campos obligatorios deben estar completos."
-        });
+      return res.status(400).json({
+        mensaje: "La categoría o proveedor seleccionado no existe.",
+      });
     }
 
-    try {
-        // Verificar código duplicado
-        const [productoExistente] = await db.query(
-            `SELECT id_producto
-             FROM Productos
-             WHERE id_producto = ?`,
-            [codigo]
-        );
-
-        if (productoExistente.length > 0) {
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-        }
-
-        // Verificar categoría activa
-        const [categoriaExiste] = await db.query(
-            `SELECT id_categoria
-             FROM Categoria
-             WHERE id_categoria = ?
-             AND estado = 'Sí'`,
-            [categoria]
-        );
-
-        if (categoriaExiste.length === 0) {
-            return res.status(400).json({
-                mensaje: "La categoría seleccionada no existe o está inactiva."
-            });
-        }
-
-        // Verificar proveedor activo
-        const [proveedorExiste] = await db.query(
-            `SELECT id_proveedor
-             FROM Proveedor
-             WHERE id_proveedor = ?
-             AND estado = 'Sí'`,
-            [proveedor]
-        );
-
-        if (proveedorExiste.length === 0) {
-            return res.status(400).json({
-                mensaje: "El proveedor seleccionado no existe o está inactivo."
-            });
-        }
-
-        const estadoFinal = estado === "No" ? "No" : "Sí";
-
-        await db.query(
-            `INSERT INTO Productos
-            (
-                id_producto,
-                nombre_producto,
-                descripcion,
-                precio_venta,
-                id_categoria,
-                id_proveedor,
-                estado
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-                codigo,
-                nombre,
-                descripcion,
-                precio,
-                categoria,
-                proveedor,
-                estadoFinal
-            ]
-        );
-
-        res.status(201).json({
-            mensaje: "Producto registrado correctamente.",
-            producto: {
-                codigo,
-                nombre,
-                descripcion,
-                precio: Number(precio),
-                categoria,
-                proveedor,
-                estado: estadoFinal
-            }
-        });
-
-    } catch (error) {
-        console.error(error);
-
-        if (error.code === "ER_DUP_ENTRY") {
-            return res.status(400).json({
-                mensaje: "El código del producto ya existe."
-            });
-        }
-
-        if (error.code === "ER_NO_REFERENCED_ROW_2") {
-            return res.status(400).json({
-                mensaje: "La categoría o proveedor seleccionado no existe."
-            });
-        }
-
-        res.status(500).json({
-            mensaje: "Error al registrar el producto."
-        });
-    }
+    res.status(500).json({
+      mensaje: "Error al registrar el producto.",
+      error: error.message,
+    });
+  }
 });
-
 
 // PUT - Activar / Desactivar producto
-// IMPORTANTE: esta ruta debe estar ANTES de PUT /:codigo
 app.put("/api/productos/:codigo/estado", async (req, res) => {
-    const { codigo } = req.params;
-    const { estado } = req.body;
+  const { codigo } = req.params;
+  const { estado } = req.body;
 
-    if (estado !== "Sí" && estado !== "No") {
-        return res.status(400).json({
-            mensaje: "El estado debe ser Sí o No."
-        });
+  if (estado !== "Sí" && estado !== "No") {
+    return res.status(400).json({
+      mensaje: "El estado debe ser Sí o No.",
+    });
+  }
+
+  try {
+    const [resultado] = await db.query(
+      `UPDATE Productos SET estado = ? WHERE id_producto = ?`,
+      [estado, codigo]
+    );
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Producto no encontrado.",
+      });
     }
 
-    try {
-        const [resultado] = await db.query(
-            `UPDATE Productos
-             SET estado = ?
-             WHERE id_producto = ?`,
-            [estado, codigo]
-        );
-
-        if (resultado.affectedRows === 0) {
-            return res.status(404).json({
-                mensaje: "Producto no encontrado."
-            });
-        }
-
-        res.json({
-            mensaje: "Estado actualizado correctamente."
-        });
-
-    } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            mensaje: "Error al actualizar el estado del producto."
-        });
-    }
+    res.json({
+      mensaje: "Estado actualizado correctamente.",
+      estado,
+    });
+  } catch (error) {
+    console.error("Error al cambiar estado del producto:", error);
+    res.status(500).json({
+      mensaje: "Error al cambiar el estado del producto.",
+      error: error.message,
+    });
+  }
 });
-
 
 // PUT - Modificar producto
-app.put("/api/productos/:codigo", async (req, res) => {
-    const codigoOriginal = req.params.codigo;
+app.put("/api/productos/:codigoOriginal", async (req, res) => {
+  const { codigoOriginal } = req.params;
 
-    const {
-        codigo,
-        nombre,
-        descripcion,
+  const {
+    codigo,
+    nombre,
+    descripcion,
+    precio,
+    stock,
+    stockMinimo,
+    categoria,
+    proveedor,
+  } = req.body;
+
+  if (
+    !codigo ||
+    !nombre ||
+    !descripcion ||
+    precio === undefined ||
+    precio === null ||
+    stock === undefined ||
+    stock === null ||
+    stockMinimo === undefined ||
+    stockMinimo === null ||
+    !categoria ||
+    !proveedor
+  ) {
+    return res.status(400).json({
+      mensaje: "Todos los campos obligatorios deben estar completos.",
+    });
+  }
+
+  if (codigo.trim().length < 1 || codigo.trim().length > 15) {
+    return res.status(400).json({
+      mensaje: "El código del producto debe tener entre 1 y 15 caracteres.",
+    });
+  }
+
+  try {
+    // 1. Verificar que el producto original exista
+    const [productoOriginal] = await db.query(
+      `SELECT id_producto, estado FROM Productos WHERE id_producto = ?`,
+      [codigoOriginal]
+    );
+
+    if (productoOriginal.length === 0) {
+      return res.status(404).json({
+        mensaje: "El producto que desea modificar no existe.",
+      });
+    }
+
+    // 2. Si cambió el código, verificar que no esté ocupado
+    if (codigo.trim() !== codigoOriginal) {
+      const [codigoExistente] = await db.query(
+        `SELECT id_producto FROM Productos WHERE id_producto = ?`,
+        [codigo.trim()]
+      );
+
+      if (codigoExistente.length > 0) {
+        return res.status(409).json({
+          mensaje: `El código de producto "${codigo}" ya existe.`,
+        });
+      }
+    }
+
+    // 3. Verificar categoría activa
+    const [categoriaExiste] = await db.query(
+      `SELECT id_categoria FROM Categoria WHERE id_categoria = ? AND estado = 'Sí'`,
+      [categoria]
+    );
+
+    if (categoriaExiste.length === 0) {
+      return res.status(400).json({
+        mensaje: "La categoría seleccionada no existe o se encuentra inactiva.",
+      });
+    }
+
+    // 4. Verificar proveedor activo
+    const [proveedorExiste] = await db.query(
+      `SELECT id_proveedor FROM Proveedor WHERE id_proveedor = ? AND estado = 'Sí'`,
+      [proveedor]
+    );
+
+    if (proveedorExiste.length === 0) {
+      return res.status(400).json({
+        mensaje: "El proveedor seleccionado no existe o se encuentra inactivo.",
+      });
+    }
+
+    const estadoActual = productoOriginal[0].estado;
+
+    // 5. Actualizar producto con los campos stock y stock_minimo
+    const [resultado] = await db.query(
+      `UPDATE Productos
+       SET
+         id_producto = ?,
+         nombre_producto = ?,
+         descripcion = ?,
+         precio_venta = ?,
+         stock = ?,
+         stock_minimo = ?,
+         id_categoria = ?,
+         id_proveedor = ?,
+         estado = ?
+       WHERE id_producto = ?`,
+      [
+        codigo.trim(),
+        nombre.trim(),
+        descripcion.trim(),
         precio,
+        Number(stock) || 0,
+        Number(stockMinimo) || 0,
         categoria,
-        proveedor
-    } = req.body;
+        proveedor,
+        estadoActual,
+        codigoOriginal,
+      ]
+    );
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensaje: "Producto no encontrado para actualizar.",
+      });
+    }
+
+    res.json({
+      mensaje: "Producto actualizado correctamente.",
+      producto: {
+        codigo: codigo.trim(),
+        nombre: nombre.trim(),
+        descripcion: descripcion.trim(),
+        precio: Number(precio),
+        stock: Number(stock) || 0,
+        stockMinimo: Number(stockMinimo) || 0,
+        categoria,
+        proveedor,
+        estado: estadoActual,
+      },
+    });
+  } catch (error) {
+    console.error("Error al modificar producto:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: `El código de producto "${codigo}" ya existe.`,
+      });
+    }
 
     if (
-        !codigo ||
-        !nombre ||
-        !descripcion ||
-        precio === undefined ||
-        precio === null ||
-        !categoria ||
-        !proveedor
+      error.code === "ER_NO_REFERENCED_ROW_2" ||
+      error.code === "ER_NO_REFERENCED_ROW"
     ) {
-        return res.status(400).json({
-            mensaje: "Todos los campos obligatorios deben estar completos."
-        });
+      return res.status(400).json({
+        mensaje: "La categoría o proveedor seleccionado no existe.",
+      });
     }
 
-    try {
-        // Verificar que el producto original exista
-        const [productoExistente] = await db.query(
-            `SELECT estado
-             FROM Productos
-             WHERE id_producto = ?`,
-            [codigoOriginal]
-        );
-
-        if (productoExistente.length === 0) {
-            return res.status(404).json({
-                mensaje: "Producto no encontrado."
-            });
-        }
-
-        // Verificar código nuevo
-        const [codigoExistente] = await db.query(
-            `SELECT id_producto
-             FROM Productos
-             WHERE id_producto = ?
-             AND id_producto <> ?`,
-            [codigo, codigoOriginal]
-        );
-
-        if (codigoExistente.length > 0) {
-            return res.status(400).json({
-                mensaje: `El Código ${codigo} ya existe.`
-            });
-        }
-
-        // Verificar categoría activa
-        const [categoriaExiste] = await db.query(
-            `SELECT id_categoria
-             FROM Categoria
-             WHERE id_categoria = ?
-             AND estado = 'Sí'`,
-            [categoria]
-        );
-
-        if (categoriaExiste.length === 0) {
-            return res.status(400).json({
-                mensaje: "La categoría seleccionada no existe o está inactiva."
-            });
-        }
-
-        // Verificar proveedor activo
-        const [proveedorExiste] = await db.query(
-            `SELECT id_proveedor
-             FROM Proveedor
-             WHERE id_proveedor = ?
-             AND estado = 'Sí'`,
-            [proveedor]
-        );
-
-        if (proveedorExiste.length === 0) {
-            return res.status(400).json({
-                mensaje: "El proveedor seleccionado no existe o está inactivo."
-            });
-        }
-
-        const estadoActual = productoExistente[0].estado;
-
-        await db.query(
-            `UPDATE Productos
-             SET
-                id_producto = ?,
-                nombre_producto = ?,
-                descripcion = ?,
-                precio_venta = ?,
-                id_categoria = ?,
-                id_proveedor = ?,
-                estado = ?
-             WHERE id_producto = ?`,
-            [
-                codigo,
-                nombre,
-                descripcion,
-                precio,
-                categoria,
-                proveedor,
-                estadoActual,
-                codigoOriginal
-            ]
-        );
-
-        res.json({
-            mensaje: "Producto actualizado correctamente.",
-            producto: {
-                codigo,
-                nombre,
-                descripcion,
-                precio: Number(precio),
-                categoria,
-                proveedor,
-                estado: estadoActual
-            }
-        });
-
-    } catch (error) {
-        console.error(error);
-
-        if (error.code === "ER_DUP_ENTRY") {
-            return res.status(400).json({
-                mensaje: "El código del producto ya existe."
-            });
-        }
-
-        if (error.code === "ER_NO_REFERENCED_ROW_2") {
-            return res.status(400).json({
-                mensaje: "La categoría o proveedor seleccionado no existe."
-            });
-        }
-
-        if (error.code === "ER_ROW_IS_REFERENCED_2") {
-            return res.status(400).json({
-                mensaje:
-                    "No se puede modificar el código porque el producto ya está siendo utilizado en otros registros."
-            });
-        }
-
-        res.status(500).json({
-            mensaje: "Error al modificar el producto."
-        });
+    if (
+      error.code === "ER_ROW_IS_REFERENCED_2" ||
+      error.code === "ER_ROW_IS_REFERENCED"
+    ) {
+      return res.status(409).json({
+        mensaje:
+          "No se puede modificar el código porque el producto ya está siendo utilizado en otros registros (ventas, compras, detalles).",
+      });
     }
+
+    res.status(500).json({
+      mensaje: "Error al modificar el producto.",
+      error: error.message,
+    });
+  }
 });
-
-
 // =====================================================
 // INVENTARIO
 // =====================================================
@@ -5166,7 +4681,7 @@ app.put(
 // PEDIDOS A PROVEEDORES
 // =========================================================
 
-// GET: obtener pedidos con sus detalles
+// GET: Obtener todos los pedidos con sus detalles
 app.get("/api/pedidos-proveedor", async (req, res) => {
   try {
     const [pedidos] = await db.query(`
@@ -5176,18 +4691,12 @@ app.get("/api/pedidos-proveedor", async (req, res) => {
         p.id_proveedor AS proveedor,
         pr.nombre_proveedor AS nombreProveedor,
         p.id_empleado AS empleado,
-        CONCAT(
-          e.nombre,
-          ' ',
-          COALESCE(e.apellido, '')
-        ) AS nombreEmpleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
         p.estado AS estado,
         p.observacion AS observacion
       FROM Pedido_Proveedor p
-      INNER JOIN Proveedor pr
-        ON p.id_proveedor = pr.id_proveedor
-      INNER JOIN Empleados e
-        ON p.id_empleado = e.id_empleado
+      INNER JOIN Proveedor pr ON p.id_proveedor = pr.id_proveedor
+      INNER JOIN Empleados e ON p.id_empleado = e.id_empleado
       ORDER BY p.id_pedido_proveedor
     `);
 
@@ -5199,8 +4708,7 @@ app.get("/api/pedidos-proveedor", async (req, res) => {
         pr.nombre_producto AS nombreProducto,
         d.cantidad AS cantidad
       FROM Detalle_Pedido_Proveedor d
-      INNER JOIN Productos pr
-        ON d.id_producto = pr.id_producto
+      INNER JOIN Productos pr ON d.id_producto = pr.id_producto
       ORDER BY d.id_detalle_pedido_proveedor
     `);
 
@@ -5210,47 +4718,31 @@ app.get("/api/pedidos-proveedor", async (req, res) => {
         ? new Date(pedido.fechaPedido).toLocaleString("es-PY")
         : "",
       detalles: detalles
-        .filter(
-          (detalle) =>
-            detalle.codigoPedido === pedido.codigo
-        )
+        .filter((detalle) => detalle.codigoPedido === pedido.codigo)
         .map((detalle) => ({
           idDetalle: detalle.idDetalle,
           producto: detalle.producto,
           nombreProducto: detalle.nombreProducto,
-          cantidad: detalle.cantidad,
+          cantidad: Number(detalle.cantidad),
         })),
     }));
 
     res.json(pedidosConDetalles);
-
   } catch (error) {
-    console.error(
-      "Error al obtener pedidos a proveedores:",
-      error
-    );
-
+    console.error("Error al obtener pedidos a proveedores:", error);
     res.status(500).json({
-      mensaje:
-        "Error al obtener los pedidos a proveedores.",
+      mensaje: "Error al obtener los pedidos a proveedores.",
+      error: error.message,
     });
   }
 });
 
-
-// POST: registrar un pedido a proveedor
+// POST: Registrar un pedido a proveedor
 app.post("/api/pedidos-proveedor", async (req, res) => {
   const connection = await db.getConnection();
 
   try {
-    const {
-      codigo,
-      proveedor,
-      empleado,
-      estado,
-      observacion,
-      detalles,
-    } = req.body;
+    const { codigo, proveedor, empleado, estado, observacion, detalles } = req.body;
 
     if (
       !codigo ||
@@ -5261,84 +4753,61 @@ app.post("/api/pedidos-proveedor", async (req, res) => {
       detalles.length === 0
     ) {
       return res.status(400).json({
-        mensaje:
-          "Complete todos los datos obligatorios del pedido.",
+        mensaje: "Complete todos los datos obligatorios del pedido.",
       });
     }
 
-    if (codigo.length > 10) {
+    if (codigo.trim().length < 1 || codigo.trim().length > 15) {
       return res.status(400).json({
-        mensaje:
-          "El código del pedido no puede superar los 10 caracteres.",
+        mensaje: "El código del pedido debe tener entre 1 y 15 caracteres.",
       });
     }
 
-    // Verificar código duplicado
+    // 1. Verificar código duplicado
     const [pedidoExistente] = await connection.query(
-      `
-      SELECT id_pedido_proveedor
-      FROM Pedido_Proveedor
-      WHERE id_pedido_proveedor = ?
-      `,
-      [codigo]
+      `SELECT id_pedido_proveedor FROM Pedido_Proveedor WHERE id_pedido_proveedor = ?`,
+      [codigo.trim()]
     );
 
     if (pedidoExistente.length > 0) {
-      return res.status(400).json({
-        mensaje: `El Código ${codigo} ya existe.`,
+      return res.status(409).json({
+        mensaje: `El código de pedido "${codigo}" ya existe.`,
       });
     }
 
-    // Verificar proveedor activo
+    // 2. Verificar proveedor activo
     const [proveedorExiste] = await connection.query(
-      `
-      SELECT id_proveedor
-      FROM Proveedor
-      WHERE id_proveedor = ?
-        AND estado = 'Sí'
-      `,
+      `SELECT id_proveedor FROM Proveedor WHERE id_proveedor = ? AND estado = 'Sí'`,
       [proveedor]
     );
 
     if (proveedorExiste.length === 0) {
       return res.status(400).json({
-        mensaje:
-          "El proveedor seleccionado no existe o está inactivo.",
+        mensaje: "El proveedor seleccionado no existe o se encuentra inactivo.",
       });
     }
 
-    // Verificar empleado
+    // 3. Verificar empleado
     const [empleadoExiste] = await connection.query(
-      `
-      SELECT id_empleado
-      FROM Empleados
-      WHERE id_empleado = ?
-      `,
+      `SELECT id_empleado FROM Empleados WHERE id_empleado = ?`,
       [empleado]
     );
 
     if (empleadoExiste.length === 0) {
       return res.status(400).json({
-        mensaje:
-          "El empleado seleccionado no existe.",
+        mensaje: "El empleado seleccionado no existe.",
       });
     }
 
-    // Verificar estado
-    const estadosPermitidos = [
-      "REGISTRADO",
-      "ENVIADO",
-      "RECIBIDO",
-      "CANCELADO",
-    ];
-
+    // 4. Verificar estado
+    const estadosPermitidos = ["REGISTRADO", "ENVIADO", "RECIBIDO", "CANCELADO"];
     if (!estadosPermitidos.includes(estado)) {
       return res.status(400).json({
         mensaje: "El estado del pedido no es válido.",
       });
     }
 
-    // Verificar productos y cantidades
+    // 5. Verificar productos y cantidades
     for (const detalle of detalles) {
       if (
         !detalle.producto ||
@@ -5346,25 +4815,18 @@ app.post("/api/pedidos-proveedor", async (req, res) => {
         Number(detalle.cantidad) <= 0
       ) {
         return res.status(400).json({
-          mensaje:
-            "Los detalles del pedido contienen datos inválidos.",
+          mensaje: "Los detalles del pedido contienen datos inválidos.",
         });
       }
 
       const [productoExiste] = await connection.query(
-        `
-        SELECT id_producto
-        FROM Productos
-        WHERE id_producto = ?
-          AND estado = 'Sí'
-        `,
+        `SELECT id_producto FROM Productos WHERE id_producto = ? AND estado = 'Sí'`,
         [detalle.producto]
       );
 
       if (productoExiste.length === 0) {
         return res.status(400).json({
-          mensaje:
-            `El producto ${detalle.producto} no existe o está inactivo.`,
+          mensaje: `El producto "${detalle.producto}" no existe o está inactivo.`,
         });
       }
     }
@@ -5372,51 +4834,28 @@ app.post("/api/pedidos-proveedor", async (req, res) => {
     await connection.beginTransaction();
 
     await connection.query(
-      `
-      INSERT INTO Pedido_Proveedor
-      (
+      `INSERT INTO Pedido_Proveedor (
         id_pedido_proveedor,
         id_proveedor,
         id_empleado,
         estado,
         observacion
-      )
-      VALUES (?, ?, ?, ?, ?)
-      `,
-      [
-        codigo,
-        proveedor,
-        empleado,
-        estado,
-        observacion || null,
-      ]
+      ) VALUES (?, ?, ?, ?, ?)`,
+      [codigo.trim(), proveedor, empleado, estado, observacion ? observacion.trim() : null]
     );
 
     let contadorDetalle = 1;
-
     for (const detalle of detalles) {
-
-      const idDetalle =
-        `${codigo}${String(contadorDetalle).padStart(5, "0")}`
-          .slice(0, 15);
+      const idDetalle = `${codigo.trim()}${String(contadorDetalle).padStart(5, "0")}`.slice(0, 15);
 
       await connection.query(
-        `
-        INSERT INTO Detalle_Pedido_Proveedor
-        (
+        `INSERT INTO Detalle_Pedido_Proveedor (
           id_detalle_pedido_proveedor,
           id_pedido_proveedor,
           id_producto,
           cantidad
-        )
-        VALUES (?, ?, ?, ?)
-        `,
-        [
-          idDetalle,
-          codigo,
-          detalle.producto,
-          Number(detalle.cantidad),
-        ]
+        ) VALUES (?, ?, ?, ?)`,
+        [idDetalle, codigo.trim(), detalle.producto, Number(detalle.cantidad)]
       );
 
       contadorDetalle++;
@@ -5424,1878 +4863,1455 @@ app.post("/api/pedidos-proveedor", async (req, res) => {
 
     await connection.commit();
 
+    // Consultar el registro insertado
     const [pedidoCreado] = await connection.query(
-      `
-      SELECT
+      `SELECT
         p.id_pedido_proveedor AS codigo,
-        DATE_FORMAT(
-          p.fecha_pedido,
-          '%d/%m/%Y %H:%i:%s'
-        ) AS fechaPedido,
+        DATE_FORMAT(p.fecha_pedido, '%d/%m/%Y %H:%i:%s') AS fechaPedido,
         p.id_proveedor AS proveedor,
         pr.nombre_proveedor AS nombreProveedor,
         p.id_empleado AS empleado,
-        CONCAT(
-          e.nombre,
-          ' ',
-          COALESCE(e.apellido, '')
-        ) AS nombreEmpleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
         p.estado AS estado,
         p.observacion AS observacion
       FROM Pedido_Proveedor p
-      INNER JOIN Proveedor pr
-        ON p.id_proveedor = pr.id_proveedor
-      INNER JOIN Empleados e
-        ON p.id_empleado = e.id_empleado
-      WHERE p.id_pedido_proveedor = ?
-      `,
-      [codigo]
+      INNER JOIN Proveedor pr ON p.id_proveedor = pr.id_proveedor
+      INNER JOIN Empleados e ON p.id_empleado = e.id_empleado
+      WHERE p.id_pedido_proveedor = ?`,
+      [codigo.trim()]
     );
 
     const [detallesCreados] = await connection.query(
-      `
-      SELECT
+      `SELECT
         d.id_detalle_pedido_proveedor AS idDetalle,
         d.id_producto AS producto,
         pr.nombre_producto AS nombreProducto,
         d.cantidad AS cantidad
       FROM Detalle_Pedido_Proveedor d
-      INNER JOIN Productos pr
-        ON d.id_producto = pr.id_producto
+      INNER JOIN Productos pr ON d.id_producto = pr.id_producto
       WHERE d.id_pedido_proveedor = ?
-      ORDER BY d.id_detalle_pedido_proveedor
-      `,
-      [codigo]
+      ORDER BY d.id_detalle_pedido_proveedor`,
+      [codigo.trim()]
     );
 
     res.status(201).json({
-      mensaje:
-        "Pedido a proveedor registrado correctamente.",
+      mensaje: "Pedido a proveedor registrado correctamente.",
       pedido: {
         ...pedidoCreado[0],
-        detalles: detallesCreados,
+        detalles: detallesCreados.map(d => ({ ...d, cantidad: Number(d.cantidad) })),
       },
     });
-
   } catch (error) {
-
     await connection.rollback();
-
-    console.error(
-      "Error al registrar pedido a proveedor:",
-      error
-    );
-
+    console.error("Error al registrar pedido a proveedor:", error);
     res.status(500).json({
-      mensaje:
-        "Error al registrar el pedido a proveedor.",
+      mensaje: "Error al registrar el pedido a proveedor.",
+      error: error.message,
     });
-
   } finally {
     connection.release();
   }
 });
 
+// PUT: Modificar un pedido a proveedor
+app.put("/api/pedidos-proveedor/:codigoOriginal", async (req, res) => {
+  const connection = await db.getConnection();
 
-// PUT: modificar un pedido a proveedor
-app.put(
-  "/api/pedidos-proveedor/:codigo",
-  async (req, res) => {
+  try {
+    const { codigoOriginal } = req.params;
+    const { codigo, proveedor, empleado, estado, observacion, detalles } = req.body;
 
-    const connection = await db.getConnection();
+    if (
+      !codigo ||
+      !proveedor ||
+      !empleado ||
+      !estado ||
+      !Array.isArray(detalles) ||
+      detalles.length === 0
+    ) {
+      return res.status(400).json({
+        mensaje: "Complete todos los datos obligatorios del pedido.",
+      });
+    }
 
-    try {
+    if (codigo.trim().length < 1 || codigo.trim().length > 15) {
+      return res.status(400).json({
+        mensaje: "El código del pedido debe tener entre 1 y 15 caracteres.",
+      });
+    }
 
-      const codigoOriginal = req.params.codigo;
+    // 1. Verificar pedido original
+    const [pedidoExiste] = await connection.query(
+      `SELECT id_pedido_proveedor FROM Pedido_Proveedor WHERE id_pedido_proveedor = ?`,
+      [codigoOriginal]
+    );
 
-      const {
-        codigo,
-        proveedor,
-        empleado,
-        estado,
-        observacion,
-        detalles,
-      } = req.body;
+    if (pedidoExiste.length === 0) {
+      return res.status(404).json({
+        mensaje: "El pedido a proveedor no existe.",
+      });
+    }
 
-      if (
-        !codigo ||
-        !proveedor ||
-        !empleado ||
-        !estado ||
-        !Array.isArray(detalles) ||
-        detalles.length === 0
-      ) {
-        return res.status(400).json({
-          mensaje:
-            "Complete todos los datos obligatorios del pedido.",
-        });
-      }
-
-      if (codigo.length > 10) {
-        return res.status(400).json({
-          mensaje:
-            "El código del pedido no puede superar los 10 caracteres.",
-        });
-      }
-
-      // Verificar pedido original
-      const [pedidoExiste] = await connection.query(
-        `
-        SELECT id_pedido_proveedor
-        FROM Pedido_Proveedor
-        WHERE id_pedido_proveedor = ?
-        `,
-        [codigoOriginal]
-      );
-
-      if (pedidoExiste.length === 0) {
-        return res.status(404).json({
-          mensaje:
-            "El pedido a proveedor no existe.",
-        });
-      }
-
-      // Verificar nuevo código
+    // 2. Si cambió el código, verificar que no exista el nuevo
+    if (codigo.trim() !== codigoOriginal) {
       const [codigoDuplicado] = await connection.query(
-        `
-        SELECT id_pedido_proveedor
-        FROM Pedido_Proveedor
-        WHERE id_pedido_proveedor = ?
-          AND id_pedido_proveedor <> ?
-        `,
-        [codigo, codigoOriginal]
+        `SELECT id_pedido_proveedor FROM Pedido_Proveedor WHERE id_pedido_proveedor = ?`,
+        [codigo.trim()]
       );
 
       if (codigoDuplicado.length > 0) {
-        return res.status(400).json({
-          mensaje: `El Código ${codigo} ya existe.`,
+        return res.status(409).json({
+          mensaje: `El código de pedido "${codigo}" ya existe.`,
         });
       }
+    }
 
-      // Verificar proveedor
-      const [proveedorExiste] = await connection.query(
-        `
-        SELECT id_proveedor
-        FROM Proveedor
-        WHERE id_proveedor = ?
-          AND estado = 'Sí'
-        `,
-        [proveedor]
-      );
+    // 3. Verificar proveedor activo
+    const [proveedorExiste] = await connection.query(
+      `SELECT id_proveedor FROM Proveedor WHERE id_proveedor = ? AND estado = 'Sí'`,
+      [proveedor]
+    );
 
-      if (proveedorExiste.length === 0) {
-        return res.status(400).json({
-          mensaje:
-            "El proveedor seleccionado no existe o está inactivo.",
-        });
-      }
-
-      // Verificar empleado
-      const [empleadoExiste] = await connection.query(
-        `
-        SELECT id_empleado
-        FROM Empleados
-        WHERE id_empleado = ?
-        `,
-        [empleado]
-      );
-
-      if (empleadoExiste.length === 0) {
-        return res.status(400).json({
-          mensaje:
-            "El empleado seleccionado no existe.",
-        });
-      }
-
-      // Verificar estado
-      const estadosPermitidos = [
-        "REGISTRADO",
-        "ENVIADO",
-        "RECIBIDO",
-        "CANCELADO",
-      ];
-
-      if (!estadosPermitidos.includes(estado)) {
-        return res.status(400).json({
-          mensaje:
-            "El estado del pedido no es válido.",
-        });
-      }
-
-      // Verificar productos
-      for (const detalle of detalles) {
-
-        if (
-          !detalle.producto ||
-          !Number.isInteger(
-            Number(detalle.cantidad)
-          ) ||
-          Number(detalle.cantidad) <= 0
-        ) {
-          return res.status(400).json({
-            mensaje:
-              "Los detalles del pedido contienen datos inválidos.",
-          });
-        }
-
-        const [productoExiste] =
-          await connection.query(
-            `
-            SELECT id_producto
-            FROM Productos
-            WHERE id_producto = ?
-              AND estado = 'Sí'
-            `,
-            [detalle.producto]
-          );
-
-        if (productoExiste.length === 0) {
-          return res.status(400).json({
-            mensaje:
-              `El producto ${detalle.producto} no existe o está inactivo.`,
-          });
-        }
-      }
-
-      await connection.beginTransaction();
-
-      /*
-       * Si cambia el código del pedido,
-       * primero eliminamos los detalles antiguos
-       * y luego actualizamos el pedido.
-       */
-
-      await connection.query(
-        `
-        DELETE FROM Detalle_Pedido_Proveedor
-        WHERE id_pedido_proveedor = ?
-        `,
-        [codigoOriginal]
-      );
-
-      /*
-       * Como existen claves foráneas sin ON UPDATE CASCADE,
-       * solamente permitimos cambiar el código cuando no
-       * existen dependencias adicionales.
-       */
-
-      await connection.query(
-        `
-        UPDATE Pedido_Proveedor
-        SET
-          id_pedido_proveedor = ?,
-          id_proveedor = ?,
-          id_empleado = ?,
-          estado = ?,
-          observacion = ?
-        WHERE id_pedido_proveedor = ?
-        `,
-        [
-          codigo,
-          proveedor,
-          empleado,
-          estado,
-          observacion || null,
-          codigoOriginal,
-        ]
-      );
-
-      let contadorDetalle = 1;
-
-      for (const detalle of detalles) {
-
-        const idDetalle =
-          `${codigo}${String(contadorDetalle).padStart(5, "0")}`
-            .slice(0, 15);
-
-        await connection.query(
-          `
-          INSERT INTO Detalle_Pedido_Proveedor
-          (
-            id_detalle_pedido_proveedor,
-            id_pedido_proveedor,
-            id_producto,
-            cantidad
-          )
-          VALUES (?, ?, ?, ?)
-          `,
-          [
-            idDetalle,
-            codigo,
-            detalle.producto,
-            Number(detalle.cantidad),
-          ]
-        );
-
-        contadorDetalle++;
-      }
-
-      await connection.commit();
-
-      const [pedidoActualizado] =
-        await connection.query(
-          `
-          SELECT
-            p.id_pedido_proveedor AS codigo,
-            DATE_FORMAT(
-              p.fecha_pedido,
-              '%d/%m/%Y %H:%i:%s'
-            ) AS fechaPedido,
-            p.id_proveedor AS proveedor,
-            pr.nombre_proveedor AS nombreProveedor,
-            p.id_empleado AS empleado,
-            CONCAT(
-              e.nombre,
-              ' ',
-              COALESCE(e.apellido, '')
-            ) AS nombreEmpleado,
-            p.estado AS estado,
-            p.observacion AS observacion
-          FROM Pedido_Proveedor p
-          INNER JOIN Proveedor pr
-            ON p.id_proveedor = pr.id_proveedor
-          INNER JOIN Empleados e
-            ON p.id_empleado = e.id_empleado
-          WHERE p.id_pedido_proveedor = ?
-          `,
-          [codigo]
-        );
-
-      const [detallesActualizados] =
-        await connection.query(
-          `
-          SELECT
-            d.id_detalle_pedido_proveedor AS idDetalle,
-            d.id_producto AS producto,
-            pr.nombre_producto AS nombreProducto,
-            d.cantidad AS cantidad
-          FROM Detalle_Pedido_Proveedor d
-          INNER JOIN Productos pr
-            ON d.id_producto = pr.id_producto
-          WHERE d.id_pedido_proveedor = ?
-          ORDER BY d.id_detalle_pedido_proveedor
-          `,
-          [codigo]
-        );
-
-      res.json({
-        mensaje:
-          "Pedido a proveedor actualizado correctamente.",
-        pedido: {
-          ...pedidoActualizado[0],
-          detalles: detallesActualizados,
-        },
+    if (proveedorExiste.length === 0) {
+      return res.status(400).json({
+        mensaje: "El proveedor seleccionado no existe o se encuentra inactivo.",
       });
+    }
 
-    } catch (error) {
+    // 4. Verificar empleado
+    const [empleadoExiste] = await connection.query(
+      `SELECT id_empleado FROM Empleados WHERE id_empleado = ?`,
+      [empleado]
+    );
 
-      await connection.rollback();
+    if (empleadoExiste.length === 0) {
+      return res.status(400).json({
+        mensaje: "El empleado seleccionado no existe.",
+      });
+    }
 
-      console.error(
-        "Error al actualizar pedido a proveedor:",
-        error
-      );
-
+    // 5. Verificar productos y cantidades
+    for (const detalle of detalles) {
       if (
-        error.code === "ER_ROW_IS_REFERENCED_2"
+        !detalle.producto ||
+        !Number.isInteger(Number(detalle.cantidad)) ||
+        Number(detalle.cantidad) <= 0
       ) {
         return res.status(400).json({
-          mensaje:
-            "No se puede modificar el código porque el pedido ya está relacionado con otros registros.",
+          mensaje: "Los detalles del pedido contienen datos inválidos.",
         });
       }
 
-      res.status(500).json({
-        mensaje:
-          "Error al actualizar el pedido a proveedor.",
-      });
+      const [productoExiste] = await connection.query(
+        `SELECT id_producto FROM Productos WHERE id_producto = ? AND estado = 'Sí'`,
+        [detalle.producto]
+      );
 
-    } finally {
-      connection.release();
+      if (productoExiste.length === 0) {
+        return res.status(400).json({
+          mensaje: `El producto "${detalle.producto}" no existe o está inactivo.`,
+        });
+      }
     }
+
+    await connection.beginTransaction();
+
+    // Eliminar detalles anteriores
+    await connection.query(
+      `DELETE FROM Detalle_Pedido_Proveedor WHERE id_pedido_proveedor = ?`,
+      [codigoOriginal]
+    );
+
+    // Actualizar datos del pedido
+    await connection.query(
+      `UPDATE Pedido_Proveedor
+       SET
+         id_pedido_proveedor = ?,
+         id_proveedor = ?,
+         id_empleado = ?,
+         estado = ?,
+         observacion = ?
+       WHERE id_pedido_proveedor = ?`,
+      [
+        codigo.trim(),
+        proveedor,
+        empleado,
+        estado,
+        observacion ? observacion.trim() : null,
+        codigoOriginal,
+      ]
+    );
+
+    // Reinsertar nuevos detalles
+    let contadorDetalle = 1;
+    for (const detalle of detalles) {
+      const idDetalle = `${codigo.trim()}${String(contadorDetalle).padStart(5, "0")}`.slice(0, 15);
+
+      await connection.query(
+        `INSERT INTO Detalle_Pedido_Proveedor (
+          id_detalle_pedido_proveedor,
+          id_pedido_proveedor,
+          id_producto,
+          cantidad
+        ) VALUES (?, ?, ?, ?)`,
+        [idDetalle, codigo.trim(), detalle.producto, Number(detalle.cantidad)]
+      );
+
+      contadorDetalle++;
+    }
+
+    await connection.commit();
+
+    // Consultar los datos actualizados
+    const [pedidoActualizado] = await connection.query(
+      `SELECT
+        p.id_pedido_proveedor AS codigo,
+        DATE_FORMAT(p.fecha_pedido, '%d/%m/%Y %H:%i:%s') AS fechaPedido,
+        p.id_proveedor AS proveedor,
+        pr.nombre_proveedor AS nombreProveedor,
+        p.id_empleado AS empleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
+        p.estado AS estado,
+        p.observacion AS observacion
+      FROM Pedido_Proveedor p
+      INNER JOIN Proveedor pr ON p.id_proveedor = pr.id_proveedor
+      INNER JOIN Empleados e ON p.id_empleado = e.id_empleado
+      WHERE p.id_pedido_proveedor = ?`,
+      [codigo.trim()]
+    );
+
+    const [detallesActualizados] = await connection.query(
+      `SELECT
+        d.id_detalle_pedido_proveedor AS idDetalle,
+        d.id_producto AS producto,
+        pr.nombre_producto AS nombreProducto,
+        d.cantidad AS cantidad
+      FROM Detalle_Pedido_Proveedor d
+      INNER JOIN Productos pr ON d.id_producto = pr.id_producto
+      WHERE d.id_pedido_proveedor = ?
+      ORDER BY d.id_detalle_pedido_proveedor`,
+      [codigo.trim()]
+    );
+
+    res.json({
+      mensaje: "Pedido a proveedor actualizado correctamente.",
+      pedido: {
+        ...pedidoActualizado[0],
+        detalles: detallesActualizados.map(d => ({ ...d, cantidad: Number(d.cantidad) })),
+      },
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al actualizar pedido a proveedor:", error);
+
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+      return res.status(409).json({
+        mensaje: "No se puede modificar el código porque el pedido ya está siendo utilizado en compras u otros registros.",
+      });
+    }
+
+    res.status(500).json({
+      mensaje: "Error al actualizar el pedido a proveedor.",
+      error: error.message,
+    });
+  } finally {
+    connection.release();
   }
-);
+});
 
 // ======================================================
 // COMPRAS
 // ======================================================
 
-// GET COMPRAS
+// ======================================================
+// COMPRAS Y ACTUALIZACIÓN AUTOMÁTICA DE INVENTARIO
+// ======================================================
+
+// GET: Obtener compras con sus detalles
 app.get("/api/compras", async (req, res) => {
-    try {
-        const [compras] = await db.query(`
-            SELECT
-                c.id_compra AS codigo,
-                DATE_FORMAT(
-                    c.fecha_compra,
-                    '%d/%m/%Y %H:%i:%s'
-                ) AS fechaCompra,
-                c.id_proveedor AS proveedor,
-                c.id_empleado AS empleado,
-                c.id_pedido_proveedor AS pedidoProveedor,
-                c.total_compra AS totalCompra,
-                c.estado
-            FROM Compras c
-            ORDER BY c.fecha_compra DESC
-        `);
-
-        const comprasConDetalles = [];
-
-        for (const compra of compras) {
-            const [detalles] = await db.query(
-                `
-                SELECT
-                    dc.id_detalle_compra AS idDetalle,
-                    dc.id_compra AS codigoCompra,
-                    dc.id_producto AS producto,
-                    p.nombre_producto AS nombreProducto,
-                    dpp.cantidad AS cantidadSolicitada,
-                    dc.cantidad AS cantidadRecibida,
-                    dc.precio_unitario AS precioUnitario,
-                    dc.subtotal AS subtotal
-                FROM Detalle_Compra dc
-                INNER JOIN Productos p
-                    ON p.id_producto = dc.id_producto
-                LEFT JOIN Detalle_Pedido_Proveedor dpp
-                    ON dpp.id_pedido_proveedor = (
-                        SELECT id_pedido_proveedor
-                        FROM Compras
-                        WHERE id_compra = ?
-                    )
-                    AND dpp.id_producto = dc.id_producto
-                WHERE dc.id_compra = ?
-                ORDER BY dc.id_detalle_compra
-                `,
-                [
-                    compra.codigo,
-                    compra.codigo,
-                ]
-            );
-
-            comprasConDetalles.push({
-                ...compra,
-                totalCompra:
-                    Number(compra.totalCompra || 0),
-                detalles,
-            });
-        }
-
-        res.json(comprasConDetalles);
-    } catch (error) {
-        console.error(
-            "Error al obtener compras:",
-            error
-        );
-
-        res.status(500).json({
-            error:
-                "Error al obtener las compras.",
-        });
-    }
-});
-
-
-// POST CREAR COMPRA
-app.post("/api/compras", async (req, res) => {
-    const connection = await db.getConnection();
-
-    try {
-        const {
-            codigo,
-            pedidoProveedor,
-            proveedor,
-            empleado,
-            detalles,
-        } = req.body;
-
-        if (
-            !codigo ||
-            !pedidoProveedor ||
-            !proveedor ||
-            !empleado
-        ) {
-            return res.status(400).json({
-                error:
-                    "Faltan datos obligatorios.",
-            });
-        }
-
-        if (codigo.length > 10) {
-            return res.status(400).json({
-                error:
-                    "El código de compra no puede superar los 10 caracteres.",
-            });
-        }
-
-        if (
-            !Array.isArray(detalles) ||
-            detalles.length === 0
-        ) {
-            return res.status(400).json({
-                error:
-                    "La compra debe contener al menos un detalle.",
-            });
-        }
-
-        const [compraExistente] =
-            await connection.query(
-                `
-                SELECT id_compra
-                FROM Compras
-                WHERE id_compra = ?
-                `,
-                [codigo]
-            );
-
-        if (compraExistente.length > 0) {
-            return res.status(409).json({
-                error:
-                    "El código de compra ya existe.",
-            });
-        }
-
-        const [pedidoRows] =
-            await connection.query(
-                `
-                SELECT
-                    id_pedido_proveedor,
-                    id_proveedor,
-                    id_empleado
-                FROM Pedido_Proveedor
-                WHERE id_pedido_proveedor = ?
-                `,
-                [pedidoProveedor]
-            );
-
-        if (pedidoRows.length === 0) {
-            return res.status(404).json({
-                error:
-                    "El pedido a proveedor no existe.",
-            });
-        }
-
-        const pedido = pedidoRows[0];
-
-        if (
-            pedido.id_proveedor !==
-            proveedor
-        ) {
-            return res.status(400).json({
-                error:
-                    "El proveedor no coincide con el pedido.",
-            });
-        }
-
-        if (
-            pedido.id_empleado !==
-            empleado
-        ) {
-            return res.status(400).json({
-                error:
-                    "El empleado no coincide con el pedido.",
-            });
-        }
-
-        const [compraPedido] =
-            await connection.query(
-                `
-                SELECT id_compra
-                FROM Compras
-                WHERE id_pedido_proveedor = ?
-                `,
-                [pedidoProveedor]
-            );
-
-        if (compraPedido.length > 0) {
-            return res.status(409).json({
-                error:
-                    "Este pedido a proveedor ya tiene una compra registrada.",
-            });
-        }
-
-        const [detallesPedido] =
-            await connection.query(
-                `
-                SELECT
-                    id_producto,
-                    cantidad
-                FROM Detalle_Pedido_Proveedor
-                WHERE id_pedido_proveedor = ?
-                `,
-                [pedidoProveedor]
-            );
-
-        if (detallesPedido.length === 0) {
-            return res.status(400).json({
-                error:
-                    "El pedido a proveedor no tiene productos.",
-            });
-        }
-
-        const detallesCompra = [];
-        let totalCompra = 0;
-        let existeRecepcion = false;
-
-        for (
-            const detallePedido
-            of detallesPedido
-        ) {
-            const detalleRecibido =
-                detalles.find(
-                    (detalle) =>
-                        detalle.producto ===
-                        detallePedido.id_producto
-                );
-
-            const cantidadRecibida =
-                detalleRecibido
-                    ? Number(
-                          detalleRecibido.cantidadRecibida ||
-                              0
-                      )
-                    : 0;
-
-            const precioUnitario =
-                detalleRecibido
-                    ? Number(
-                          detalleRecibido.precioUnitario ||
-                              0
-                      )
-                    : 0;
-
-            if (
-                !Number.isInteger(
-                    cantidadRecibida
-                ) ||
-                cantidadRecibida < 0
-            ) {
-                return res.status(400).json({
-                    error:
-                        "La cantidad recibida debe ser un número entero mayor o igual a cero.",
-                });
-            }
-
-            if (
-                cantidadRecibida >
-                detallePedido.cantidad
-            ) {
-                return res.status(400).json({
-                    error:
-                        `La cantidad recibida del producto ${detallePedido.id_producto} supera la cantidad solicitada.`,
-                });
-            }
-
-            if (
-                cantidadRecibida > 0 &&
-                precioUnitario <= 0
-            ) {
-                return res.status(400).json({
-                    error:
-                        `El precio unitario del producto ${detallePedido.id_producto} debe ser mayor a cero.`,
-                });
-            }
-
-            if (cantidadRecibida > 0) {
-                existeRecepcion = true;
-            }
-
-            const subtotal =
-                cantidadRecibida *
-                precioUnitario;
-
-            totalCompra += subtotal;
-
-            detallesCompra.push({
-                producto:
-                    detallePedido.id_producto,
-                cantidadRecibida,
-                precioUnitario,
-                subtotal,
-            });
-        }
-
-        if (!existeRecepcion) {
-            return res.status(400).json({
-                error:
-                    "Debe recibirse al menos un producto.",
-            });
-        }
-
-        const recepcionCompleta =
-            detallesCompra.every(
-                (detalle, indice) =>
-                    detalle.cantidadRecibida ===
-                    detallesPedido[indice].cantidad
-            );
-
-        const estadoCompra =
-            recepcionCompleta
-                ? "RECIBIDA"
-                : "PARCIAL";
-
-        await connection.beginTransaction();
-
-        await connection.query(
-            `
-            INSERT INTO Compras (
-                id_compra,
-                id_proveedor,
-                id_empleado,
-                id_pedido_proveedor,
-                total_compra,
-                estado
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-            `,
-            [
-                codigo,
-                proveedor,
-                empleado,
-                pedidoProveedor,
-                totalCompra,
-                estadoCompra,
-            ]
-        );
-
-        for (
-            let i = 0;
-            i < detallesCompra.length;
-            i++
-        ) {
-            const detalle =
-                detallesCompra[i];
-
-            const idDetalle =
-                `${codigo}${String(
-                    i + 1
-                ).padStart(5, "0")}`.substring(
-                    0,
-                    15
-                );
-
-            await connection.query(
-                `
-                INSERT INTO Detalle_Compra (
-                    id_detalle_compra,
-                    id_compra,
-                    id_producto,
-                    cantidad,
-                    precio_unitario,
-                    subtotal
-                )
-                VALUES (?, ?, ?, ?, ?, ?)
-                `,
-                [
-                    idDetalle,
-                    codigo,
-                    detalle.producto,
-                    detalle.cantidadRecibida,
-                    detalle.precioUnitario,
-                    detalle.subtotal,
-                ]
-            );
-        }
-
-        await connection.commit();
-
-        const [compraCreada] =
-            await connection.query(
-                `
-                SELECT
-                    id_compra AS codigo,
-                    id_proveedor AS proveedor,
-                    id_empleado AS empleado,
-                    id_pedido_proveedor AS pedidoProveedor,
-                    total_compra AS totalCompra,
-                    estado
-                FROM Compras
-                WHERE id_compra = ?
-                `,
-                [codigo]
-            );
-
-        const [detallesCreados] =
-            await connection.query(
-                `
-                SELECT
-                    dc.id_detalle_compra AS idDetalle,
-                    dc.id_compra AS codigoCompra,
-                    dc.id_producto AS producto,
-                    p.nombre_producto AS nombreProducto,
-                    dpp.cantidad AS cantidadSolicitada,
-                    dc.cantidad AS cantidadRecibida,
-                    dc.precio_unitario AS precioUnitario,
-                    dc.subtotal AS subtotal
-                FROM Detalle_Compra dc
-                INNER JOIN Productos p
-                    ON p.id_producto =
-                       dc.id_producto
-                LEFT JOIN Detalle_Pedido_Proveedor dpp
-                    ON dpp.id_pedido_proveedor = ?
-                    AND dpp.id_producto =
-                       dc.id_producto
-                WHERE dc.id_compra = ?
-                `,
-                [
-                    pedidoProveedor,
-                    codigo,
-                ]
-            );
-
-        res.status(201).json({
-            ...compraCreada[0],
-            totalCompra:
-                Number(
-                    compraCreada[0]
-                        .totalCompra || 0
-                ),
-            detalles: detallesCreados,
-        });
-    } catch (error) {
-        await connection.rollback();
-
-        console.error(
-            "Error al registrar compra:",
-            error
-        );
-
-        if (
-            error.code === "ER_DUP_ENTRY"
-        ) {
-            return res.status(409).json({
-                error:
-                    "Ya existe una compra con esos datos.",
-            });
-        }
-
-        res.status(500).json({
-            error:
-                "Error al registrar la compra.",
-        });
-    } finally {
-        connection.release();
-    }
-});
-
-
-// ======================================================
-// MODIFICAR COMPRA
-// ======================================================
-
-app.put(
-  "/api/compras/:codigo",
-  async (req, res) => {
-
-    const connection =
-      await db.getConnection();
-
-    try {
-
-      const codigoOriginal =
-        req.params.codigo;
-
-      const { 
-  codigo, 
-  pedidoProveedor, 
-  proveedor, 
-  empleado,
-  estado,
-  detalles 
-} = req.body;
-
-      console.log(
-        "======================================"
-      );
-
-      console.log(
-        "MODIFICAR COMPRA"
-      );
-
-      console.log(
-        "Código original:",
-        codigoOriginal
-      );
-
-      console.log(
-        "Datos recibidos:",
-        req.body
-      );
-
-      console.log(
-        "======================================"
-      );
-
-      /*
-      ======================================================
-      VALIDACIONES BÁSICAS
-      ======================================================
-      */
-
-      if (
-        !codigo ||
-        !pedidoProveedor ||
-        !proveedor ||
-        !empleado
-      ) {
-
-        return res.status(400).json({
-          error:
-            "Faltan datos obligatorios."
-        });
-
-      }
-
-      if (codigo.length > 10) {
-
-        return res.status(400).json({
-          error:
-            "El código de compra no puede superar los 10 caracteres."
-        });
-
-      }
-
-      if (
-        !Array.isArray(detalles) ||
-        detalles.length === 0
-      ) {
-
-        return res.status(400).json({
-          error:
-            "La compra debe contener al menos un detalle."
-        });
-
-      }
-
-      /*
-      ======================================================
-      BUSCAR COMPRA ORIGINAL
-      ======================================================
-      */
-
-      const [compraRows] =
-        await connection.query(
-          `
-          SELECT
-            id_compra,
-            id_proveedor,
-            id_empleado,
-            id_pedido_proveedor,
-            total_compra,
-            estado
-          FROM Compras
-          WHERE id_compra = ?
-          `,
-          [codigoOriginal]
-        );
-
-      if (compraRows.length === 0) {
-
-        return res.status(404).json({
-          error:
-            "La compra que desea modificar no existe."
-        });
-
-      }
-
-      const compraActual =
-        compraRows[0];
-
-      /*
-      ======================================================
-      EL PEDIDO NO SE CAMBIA EN EDICIÓN
-      ======================================================
-      */
-
-      if (
-        compraActual.id_pedido_proveedor !==
-        pedidoProveedor
-      ) {
-
-        return res.status(400).json({
-          error:
-            "No se puede cambiar el Pedido a Proveedor de una compra existente."
-        });
-
-      }
-
-      /*
-      ======================================================
-      VERIFICAR CÓDIGO DUPLICADO
-      ======================================================
-      */
-
-      if (codigo !== codigoOriginal) {
-
-        const [codigoExistente] =
-          await connection.query(
-            `
-            SELECT id_compra
-            FROM Compras
-            WHERE id_compra = ?
-            `,
-            [codigo]
-          );
-
-        if (
-          codigoExistente.length > 0
-        ) {
-
-          return res.status(409).json({
-            error:
-              "El nuevo código de compra ya existe."
-          });
-
-        }
-
-      }
-
-      /*
-      ======================================================
-      VERIFICAR PEDIDO
-      ======================================================
-      */
-
-      const [pedidoRows] =
-        await connection.query(
-          `
-          SELECT
-            id_pedido_proveedor,
-            id_proveedor,
-            id_empleado
-          FROM Pedido_Proveedor
-          WHERE id_pedido_proveedor = ?
-          `,
-          [pedidoProveedor]
-        );
-
-      if (pedidoRows.length === 0) {
-
-        return res.status(404).json({
-          error:
-            "El pedido a proveedor no existe."
-        });
-
-      }
-
-      const pedido =
-        pedidoRows[0];
-
-      /*
-      ======================================================
-      VERIFICAR PROVEEDOR
-      ======================================================
-      */
-
-      if (
-        pedido.id_proveedor !==
-        proveedor
-      ) {
-
-        return res.status(400).json({
-          error:
-            "El proveedor no coincide con el pedido."
-        });
-
-      }
-
-      /*
-      ======================================================
-      VERIFICAR EMPLEADO
-      ======================================================
-      */
-
-      if (
-        pedido.id_empleado !==
-        empleado
-      ) {
-
-        return res.status(400).json({
-          error:
-            "El empleado no coincide con el pedido."
-        });
-
-      }
-
-      /*
-      ======================================================
-      OBTENER DETALLES DEL PEDIDO
-      ======================================================
-      */
-
-      const [detallesPedido] =
-        await connection.query(
-          `
-          SELECT
-            id_producto,
-            cantidad
-          FROM Detalle_Pedido_Proveedor
-          WHERE id_pedido_proveedor = ?
-          `,
-          [pedidoProveedor]
-        );
-
-      if (
-        detallesPedido.length === 0
-      ) {
-
-        return res.status(400).json({
-          error:
-            "El pedido a proveedor no tiene productos."
-        });
-
-      }
-
-      /*
-      ======================================================
-      PREPARAR DETALLES DE COMPRA
-      ======================================================
-      */
-
-      const detallesCompra = [];
-
-      let totalCompra = 0;
-
-      let existeRecepcion = false;
-
-      for (
-        const detallePedido
-        of detallesPedido
-      ) {
-
-        const detalleRecibido =
-          detalles.find(
-            detalle =>
-              detalle.producto ===
-              detallePedido.id_producto
-          );
-
-        const cantidadRecibida =
-          detalleRecibido
-            ? Number(
-                detalleRecibido.cantidadRecibida ||
-                0
-              )
-            : 0;
-
-        const precioUnitario =
-          detalleRecibido
-            ? Number(
-                detalleRecibido.precioUnitario ||
-                0
-              )
-            : 0;
-
-        /*
-        ------------------------------------------------------
-        CANTIDAD VÁLIDA
-        ------------------------------------------------------
-        */
-
-        if (
-          !Number.isInteger(
-            cantidadRecibida
-          ) ||
-          cantidadRecibida < 0
-        ) {
-
-          return res.status(400).json({
-            error:
-              "La cantidad recibida debe ser un número entero mayor o igual a cero."
-          });
-
-        }
-
-        /*
-        ------------------------------------------------------
-        NO SUPERAR CANTIDAD SOLICITADA
-        ------------------------------------------------------
-        */
-
-        if (
-          cantidadRecibida >
-          detallePedido.cantidad
-        ) {
-
-          return res.status(400).json({
-            error:
-              `La cantidad recibida del producto ${detallePedido.id_producto} supera la cantidad solicitada.`
-          });
-
-        }
-
-        /*
-        ------------------------------------------------------
-        PRECIO
-        ------------------------------------------------------
-        */
-
-        if (
-          cantidadRecibida > 0 &&
-          precioUnitario <= 0
-        ) {
-
-          return res.status(400).json({
-            error:
-              `El precio unitario del producto ${detallePedido.id_producto} debe ser mayor a cero.`
-          });
-
-        }
-
-        if (
-          cantidadRecibida > 0
-        ) {
-
-          existeRecepcion = true;
-
-        }
-
-        const subtotal =
-          cantidadRecibida *
-          precioUnitario;
-
-        totalCompra += subtotal;
-
-        detallesCompra.push({
-          producto:
-            detallePedido.id_producto,
-
-          cantidadRecibida,
-
-          precioUnitario,
-
-          subtotal
-        });
-
-      }
-
-      /*
-      ======================================================
-      DEBE EXISTIR AL MENOS UNA RECEPCIÓN
-      ======================================================
-      */
-
-      if (!existeRecepcion) {
-
-        return res.status(400).json({
-          error:
-            "Debe recibirse al menos un producto."
-        });
-
-      }
-
-      /*
-      ======================================================
-      DETERMINAR ESTADO
-      ======================================================
-      */
-
-      const recepcionCompleta =
-        detallesCompra.every(
-          (detalle, indice) =>
-            detalle.cantidadRecibida ===
-            detallesPedido[indice].cantidad
-        );
-
-      const estadoCompra =
-        recepcionCompleta
-          ? "RECIBIDA"
-          : "PARCIAL";
-
-      /*
-      ======================================================
-      INICIAR TRANSACCIÓN
-      ======================================================
-      */
-
-      await connection.beginTransaction();
-
-      /*
-      ======================================================
-      ELIMINAR DETALLES ANTERIORES
-      ======================================================
-      */
-
-      await connection.query(
-        `
-        DELETE FROM Detalle_Compra
-        WHERE id_compra = ?
-        `,
-        [codigoOriginal]
-      );
-
-      /*
-      ======================================================
-      ACTUALIZAR CABECERA DE COMPRA
-      ======================================================
-      */
-
-      const [
-        resultadoUpdate
-      ] = await connection.query(
-        `
-        UPDATE Compras
-        SET
-          id_proveedor = ?,
-          id_empleado = ?,
-          total_compra = ?,
-          estado = ?
-        WHERE id_compra = ?
-        `,
-        [
-          proveedor,
-          empleado,
-          totalCompra,
-          estadoCompra,
-          codigoOriginal
-        ]
-      );
-
-      console.log(
-        "======================================"
-      );
-
-      console.log(
-        "RESULTADO UPDATE COMPRAS"
-      );
-
-      console.log(
-        "Código:",
-        codigoOriginal
-      );
-
-      console.log(
-        "Proveedor:",
-        proveedor
-      );
-
-      console.log(
-        "Empleado:",
-        empleado
-      );
-
-      console.log(
-        "Total:",
-        totalCompra
-      );
-
-      console.log(
-        "Estado:",
-        estadoCompra
-      );
-
-      console.log(
-        "affectedRows:",
-        resultadoUpdate.affectedRows
-      );
-
-      console.log(
-        "changedRows:",
-        resultadoUpdate.changedRows
-      );
-
-      console.log(
-        "======================================"
-      );
-
-      /*
-      ======================================================
-      VERIFICAR QUE MYSQL ENCONTRÓ LA COMPRA
-      ======================================================
-      */
-
-      if (
-        resultadoUpdate.affectedRows === 0
-      ) {
-
-        throw new Error(
-          "MySQL no encontró la compra para actualizar."
-        );
-
-      }
-
-      /*
-      ======================================================
-      INSERTAR NUEVOS DETALLES
-      ======================================================
-      */
-
-      for (
-        let i = 0;
-        i < detallesCompra.length;
-        i++
-      ) {
-
-        const detalle =
-          detallesCompra[i];
-
-        const idDetalle =
-          `${codigoOriginal}${String(
-            i + 1
-          ).padStart(5, "0")}`;
-
-        await connection.query(
-          `
-          INSERT INTO Detalle_Compra (
-            id_detalle_compra,
-            id_compra,
-            id_producto,
-            cantidad,
-            precio_unitario,
-            subtotal
-          )
-          VALUES (?, ?, ?, ?, ?, ?)
-          `,
-          [
-            idDetalle.substring(
-              0,
-              15
-            ),
-
-            codigoOriginal,
-
-            detalle.producto,
-
-            detalle.cantidadRecibida,
-
-            detalle.precioUnitario,
-
-            detalle.subtotal
-          ]
-        );
-
-      }
-
-      /*
-      ======================================================
-      CONFIRMAR TRANSACCIÓN
-      ======================================================
-      */
-
-      await connection.commit();
-
-      console.log(
-        "Compra modificada correctamente en MySQL."
-      );
-
-      /*
-      ======================================================
-      OBTENER COMPRA ACTUALIZADA
-      ======================================================
-      */
-
-      const [
-        compraActualizadaRows
-      ] = await connection.query(
-        `
-        SELECT
-          c.id_compra AS codigo,
-          DATE_FORMAT(
-            c.fecha_compra,
-            '%d/%m/%Y %H:%i:%s'
-          ) AS fechaCompra,
-          c.id_proveedor AS proveedor,
-          c.id_empleado AS empleado,
-          c.id_pedido_proveedor AS pedidoProveedor,
-          c.total_compra AS totalCompra,
-          c.estado
-        FROM Compras c
-        WHERE c.id_compra = ?
-        `,
-        [codigoOriginal]
-      );
-
-      /*
-      ======================================================
-      OBTENER DETALLES ACTUALIZADOS
-      ======================================================
-      */
-
-      const [
-        detallesActualizados
-      ] = await connection.query(
+  try {
+    const [compras] = await db.query(`
+      SELECT
+        c.id_compra AS codigo,
+        DATE_FORMAT(c.fecha_compra, '%d/%m/%Y %H:%i:%s') AS fechaCompra,
+        c.id_proveedor AS proveedor,
+        pr.nombre_proveedor AS nombreProveedor,
+        c.id_empleado AS empleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
+        c.id_pedido_proveedor AS pedidoProveedor,
+        c.total_compra AS totalCompra,
+        c.estado
+      FROM Compras c
+      INNER JOIN Proveedor pr ON c.id_proveedor = pr.id_proveedor
+      INNER JOIN Empleados e ON c.id_empleado = e.id_empleado
+      ORDER BY c.fecha_compra DESC
+    `);
+
+    const comprasConDetalles = [];
+
+    for (const compra of compras) {
+      const [detalles] = await db.query(
         `
         SELECT
           dc.id_detalle_compra AS idDetalle,
           dc.id_compra AS codigoCompra,
           dc.id_producto AS producto,
           p.nombre_producto AS nombreProducto,
-          dpp.cantidad AS cantidadSolicitada,
+          COALESCE(dpp.cantidad, dc.cantidad) AS cantidadSolicitada,
           dc.cantidad AS cantidadRecibida,
           dc.precio_unitario AS precioUnitario,
           dc.subtotal AS subtotal
         FROM Detalle_Compra dc
-
-        INNER JOIN Productos p
-          ON p.id_producto =
-             dc.id_producto
-
-        LEFT JOIN Detalle_Pedido_Proveedor dpp
-          ON dpp.id_pedido_proveedor = ?
-          AND dpp.id_producto =
-              dc.id_producto
-
+        INNER JOIN Productos p ON p.id_producto = dc.id_producto
+        LEFT JOIN Detalle_Pedido_Proveedor dpp 
+          ON dpp.id_pedido_proveedor = ? AND dpp.id_producto = dc.id_producto
         WHERE dc.id_compra = ?
-
         ORDER BY dc.id_detalle_compra
         `,
+        [compra.pedidoProveedor, compra.codigo]
+      );
+
+      comprasConDetalles.push({
+        ...compra,
+        totalCompra: Number(compra.totalCompra || 0),
+        detalles: detalles.map((d) => ({
+          ...d,
+          cantidadSolicitada: Number(d.cantidadSolicitada || 0),
+          cantidadRecibida: Number(d.cantidadRecibida || 0),
+          precioUnitario: Number(d.precioUnitario || 0),
+          subtotal: Number(d.subtotal || 0),
+        })),
+      });
+    }
+
+    res.json(comprasConDetalles);
+  } catch (error) {
+    console.error("Error al obtener compras:", error);
+    res.status(500).json({ mensaje: "Error al obtener las compras.", error: error.message });
+  }
+});
+
+// POST: Registrar una compra e incrementar el stock en Productos
+app.post("/api/compras", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const { codigo, pedidoProveedor, proveedor, empleado, estado, detalles } = req.body;
+
+    if (!codigo || !pedidoProveedor || !proveedor || !empleado) {
+      return res.status(400).json({ mensaje: "Faltan datos obligatorios de la compra." });
+    }
+
+    if (codigo.trim().length < 1 || codigo.trim().length > 15) {
+      return res.status(400).json({ mensaje: "El código de compra debe tener entre 1 y 15 caracteres." });
+    }
+
+    if (!Array.isArray(detalles) || detalles.length === 0) {
+      return res.status(400).json({ mensaje: "La compra debe contener al menos un detalle de producto." });
+    }
+
+    // 1. Verificar si la compra ya existe
+    const [compraExistente] = await connection.query(
+      `SELECT id_compra FROM Compras WHERE id_compra = ?`,
+      [codigo.trim()]
+    );
+
+    if (compraExistente.length > 0) {
+      return res.status(409).json({ mensaje: `El código de compra "${codigo}" ya está registrado.` });
+    }
+
+    // 2. Verificar existencia del pedido a proveedor
+    const [pedidoRows] = await connection.query(
+      `SELECT id_pedido_proveedor, id_proveedor, id_empleado FROM Pedido_Proveedor WHERE id_pedido_proveedor = ?`,
+      [pedidoProveedor]
+    );
+
+    if (pedidoRows.length === 0) {
+      return res.status(404).json({ mensaje: "El pedido a proveedor seleccionado no existe." });
+    }
+
+    let totalCalculado = 0;
+    const detallesProcesados = [];
+
+    for (const d of detalles) {
+      const cantRecibida = Number(d.cantidadRecibida || 0);
+      const precioUnit = Number(d.precioUnitario || 0);
+
+      if (cantRecibida <= 0 || precioUnit <= 0) {
+        return res.status(400).json({
+          mensaje: `Revisar producto ${d.producto}: la cantidad recibida y el precio costo deben ser mayores a 0.`,
+        });
+      }
+
+      const subtotal = cantRecibida * precioUnit;
+      totalCalculado += subtotal;
+
+      detallesProcesados.push({
+        producto: d.producto,
+        cantidadRecibida: cantRecibida,
+        precioUnitario: precioUnit,
+        subtotal,
+      });
+    }
+
+    const estadoFinalCompra = estado || "RECIBIDA";
+
+    await connection.beginTransaction();
+
+    // 3. Insertar Cabecera de Compra
+    await connection.query(
+      `INSERT INTO Compras (
+        id_compra,
+        id_proveedor,
+        id_empleado,
+        id_pedido_proveedor,
+        total_compra,
+        estado
+      ) VALUES (?, ?, ?, ?, ?, ?)`,
+      [codigo.trim(), proveedor, empleado, pedidoProveedor, totalCalculado, estadoFinalCompra]
+    );
+
+    // 4. Insertar Detalle e Incrementar Stock
+    let contadorDetalle = 1;
+    for (const det of detallesProcesados) {
+      const idDetalle = `${codigo.trim()}${String(contadorDetalle).padStart(5, "0")}`.slice(0, 15);
+
+      await connection.query(
+        `INSERT INTO Detalle_Compra (
+          id_detalle_compra,
+          id_compra,
+          id_producto,
+          cantidad,
+          precio_unitario,
+          subtotal
+        ) VALUES (?, ?, ?, ?, ?, ?)`,
+        [idDetalle, codigo.trim(), det.producto, det.cantidadRecibida, det.precioUnitario, det.subtotal]
+      );
+
+      // INCREMENTAR EL STOCK EN PRODUCTOS SI LA COMPRA NO ESTÁ CANCELADA
+      if (estadoFinalCompra !== "CANCELADA") {
+        await connection.query(
+          `UPDATE Productos SET stock = stock + ? WHERE id_producto = ?`,
+          [det.cantidadRecibida, det.producto]
+        );
+      }
+
+      contadorDetalle++;
+    }
+
+    // 5. Actualizar el estado del Pedido a Proveedor
+    await connection.query(
+      `UPDATE Pedido_Proveedor SET estado = ? WHERE id_pedido_proveedor = ?`,
+      [estadoFinalCompra === "PARCIAL" ? "PARCIAL" : "RECIBIDO", pedidoProveedor]
+    );
+
+    await connection.commit();
+
+    // Consultar registro resultante
+    const [compraCreada] = await connection.query(
+      `SELECT
+        c.id_compra AS codigo,
+        DATE_FORMAT(c.fecha_compra, '%d/%m/%Y %H:%i:%s') AS fechaCompra,
+        c.id_proveedor AS proveedor,
+        c.id_empleado AS empleado,
+        c.id_pedido_proveedor AS pedidoProveedor,
+        c.total_compra AS totalCompra,
+        c.estado
+      FROM Compras c
+      WHERE c.id_compra = ?`,
+      [codigo.trim()]
+    );
+
+    const [detallesCreados] = await connection.query(
+      `SELECT
+        dc.id_detalle_compra AS idDetalle,
+        dc.id_compra AS codigoCompra,
+        dc.id_producto AS producto,
+        p.nombre_producto AS nombreProducto,
+        dc.cantidad AS cantidadRecibida,
+        dc.precio_unitario AS precioUnitario,
+        dc.subtotal AS subtotal
+      FROM Detalle_Compra dc
+      INNER JOIN Productos p ON p.id_producto = dc.id_producto
+      WHERE dc.id_compra = ?`,
+      [codigo.trim()]
+    );
+
+    res.status(201).json({
+      mensaje: "Compra registrada correctamente y stock actualizado.",
+      compra: {
+        ...compraCreada[0],
+        totalCompra: Number(compraCreada[0].totalCompra || 0),
+        detalles: detallesCreados.map(d => ({
+          ...d,
+          cantidadRecibida: Number(d.cantidadRecibida),
+          precioUnitario: Number(d.precioUnitario),
+          subtotal: Number(d.subtotal),
+        })),
+      },
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al registrar la compra:", error);
+    res.status(500).json({ mensaje: "Error al registrar la compra.", error: error.message });
+  } finally {
+    connection.release();
+  }
+});
+
+// PUT: Modificar Compra y Reajustar Inventario (Stock)
+app.put("/api/compras/:codigoOriginal", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const { codigoOriginal } = req.params;
+    const { codigo, proveedor, empleado, estado, detalles } = req.body;
+
+    if (!codigo || !proveedor || !empleado) {
+      return res.status(400).json({ mensaje: "Faltan datos obligatorios." });
+    }
+
+    // 1. Obtener detalles antiguos para revertir su stock antes del ajuste
+    const [compraAnterior] = await connection.query(
+      `SELECT id_compra, id_pedido_proveedor, estado FROM Compras WHERE id_compra = ?`,
+      [codigoOriginal]
+    );
+
+    if (compraAnterior.length === 0) {
+      return res.status(404).json({ mensaje: "La compra a modificar no existe." });
+    }
+
+    const [detallesAnteriores] = await connection.query(
+      `SELECT id_producto, cantidad FROM Detalle_Compra WHERE id_compra = ?`,
+      [codigoOriginal]
+    );
+
+    await connection.beginTransaction();
+
+    // 2. Revertir el stock previo si la compra estaba activa
+    if (compraAnterior[0].estado !== "CANCELADA") {
+      for (const detAnt of detallesAnteriores) {
+        await connection.query(
+          `UPDATE Productos SET stock = GREATEST(0, stock - ?) WHERE id_producto = ?`,
+          [detAnt.cantidad, detAnt.id_producto]
+        );
+      }
+    }
+
+    // 3. Eliminar detalles viejos de compra
+    await connection.query(`DELETE FROM Detalle_Compra WHERE id_compra = ?`, [codigoOriginal]);
+
+    let totalCalculado = 0;
+    const nuevosDetalles = [];
+
+    for (const d of detalles) {
+      const cantRecibida = Number(d.cantidadRecibida || 0);
+      const precioUnit = Number(d.precioUnitario || 0);
+      const subtotal = cantRecibida * precioUnit;
+      totalCalculado += subtotal;
+
+      nuevosDetalles.push({
+        producto: d.producto,
+        cantidadRecibida: cantRecibida,
+        precioUnitario: precioUnit,
+        subtotal,
+      });
+    }
+
+    // 4. Actualizar la cabecera de la compra
+    await connection.query(
+      `UPDATE Compras
+       SET id_compra = ?, id_proveedor = ?, id_empleado = ?, total_compra = ?, estado = ?
+       WHERE id_compra = ?`,
+      [codigo.trim(), proveedor, empleado, totalCalculado, estado || "RECIBIDA", codigoOriginal]
+    );
+
+    // 5. Reinsertar los nuevos detalles y aplicar el nuevo stock
+    let contadorDetalle = 1;
+    for (const det of nuevosDetalles) {
+      const idDetalle = `${codigo.trim()}${String(contadorDetalle).padStart(5, "0")}`.slice(0, 15);
+
+      await connection.query(
+        `INSERT INTO Detalle_Compra (
+          id_detalle_compra, id_compra, id_producto, cantidad, precio_unitario, subtotal
+        ) VALUES (?, ?, ?, ?, ?, ?)`,
+        [idDetalle, codigo.trim(), det.producto, det.cantidadRecibida, det.precioUnitario, det.subtotal]
+      );
+
+      if (estado !== "CANCELADA") {
+        await connection.query(
+          `UPDATE Productos SET stock = stock + ? WHERE id_producto = ?`,
+          [det.cantidadRecibida, det.producto]
+        );
+      }
+
+      contadorDetalle++;
+    }
+
+    await connection.commit();
+
+    // Consultar datos actualizados
+    const [compraActualizada] = await connection.query(
+      `SELECT
+        c.id_compra AS codigo,
+        DATE_FORMAT(c.fecha_compra, '%d/%m/%Y %H:%i:%s') AS fechaCompra,
+        c.id_proveedor AS proveedor,
+        c.id_empleado AS empleado,
+        c.id_pedido_proveedor AS pedidoProveedor,
+        c.total_compra AS totalCompra,
+        c.estado
+      FROM Compras c
+      WHERE c.id_compra = ?`,
+      [codigo.trim()]
+    );
+
+    const [detallesActualizados] = await connection.query(
+      `SELECT
+        dc.id_detalle_compra AS idDetalle,
+        dc.id_compra AS codigoCompra,
+        dc.id_producto AS producto,
+        p.nombre_producto AS nombreProducto,
+        dc.cantidad AS cantidadRecibida,
+        dc.precio_unitario AS precioUnitario,
+        dc.subtotal AS subtotal
+      FROM Detalle_Compra dc
+      INNER JOIN Productos p ON p.id_producto = dc.id_producto
+      WHERE dc.id_compra = ?`,
+      [codigo.trim()]
+    );
+
+    res.json({
+      mensaje: "Compra actualizada correctamente y stock reajustado.",
+      compra: {
+        ...compraActualizada[0],
+        totalCompra: Number(compraActualizada[0].totalCompra || 0),
+        detalles: detallesActualizados.map(d => ({
+          ...d,
+          cantidadRecibida: Number(d.cantidadRecibida),
+          precioUnitario: Number(d.precioUnitario),
+          subtotal: Number(d.subtotal),
+        })),
+      },
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al modificar la compra:", error);
+    res.status(500).json({ mensaje: "Error al actualizar la compra.", error: error.message });
+  } finally {
+    connection.release();
+  }
+});
+
+// PUT: Activar / Desactivar (Cancelar) Compra con reajuste de inventario
+app.put("/api/compras/:codigo/estado", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const { codigo } = req.params;
+    const { estado } = req.body;
+
+    const [compra] = await connection.query(
+      `SELECT id_compra, estado FROM Compras WHERE id_compra = ?`,
+      [codigo]
+    );
+
+    if (compra.length === 0) {
+      return res.status(404).json({ mensaje: "La compra no existe." });
+    }
+
+    const estadoAnterior = compra[0].estado;
+    const nuevoEstado = estado || (estadoAnterior === "CANCELADA" ? "REGISTRADA" : "CANCELADA");
+
+    const [detalles] = await connection.query(
+      `SELECT id_producto, cantidad FROM Detalle_Compra WHERE id_compra = ?`,
+      [codigo]
+    );
+
+    await connection.beginTransaction();
+
+    // Si pasa a CANCELADA, se resta la cantidad del stock
+    if (nuevoEstado === "CANCELADA" && estadoAnterior !== "CANCELADA") {
+      for (const d of detalles) {
+        await connection.query(
+          `UPDATE Productos SET stock = GREATEST(0, stock - ?) WHERE id_producto = ?`,
+          [d.cantidad, d.id_producto]
+        );
+      }
+    } 
+    // Si se reactiva desde CANCELADA, se vuelve a sumar al stock
+    else if (nuevoEstado !== "CANCELADA" && estadoAnterior === "CANCELADA") {
+      for (const d of detalles) {
+        await connection.query(
+          `UPDATE Productos SET stock = stock + ? WHERE id_producto = ?`,
+          [d.cantidad, d.id_producto]
+        );
+      }
+    }
+
+    await connection.query(`UPDATE Compras SET estado = ? WHERE id_compra = ?`, [nuevoEstado, codigo]);
+
+    await connection.commit();
+
+    res.json({ mensaje: `El estado de la compra cambió a ${nuevoEstado}.`, estado: nuevoEstado });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al cambiar estado de la compra:", error);
+    res.status(500).json({ mensaje: "Error al actualizar el estado de la compra.", error: error.message });
+  } finally {
+    connection.release();
+  }
+});
+
+// ======================================================
+// CAJA Y MOVIMIENTOS DE CAJA
+// ======================================================
+
+// GET: Obtener cajas registradas con resumen de movimientos
+app.get("/api/caja", async (req, res) => {
+  try {
+    const [cajas] = await db.query(`
+      SELECT
+        c.id_caja AS codigo,
+        DATE_FORMAT(c.fecha_apertura, '%d/%m/%Y %H:%i:%s') AS fechaApertura,
+        DATE_FORMAT(c.fecha_cierre, '%d/%m/%Y %H:%i:%s') AS fechaCierre,
+        c.saldo_inicial AS saldoInicial,
+        c.saldo_final AS saldoFinal,
+        c.id_empleado AS empleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
+        c.estado,
+        COALESCE(SUM(CASE WHEN UPPER(mc.tipo_movimiento) = 'INGRESO' THEN mc.monto ELSE 0 END), 0) AS totalIngresos,
+        COALESCE(SUM(CASE WHEN UPPER(mc.tipo_movimiento) = 'EGRESO' THEN mc.monto ELSE 0 END), 0) AS totalEgresos
+      FROM caja c
+      INNER JOIN empleados e ON e.id_empleado = c.id_empleado
+      LEFT JOIN movimiento_caja mc ON mc.id_caja = c.id_caja
+      GROUP BY
+        c.id_caja,
+        c.fecha_apertura,
+        c.fecha_cierre,
+        c.saldo_inicial,
+        c.saldo_final,
+        c.id_empleado,
+        e.nombre,
+        e.apellido,
+        c.estado
+      ORDER BY c.fecha_apertura DESC
+    `);
+
+    res.json(
+      cajas.map((c) => {
+        const saldoInicial = Number(c.saldoInicial || 0);
+        const totalIngresos = Number(c.totalIngresos || 0);
+        const totalEgresos = Number(c.totalEgresos || 0);
+        const saldoCalculado = saldoInicial + totalIngresos - totalEgresos;
+
+        return {
+          ...c,
+          saldoInicial,
+          saldoFinal: c.saldoFinal !== null ? Number(c.saldoFinal) : null,
+          totalIngresos,
+          totalEgresos,
+          saldoCalculado,
+        };
+      })
+    );
+  } catch (error) {
+    console.error("Error al obtener cajas:", error);
+    res.status(500).json({ mensaje: "Error al obtener las cajas.", error: error.message });
+  }
+});
+
+// POST: Abrir una nueva caja
+app.post("/api/caja/abrir", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const { codigo, empleado, saldoInicial } = req.body;
+
+    if (!codigo || !empleado || saldoInicial === undefined || saldoInicial === null) {
+      return res.status(400).json({ mensaje: "Código de caja, empleado y saldo inicial son obligatorios." });
+    }
+
+    const codigoLimpio = String(codigo).trim().toUpperCase();
+    if (codigoLimpio.length < 1 || codigoLimpio.length > 10) {
+      return res.status(400).json({ mensaje: "El código de caja debe tener entre 1 y 10 caracteres." });
+    }
+
+    const montoInicial = Number(saldoInicial);
+    if (isNaN(montoInicial) || montoInicial < 0) {
+      return res.status(400).json({ mensaje: "El saldo inicial debe ser un número mayor o igual a 0." });
+    }
+
+    await connection.beginTransaction();
+
+    // 1. Verificar que no exista otra caja ABIERTA
+    const [cajaAbierta] = await connection.query(
+      `SELECT id_caja FROM caja WHERE estado = 'ABIERTA' LIMIT 1`
+    );
+
+    if (cajaAbierta.length > 0) {
+      await connection.rollback();
+      return res.status(409).json({
+        mensaje: `Ya existe una caja abierta (${cajaAbierta[0].id_caja}). Ciérrela antes de abrir otra.`,
+      });
+    }
+
+    // 2. Verificar código duplicado
+    const [duplicada] = await connection.query(
+      `SELECT id_caja FROM caja WHERE id_caja = ?`,
+      [codigoLimpio]
+    );
+
+    if (duplicada.length > 0) {
+      await connection.rollback();
+      return res.status(409).json({ mensaje: `El código de caja "${codigoLimpio}" ya existe.` });
+    }
+
+    // 3. Verificar empleado
+    const [empRows] = await connection.query(
+      `SELECT id_empleado FROM empleados WHERE id_empleado = ?`,
+      [String(empleado).trim()]
+    );
+
+    if (empRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ mensaje: "El empleado responsable no existe." });
+    }
+
+    // 4. Insertar apertura de caja
+    await connection.query(
+      `INSERT INTO caja (
+        id_caja,
+        fecha_apertura,
+        fecha_cierre,
+        saldo_inicial,
+        saldo_final,
+        id_empleado,
+        estado
+      ) VALUES (?, NOW(), NULL, ?, NULL, ?, 'ABIERTA')`,
+      [codigoLimpio, montoInicial, String(empleado).trim()]
+    );
+
+    await connection.commit();
+
+    const [nuevaCaja] = await connection.query(
+      `SELECT
+        c.id_caja AS codigo,
+        DATE_FORMAT(c.fecha_apertura, '%d/%m/%Y %H:%i:%s') AS fechaApertura,
+        NULL AS fechaCierre,
+        c.saldo_inicial AS saldoInicial,
+        NULL AS saldoFinal,
+        c.id_empleado AS empleado,
+        c.estado
+      FROM caja c
+      WHERE c.id_caja = ?`,
+      [codigoLimpio]
+    );
+
+    res.status(201).json({
+      mensaje: "Caja abierta correctamente.",
+      caja: {
+        ...nuevaCaja[0],
+        saldoInicial: Number(nuevaCaja[0].saldoInicial || 0),
+        saldoFinal: null,
+        totalIngresos: 0,
+        totalEgresos: 0,
+        saldoCalculado: montoInicial,
+      },
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al abrir caja:", error);
+    res.status(500).json({ mensaje: "Error al abrir la caja.", error: error.message });
+  } finally {
+    connection.release();
+  }
+});
+
+// PUT: Cerrar una caja abierta
+app.put("/api/caja/:idCaja/cerrar", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const idCaja = String(req.params.idCaja).trim().toUpperCase();
+    const { saldoFinal } = req.body;
+
+    await connection.beginTransaction();
+
+    const [cajas] = await connection.query(
+      `SELECT id_caja, saldo_inicial, estado FROM caja WHERE id_caja = ? FOR UPDATE`,
+      [idCaja]
+    );
+
+    if (cajas.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ mensaje: "La caja especificada no existe." });
+    }
+
+    if (cajas[0].estado !== "ABIERTA") {
+      await connection.rollback();
+      return res.status(400).json({ mensaje: "La caja ya se encuentra cerrada." });
+    }
+
+    const [totales] = await connection.query(
+      `SELECT
+        COALESCE(SUM(CASE WHEN UPPER(tipo_movimiento) = 'INGRESO' THEN monto ELSE 0 END), 0) AS ingresos,
+        COALESCE(SUM(CASE WHEN UPPER(tipo_movimiento) = 'EGRESO' THEN monto ELSE 0 END), 0) AS egresos
+       FROM movimiento_caja
+       WHERE id_caja = ?`,
+      [idCaja]
+    );
+
+    const saldoInicial = Number(cajas[0].saldo_inicial || 0);
+    const totalIngresos = Number(totales[0].ingresos || 0);
+    const totalEgresos = Number(totales[0].egresos || 0);
+    const saldoEsperado = saldoInicial + totalIngresos - totalEgresos;
+
+    const montoCierre =
+      saldoFinal !== undefined && saldoFinal !== null && saldoFinal !== ""
+        ? Number(saldoFinal)
+        : saldoEsperado;
+
+    if (isNaN(montoCierre) || montoCierre < 0) {
+      await connection.rollback();
+      return res.status(400).json({ mensaje: "El saldo final de cierre no es válido." });
+    }
+
+    await connection.query(
+      `UPDATE caja
+       SET fecha_cierre = NOW(),
+           saldo_final = ?,
+           estado = 'CERRADA'
+       WHERE id_caja = ?`,
+      [montoCierre, idCaja]
+    );
+
+    await connection.commit();
+
+    res.json({
+      mensaje: "Caja cerrada correctamente.",
+      caja: {
+        codigo: idCaja,
+        saldoInicial,
+        totalIngresos,
+        totalEgresos,
+        saldoEsperado,
+        saldoFinal: montoCierre,
+        diferencia: montoCierre - saldoEsperado,
+        estado: "CERRADA",
+      },
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al cerrar caja:", error);
+    res.status(500).json({ mensaje: "Error al cerrar la caja.", error: error.message });
+  } finally {
+    connection.release();
+  }
+});
+
+// GET: Obtener movimientos de caja
+app.get("/api/movimientos-caja", async (req, res) => {
+  try {
+    const [filas] = await db.query(`
+      SELECT
+        mc.id_movimiento AS codigo,
+        mc.id_caja AS caja,
+        mc.tipo_movimiento AS tipoMovimiento,
+        mc.descripcion,
+        mc.monto,
+        DATE_FORMAT(mc.fecha_movimiento, '%d/%m/%Y %H:%i:%s') AS fechaMovimiento,
+        mc.id_venta AS venta,
+        mc.id_compra AS compra
+      FROM movimiento_caja mc
+      ORDER BY mc.fecha_movimiento DESC, mc.id_movimiento DESC
+    `);
+
+    res.json(
+      filas.map((m) => ({
+        ...m,
+        monto: Number(m.monto || 0),
+      }))
+    );
+  } catch (error) {
+    console.error("Error al obtener movimientos de caja:", error);
+    res.status(500).json({ mensaje: "Error al obtener movimientos de caja.", error: error.message });
+  }
+});
+
+// POST: Registrar ingreso o egreso manual en caja abierta
+app.post("/api/movimientos-caja", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const { codigo, caja, tipoMovimiento, descripcion, monto } = req.body;
+    const tipo = String(tipoMovimiento || "").trim().toUpperCase();
+    const montoNum = Number(monto);
+
+    if (!codigo || !caja || !["INGRESO", "EGRESO"].includes(tipo) || !descripcion || isNaN(montoNum) || montoNum <= 0) {
+      return res.status(400).json({
+        mensaje: "Complete código, caja abierta, tipo (INGRESO/EGRESO), descripción y monto mayor a 0.",
+      });
+    }
+
+    const codMov = String(codigo).trim().toUpperCase().slice(0, 15);
+    const codCaja = String(caja).trim().toUpperCase().slice(0, 10);
+
+    await connection.beginTransaction();
+
+    const [cajaRows] = await connection.query(
+      `SELECT id_caja, estado FROM caja WHERE id_caja = ?`,
+      [codCaja]
+    );
+
+    if (cajaRows.length === 0 || cajaRows[0].estado !== "ABIERTA") {
+      await connection.rollback();
+      return res.status(400).json({ mensaje: "La caja seleccionada no existe o no está ABIERTA." });
+    }
+
+    await connection.query(
+      `INSERT INTO movimiento_caja (
+        id_movimiento,
+        id_caja,
+        tipo_movimiento,
+        descripcion,
+        monto,
+        fecha_movimiento,
+        id_venta,
+        id_compra
+      ) VALUES (?, ?, ?, ?, ?, NOW(), NULL, NULL)`,
+      [codMov, codCaja, tipo, String(descripcion).trim().slice(0, 150), montoNum]
+    );
+
+    await connection.commit();
+
+    res.status(201).json({
+      mensaje: "Movimiento de caja registrado correctamente.",
+      movimiento: {
+        codigo: codMov,
+        caja: codCaja,
+        tipoMovimiento: tipo,
+        descripcion: String(descripcion).trim().slice(0, 150),
+        monto: montoNum,
+        venta: null,
+        compra: null,
+      },
+    });
+  } catch (error) {
+    await connection.rollback();
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ mensaje: "El código de movimiento ya existe." });
+    }
+    console.error("Error al registrar movimiento de caja:", error);
+    res.status(500).json({ mensaje: "Error al registrar el movimiento de caja.", error: error.message });
+  } finally {
+    connection.release();
+  }
+});
+
+// ======================================================
+// VENTAS, DETALLE DE VENTA Y COMPROBANTES
+// ======================================================
+
+// GET: Obtener ventas con sus detalles y comprobante
+app.get("/api/ventas", async (req, res) => {
+  try {
+    const [ventas] = await db.query(`
+      SELECT
+        v.id_venta AS codigo,
+        DATE_FORMAT(v.fecha_venta, '%d/%m/%Y %H:%i:%s') AS fechaVenta,
+        v.id_cliente AS cliente,
+        CONCAT(cl.nombre, ' ', COALESCE(cl.apellido, '')) AS nombreCliente,
+        v.id_empleado AS empleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
+        v.id_pedido_cliente AS pedidoCliente,
+        v.total_venta AS totalVenta,
+        v.estado,
+        cp.id_comprobante AS idComprobante,
+        cp.tipo_comprobante AS tipoComprobante,
+        cp.numero_comprobante AS numeroComprobante,
+        DATE_FORMAT(cp.fecha_emision, '%d/%m/%Y %H:%i:%s') AS fechaEmision
+      FROM ventas v
+      INNER JOIN cliente cl ON cl.id_cliente = v.id_cliente
+      INNER JOIN empleados e ON e.id_empleado = v.id_empleado
+      LEFT JOIN comprobante cp ON cp.id_venta = v.id_venta
+      ORDER BY v.fecha_venta DESC, v.id_venta DESC
+    `);
+
+    const ventasCompletas = [];
+
+    for (const v of ventas) {
+      const [detalles] = await db.query(
+        `
+        SELECT
+          dv.id_detalle_venta AS idDetalle,
+          dv.id_venta AS codigoVenta,
+          dv.id_producto AS producto,
+          p.nombre_producto AS nombreProducto,
+          dv.cantidad AS cantidad,
+          dv.precio_unitario AS precioUnitario,
+          dv.subtotal AS subtotal
+        FROM detalle_venta dv
+        INNER JOIN productos p ON p.id_producto = dv.id_producto
+        WHERE dv.id_venta = ?
+        ORDER BY dv.id_detalle_venta
+        `,
+        [v.codigo]
+      );
+
+      ventasCompletas.push({
+        ...v,
+        totalVenta: Number(v.totalVenta || 0),
+        detalles: detalles.map((d) => ({
+          ...d,
+          cantidad: Number(d.cantidad || 0),
+          precioUnitario: Number(d.precioUnitario || 0),
+          subtotal: Number(d.subtotal || 0),
+        })),
+      });
+    }
+
+    res.json(ventasCompletas);
+  } catch (error) {
+    console.error("Error al obtener ventas:", error);
+    res.status(500).json({ mensaje: "Error al obtener las ventas.", error: error.message });
+  }
+});
+
+// POST: Registrar venta + detalle + comprobante + movimiento de caja + descontar stock
+app.post("/api/ventas", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const {
+      codigo,
+      cliente,
+      empleado,
+      pedidoCliente,
+      caja,
+      tipoComprobante,
+      numeroComprobante,
+      detalles,
+    } = req.body;
+
+    if (!codigo || !cliente || !empleado) {
+      return res.status(400).json({ mensaje: "Código de venta, cliente y empleado son obligatorios." });
+    }
+
+    const codVenta = String(codigo).trim().toUpperCase();
+    if (codVenta.length < 1 || codVenta.length > 10) {
+      return res.status(400).json({ mensaje: "El código de venta debe tener entre 1 y 10 caracteres." });
+    }
+
+    if (!Array.isArray(detalles) || detalles.length === 0) {
+      return res.status(400).json({ mensaje: "La venta debe tener al menos un producto." });
+    }
+
+    await connection.beginTransaction();
+
+    // 1. Verificar que el código de venta no exista
+    const [ventaExistente] = await connection.query(
+      `SELECT id_venta FROM ventas WHERE id_venta = ?`,
+      [codVenta]
+    );
+
+    if (ventaExistente.length > 0) {
+      await connection.rollback();
+      return res.status(409).json({ mensaje: `El código de venta "${codVenta}" ya está registrado.` });
+    }
+
+    // 2. Verificar caja abierta (usa la enviada o la única/actual abierta)
+    let cajaActiva;
+    if (caja) {
+      const [cRows] = await connection.query(
+        `SELECT id_caja, estado FROM caja WHERE id_caja = ? FOR UPDATE`,
+        [String(caja).trim().toUpperCase()]
+      );
+      cajaActiva = cRows[0];
+    } else {
+      const [cRows] = await connection.query(
+        `SELECT id_caja, estado FROM caja WHERE estado = 'ABIERTA' ORDER BY fecha_apertura DESC LIMIT 1 FOR UPDATE`
+      );
+      cajaActiva = cRows[0];
+    }
+
+    if (!cajaActiva || cajaActiva.estado !== "ABIERTA") {
+      await connection.rollback();
+      return res.status(400).json({
+        mensaje: "No hay una caja ABIERTA para registrar el ingreso de la venta.",
+      });
+    }
+
+    // 3. Validar productos y stock suficiente
+    let totalCalculado = 0;
+    const detallesValidados = [];
+
+    for (const item of detalles) {
+      const idProd = String(item.producto || "").trim();
+      const cant = Number(item.cantidad || 0);
+
+      if (!idProd || !Number.isInteger(cant) || cant <= 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          mensaje: `Cantidad inválida para el producto ${idProd || "desconocido"}.`,
+        });
+      }
+
+      const [prodRows] = await connection.query(
+        `SELECT id_producto, nombre_producto, precio_venta, stock, estado
+         FROM productos
+         WHERE id_producto = ?
+         FOR UPDATE`,
+        [idProd]
+      );
+
+      if (prodRows.length === 0) {
+        await connection.rollback();
+        return res.status(404).json({ mensaje: `El producto "${idProd}" no existe.` });
+      }
+
+      const prod = prodRows[0];
+      if (prod.estado === "No") {
+        await connection.rollback();
+        return res.status(400).json({ mensaje: `El producto "${prod.nombre_producto}" está inactivo.` });
+      }
+
+      const stockActual = Number(prod.stock || 0);
+      if (stockActual < cant) {
+        await connection.rollback();
+        return res.status(400).json({
+          mensaje: `Stock insuficiente para "${prod.nombre_producto}" (Disponible: ${stockActual}, Solicitado: ${cant}).`,
+        });
+      }
+
+      const precioUnit =
+        item.precioUnitario !== undefined && Number(item.precioUnitario) > 0
+          ? Number(item.precioUnitario)
+          : Number(prod.precio_venta || 0);
+
+      if (precioUnit <= 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          mensaje: `El producto "${prod.nombre_producto}" no tiene un precio unitario válido.`,
+        });
+      }
+
+      const subtotal = Number((cant * precioUnit).toFixed(2));
+      totalCalculado = Number((totalCalculado + subtotal).toFixed(2));
+
+      detallesValidados.push({
+        producto: idProd,
+        nombreProducto: prod.nombre_producto,
+        cantidad: cant,
+        precioUnitario: precioUnit,
+        subtotal,
+      });
+    }
+
+    // 4. Insertar cabecera de venta
+    await connection.query(
+      `INSERT INTO ventas (
+        id_venta,
+        fecha_venta,
+        id_cliente,
+        id_empleado,
+        id_pedido_cliente,
+        total_venta,
+        estado
+      ) VALUES (?, NOW(), ?, ?, ?, ?, 'COMPLETADA')`,
+      [
+        codVenta,
+        String(cliente).trim(),
+        String(empleado).trim(),
+        pedidoCliente ? String(pedidoCliente).trim() : null,
+        totalCalculado,
+      ]
+    );
+
+    // 5. Insertar detalle_venta y descontar stock de productos
+    let idxDet = 1;
+    for (const det of detallesValidados) {
+      const idDet = `${codVenta}${String(idxDet).padStart(4, "0")}`.slice(0, 15);
+
+      await connection.query(
+        `INSERT INTO detalle_venta (
+          id_detalle_venta,
+          id_venta,
+          id_producto,
+          cantidad,
+          precio_unitario,
+          subtotal
+        ) VALUES (?, ?, ?, ?, ?, ?)`,
+        [idDet, codVenta, det.producto, det.cantidad, det.precioUnitario, det.subtotal]
+      );
+
+      await connection.query(
+        `UPDATE productos
+         SET stock = stock - ?
+         WHERE id_producto = ?`,
+        [det.cantidad, det.producto]
+      );
+
+      idxDet++;
+    }
+
+    // 6. Registrar comprobante (Ticket o Factura)
+    const tipoComp = String(tipoComprobante || "TICKET").trim().toUpperCase().slice(0, 50);
+    const numComp = String(numeroComprobante || `T-${codVenta}`)
+      .trim()
+      .toUpperCase()
+      .slice(0, 50);
+    const idComp = `CMP${codVenta}`.slice(0, 15);
+
+    await connection.query(
+      `INSERT INTO comprobante (
+        id_comprobante,
+        id_venta,
+        tipo_comprobante,
+        numero_comprobante,
+        fecha_emision,
+        total
+      ) VALUES (?, ?, ?, ?, NOW(), ?)`,
+      [idComp, codVenta, tipoComp, numComp, totalCalculado]
+    );
+
+    // 7. Registrar ingreso en movimiento_caja
+    const idMov = `MOV${codVenta}`.slice(0, 15);
+    await connection.query(
+      `INSERT INTO movimiento_caja (
+        id_movimiento,
+        id_caja,
+        tipo_movimiento,
+        descripcion,
+        monto,
+        fecha_movimiento,
+        id_venta,
+        id_compra
+      ) VALUES (?, ?, 'INGRESO', ?, ?, NOW(), ?, NULL)`,
+      [
+        idMov,
+        cajaActiva.id_caja,
+        `Venta ${codVenta} (${tipoComp} ${numComp})`,
+        totalCalculado,
+        codVenta,
+      ]
+    );
+
+    await connection.commit();
+
+    res.status(201).json({
+      mensaje: "Venta registrada, comprobante emitido, caja actualizada y stock descontado.",
+      venta: {
+        codigo: codVenta,
+        cliente: String(cliente).trim(),
+        empleado: String(empleado).trim(),
+        pedidoCliente: pedidoCliente ? String(pedidoCliente).trim() : null,
+        totalVenta: totalCalculado,
+        estado: "COMPLETADA",
+        caja: cajaActiva.id_caja,
+        idComprobante: idComp,
+        tipoComprobante: tipoComp,
+        numeroComprobante: numComp,
+        detalles: detallesValidados,
+      },
+    });
+  } catch (error) {
+    await connection.rollback();
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensaje: "Ya existe un registro duplicado para la venta, comprobante o movimiento de caja.",
+      });
+    }
+    console.error("Error al registrar venta:", error);
+    res.status(500).json({ mensaje: "Error al registrar la venta.", error: error.message });
+  } finally {
+    connection.release();
+  }
+});
+
+// PUT: Anular venta (reintegra stock y registra movimiento en caja si hay caja abierta)
+app.put("/api/ventas/:codigo/anular", async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const codVenta = String(req.params.codigo).trim().toUpperCase();
+
+    await connection.beginTransaction();
+
+    const [ventas] = await connection.query(
+      `SELECT id_venta, total_venta, estado FROM ventas WHERE id_venta = ? FOR UPDATE`,
+      [codVenta]
+    );
+
+    if (ventas.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ mensaje: "La venta no existe." });
+    }
+
+    if (ventas[0].estado === "ANULADA") {
+      await connection.rollback();
+      return res.status(400).json({ mensaje: "La venta ya se encuentra ANULADA." });
+    }
+
+    const [detalles] = await connection.query(
+      `SELECT id_producto, cantidad FROM detalle_venta WHERE id_venta = ?`,
+      [codVenta]
+    );
+
+    // 1. Devolver stock a productos
+    for (const det of detalles) {
+      await connection.query(
+        `UPDATE productos SET stock = stock + ? WHERE id_producto = ?`,
+        [Number(det.cantidad || 0), det.id_producto]
+      );
+    }
+
+    // 2. Marcar venta como ANULADA
+    await connection.query(
+      `UPDATE ventas SET estado = 'ANULADA' WHERE id_venta = ?`,
+      [codVenta]
+    );
+
+    // 3. Si hay una caja ABIERTA, registrar egreso de anulación
+    const [cajaAbierta] = await connection.query(
+      `SELECT id_caja FROM caja WHERE estado = 'ABIERTA' ORDER BY fecha_apertura DESC LIMIT 1`
+    );
+
+    if (cajaAbierta.length > 0) {
+      const idMovAnul = `ANU${codVenta}`.slice(0, 15);
+      await connection.query(
+        `INSERT INTO movimiento_caja (
+          id_movimiento,
+          id_caja,
+          tipo_movimiento,
+          descripcion,
+          monto,
+          fecha_movimiento,
+          id_venta,
+          id_compra
+        ) VALUES (?, ?, 'EGRESO', ?, ?, NOW(), ?, NULL)`,
         [
-          pedidoProveedor,
-          codigoOriginal
+          idMovAnul,
+          cajaAbierta[0].id_caja,
+          `Anulación de venta ${codVenta}`,
+          Number(ventas[0].total_venta || 0),
+          codVenta,
         ]
       );
-
-      /*
-      ======================================================
-      RESPUESTA
-      ======================================================
-      */
-
-      res.json({
-        compra: {
-          ...compraActualizadaRows[0],
-
-          totalCompra:
-            Number(
-              compraActualizadaRows[0]
-                .totalCompra || 0
-            ),
-
-          detalles:
-            detallesActualizados
-        }
-      });
-
-    } catch (error) {
-
-      await connection.rollback();
-
-      console.error(
-        "======================================"
-      );
-
-      console.error(
-        "ERROR AL MODIFICAR COMPRA"
-      );
-
-      console.error(error);
-
-      console.error(
-        "======================================"
-      );
-
-      if (
-        error.code ===
-        "ER_DUP_ENTRY"
-      ) {
-
-        return res.status(409).json({
-          error:
-            "El código de compra ya existe o existe un registro duplicado."
-        });
-
-      }
-
-      if (
-        error.code ===
-        "ER_ROW_IS_REFERENCED_2"
-      ) {
-
-        return res.status(400).json({
-          error:
-            "No se puede modificar la compra porque está relacionada con otros registros."
-        });
-
-      }
-
-      res.status(500).json({
-        error:
-          error.message ||
-          "Error al modificar la compra."
-      });
-
-    } finally {
-
-      connection.release();
-
     }
+
+    await connection.commit();
+
+    res.json({
+      mensaje: "Venta anulada correctamente y stock reintegrado.",
+      estado: "ANULADA",
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al anular venta:", error);
+    res.status(500).json({ mensaje: "Error al anular la venta.", error: error.message });
+  } finally {
+    connection.release();
   }
-);
-
-// =====================================================
-// PEDIDOS DE CLIENTES
-// =====================================================
-
-// OBTENER
-app.get("/api/pedidos-cliente", async (req, res) => {
-
-    try {
-
-        const [pedidos] = await db.query(`
-            SELECT
-                id_pedido_cliente AS codigo,
-                fecha_pedido AS fechaPedido,
-                id_cliente AS cliente,
-                id_empleado AS empleado,
-                estado,
-                observacion
-            FROM Pedido_Cliente
-            ORDER BY id_pedido_cliente
-        `);
-
-        res.json(pedidos);
-
-    } catch (error) {
-
-        console.error(error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener los pedidos de clientes",
-            error: error.message
-        });
-    }
-});
-
-
-// INSERTAR
-app.post("/api/pedidos-cliente", async (req, res) => {
-
-    const conexion = await db.getConnection();
-
-    try {
-
-        const {
-            codigo,
-            cliente,
-            empleado,
-            estado,
-            observacion,
-            detalles
-        } = req.body;
-
-        if (!codigo || !cliente || !empleado) {
-
-            return res.status(400).json({
-                mensaje: "Código, cliente y empleado son obligatorios."
-            });
-        }
-
-        if (!detalles || detalles.length === 0) {
-
-            return res.status(400).json({
-                mensaje: "El pedido debe tener al menos un producto."
-            });
-        }
-
-        await conexion.beginTransaction();
-
-        await conexion.query(
-            `
-            INSERT INTO Pedido_Cliente
-            (
-                id_pedido_cliente,
-                id_cliente,
-                id_empleado,
-                estado,
-                observacion
-            )
-            VALUES (?, ?, ?, ?, ?)
-            `,
-            [
-                codigo,
-                cliente,
-                empleado,
-                estado || "REGISTRADO",
-                observacion || null
-            ]
-        );
-
-        for (const detalle of detalles) {
-
-            await conexion.query(
-                `
-                INSERT INTO Detalle_Pedido_Cliente
-                (
-                    id_detalle_pedido_cliente,
-                    id_pedido_cliente,
-                    id_producto,
-                    cantidad
-                )
-                VALUES (?, ?, ?, ?)
-                `,
-                [
-                    detalle.idDetalle,
-                    codigo,
-                    detalle.producto,
-                    detalle.cantidad
-                ]
-            );
-        }
-
-        await conexion.commit();
-
-        res.status(201).json({
-            mensaje: "Pedido de cliente guardado correctamente."
-        });
-
-    } catch (error) {
-
-        await conexion.rollback();
-
-        console.error(error);
-
-        res.status(500).json({
-            mensaje: "Error al guardar el pedido de cliente.",
-            error: error.message
-        });
-
-    } finally {
-
-        conexion.release();
-    }
-});
-
-
-// =====================================================
-// VENTAS
-// =====================================================
-
-// OBTENER
-app.get("/api/ventas", async (req, res) => {
-
-    try {
-
-        const [ventas] = await db.query(`
-            SELECT
-                id_venta AS codigo,
-                fecha_venta AS fechaVenta,
-                id_cliente AS cliente,
-                id_empleado AS empleado,
-                id_pedido_cliente AS pedidoCliente,
-                total_venta AS totalVenta,
-                estado
-            FROM Ventas
-            ORDER BY id_venta
-        `);
-
-        res.json(ventas);
-
-    } catch (error) {
-
-        console.error(error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener las ventas",
-            error: error.message
-        });
-    }
-});
-
-
-// =====================================================
-// COMPROBANTES
-// =====================================================
-
-// OBTENER
-app.get("/api/comprobantes", async (req, res) => {
-
-    try {
-
-        const [comprobantes] = await db.query(`
-            SELECT
-                id_comprobante AS codigo,
-                id_venta AS venta,
-                tipo_comprobante AS tipoComprobante,
-                numero_comprobante AS numeroComprobante,
-                fecha_emision AS fechaEmision,
-                total
-            FROM Comprobante
-            ORDER BY id_comprobante
-        `);
-
-        res.json(comprobantes);
-
-    } catch (error) {
-
-        console.error(error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener los comprobantes",
-            error: error.message
-        });
-    }
-});
-
-
-// =====================================================
-// CAJA
-// =====================================================
-
-// OBTENER
-app.get("/api/cajas", async (req, res) => {
-
-    try {
-
-        const [cajas] = await db.query(`
-            SELECT
-                id_caja AS codigo,
-                fecha_apertura AS fechaApertura,
-                fecha_cierre AS fechaCierre,
-                saldo_inicial AS saldoInicial,
-                saldo_final AS saldoFinal,
-                id_empleado AS empleado,
-                estado
-            FROM Caja
-            ORDER BY id_caja
-        `);
-
-        res.json(cajas);
-
-    } catch (error) {
-
-        console.error(error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener las cajas",
-            error: error.message
-        });
-    }
-});
-
-
-// =====================================================
-// MOVIMIENTOS DE CAJA
-// =====================================================
-
-// OBTENER
-app.get("/api/movimientos-caja", async (req, res) => {
-
-    try {
-
-        const [movimientos] = await db.query(`
-            SELECT
-                id_movimiento AS codigo,
-                id_caja AS caja,
-                tipo_movimiento AS tipoMovimiento,
-                descripcion,
-                monto,
-                fecha_movimiento AS fechaMovimiento,
-                id_venta AS venta,
-                id_compra AS compra
-            FROM Movimiento_Caja
-            ORDER BY id_movimiento
-        `);
-
-        res.json(movimientos);
-
-    } catch (error) {
-
-        console.error(error);
-
-        res.status(500).json({
-            mensaje: "Error al obtener los movimientos de caja",
-            error: error.message
-        });
-    }
 });
 
 
@@ -7306,7 +6322,7 @@ const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
 
     console.log(
-        `Servidor SGCL ejecutándose en http://localhost:${PORT}`
+        `oikoma tu servidor bro, en http://localhost:${PORT}`
     );
 
 });

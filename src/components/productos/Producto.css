@@ -1,316 +1,628 @@
+/* =========================================================
+   CONTENEDOR PRINCIPAL
+========================================================= */
+
 .producto-container {
   width: 95%;
   max-width: 1100px;
   margin: 8px auto;
   padding: 15px;
   background: white;
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
   font-family: "Segoe UI", Arial, sans-serif;
+  color: #333;
   box-sizing: border-box;
 }
 
-/* =========================
+/* =========================================================
    ENCABEZADO
-   ========================= */
+========================================================= */
 
 .producto-container .form-header {
   display: grid;
   grid-template-columns: 2fr 1.5fr 1fr 1fr;
   gap: 8px;
-  background: #c5e0b3;
+  background-color: #c5e0b3;
   padding: 8px;
-  border-radius: 6px;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid #a9c99a;
+  margin-bottom: 10px;
 }
 
-.producto-container .form-header > div {
-  background: white;
-  padding: 8px;
-  border-radius: 4px;
+.producto-container .form-header div {
+  background-color: white;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 1px solid #d8d8d8;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  justify-content: center;
 }
 
 .producto-container .form-header strong {
-  font-size: 13px;
+  display: block;
+  font-size: 11px;
+  margin-bottom: 2px;
+  color: #333;
 }
 
-.producto-container .form-header span {
-  font-size: 13px;
+.producto-container .form-header p {
+  margin: 0;
+  font-size: 12px;
+  color: #555;
 }
 
-/* =========================
+/* =========================================================
    FORMULARIO
-   ========================= */
+========================================================= */
 
 .producto-formulario {
-  padding: 12px 5px;
+  padding: 13px 22px 10px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background-color: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
 }
 
 .producto-formulario h2 {
-  margin: 5px 0 15px;
+  margin: 0 0 12px;
   text-align: center;
+  font-size: 19px;
+  color: #333;
+}
+
+/* MENSAJES DEL SISTEMA INTEGRADOS */
+.alerta-sistema {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 15px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+.alerta-sistema.exito {
+  background-color: #e6f4ea;
+  color: #137333;
+  border: 1px solid #ceead6;
+}
+
+.alerta-sistema.error {
+  background-color: #fce8e6;
+  color: #c5221f;
+  border: 1px solid #fad2cf;
+}
+
+.alerta-sistema .material-symbols-outlined {
   font-size: 20px;
 }
 
-.producto-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 12px 15px;
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.campo {
+/* CAMPOS GRID */
+.campos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+.producto-formulario .campo {
   display: flex;
   flex-direction: column;
+  gap: 4px;
   min-width: 0;
-}
-
-.campo label {
-  margin-bottom: 4px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.campo input,
-.campo select {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 8px 9px;
-  border: 1px solid #aaa;
-  border-radius: 4px;
-  font-size: 13px;
-  background: white;
-}
-
-.campo input:focus,
-.campo select:focus {
-  outline: none;
-  border-color: #8fbf7b;
-  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.45);
-}
-
-.campo input[readonly] {
-  background: #eeeeee;
-  cursor: not-allowed;
-}
-
-.campo select:disabled {
-  background: #eeeeee;
-  cursor: not-allowed;
 }
 
 .campo-descripcion {
   grid-column: span 2;
 }
 
-/* =========================
-   MENSAJES
-   ========================= */
+.producto-formulario .campo label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.producto-formulario .campo input,
+.producto-formulario .campo select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 13px;
+  background-color: white;
+  color: #333;
+  transition: border-color 0.15s ease,
+              box-shadow 0.15s ease,
+              background-color 0.15s ease;
+}
+
+.producto-formulario .campo input:focus,
+.producto-formulario .campo select:focus {
+  outline: none;
+  border-color: #8eb67c;
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
+}
+
+.producto-formulario .campo input:disabled,
+.producto-formulario .campo select:disabled {
+  background-color: #f2f2f2;
+  color: #777;
+  border-color: #ddd;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   VALIDACIONES Y MENSAJES
+========================================================= */
+
+.campo-error {
+  border: 1px solid #d9534f !important;
+  background-color: #fff5f5 !important;
+}
+
+.campo-error:focus {
+  outline: none;
+  border-color: #d9534f !important;
+  box-shadow: 0 0 0 2px rgba(217, 83, 79, 0.15) !important;
+}
 
 .mensaje {
-  margin: 3px 0 0;
+  margin-top: 3px;
   color: #777;
   font-size: 11px;
 }
 
 .error {
-  margin: 3px 0 0;
+  margin-top: 3px;
   color: #d9534f;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: bold;
 }
 
 .contador {
-  margin: 2px 0 0;
+  align-self: flex-end;
   color: #777;
-  font-size: 10px;
+  font-size: 11px;
   text-align: right;
 }
 
-.campo-error {
-  border-color: #d9534f !important;
-  background: #fff5f5 !important;
-}
-
-/* =========================
-   NAVEGACIÓN
-   ========================= */
+/* =========================================================
+   BOTONES DE NAVEGACIÓN
+========================================================= */
 
 .botones-navegacion {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+  padding: 7px 8px;
   margin: 10px 0;
+  background-color: #f5f6f4;
+  border: 1px solid #ddd;
 }
 
 .botones-navegacion button {
-  padding: 6px 12px;
-  border: 1px solid #ccc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 10px;
+  min-width: 62px;
+  border: 1px solid #c4c4c4;
+  background-color: white;
+  color: #444;
   border-radius: 4px;
-  background: white;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  transition: all 0.15s ease;
 }
 
-.botones-navegacion button:hover {
-  background: #f2f2f2;
+.botones-navegacion button .material-symbols-outlined {
+  font-size: 15px;
 }
 
-/* =========================
-   OPERACIONES
-   ========================= */
+.botones-navegacion button:hover:not(:disabled) {
+  background-color: #e8f0e3;
+  border-color: #a9c99a;
+  color: #3f6034;
+}
+
+.botones-navegacion button:disabled {
+  background-color: #eeeeee;
+  color: #aaa;
+  border-color: #ddd;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   BOTONES DE OPERACIÓN
+========================================================= */
 
 .botones-operacion {
   display: flex;
-  justify-content: center;
   flex-wrap: wrap;
-  gap: 7px;
-  margin: 12px 0 20px;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+  margin: 10px 0 15px;
+  background-color: #fafafa;
+  border: 1px solid #ddd;
 }
 
 .botones-operacion button {
-  padding: 7px 14px;
-  border: none;
-  border-radius: 4px;
-  background: #c5e0b3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 12px;
+  border: 1px solid #abc795;
+  border-radius: 5px;
   cursor: pointer;
+  background-color: #c5e0b3;
+  color: #30462a;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: all 0.15s ease;
 }
 
-.botones-operacion button:hover {
-  background: #aecf9d;
+.botones-operacion button .material-symbols-outlined {
+  font-size: 16px;
 }
 
+.botones-operacion button:hover:not(:disabled) {
+  background-color: #b4d39f;
+  border-color: #8eb67c;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+}
+
+.botones-operacion button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.botones-operacion button:disabled {
+  background-color: #e4e4e4;
+  border-color: #d2d2d2;
+  color: #999;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* BOTÓN SALIR */
 .botones-operacion .btn-salir {
-  background: #d6d6d6;
+  background-color: #777 !important;
+  border-color: #666 !important;
+  color: white !important;
 }
 
-.botones-operacion .btn-salir:hover {
-  background: #c2c2c2;
+.botones-operacion .btn-salir:hover:not(:disabled) {
+  background-color: #666 !important;
+  border-color: #555 !important;
 }
 
-/* =========================
-   LISTADO
-   ========================= */
+/* =========================================================
+   LISTADO Y FILTROS
+========================================================= */
 
 .producto-listado {
+  background-color: white;
   margin-top: 15px;
-  overflow-x: auto;
+  padding: 13px;
+  border-radius: 7px;
+  border: 1px solid #ddd;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.07);
 }
 
-.producto-listado h3 {
-  margin: 0 0 5px;
-  font-size: 17px;
+.listado-header {
+  margin-bottom: 8px;
 }
 
-.producto-listado > p {
-  margin: 0 0 10px;
+.listado-header h2 {
+  margin: 0;
+  font-size: 18px;
+  color: #333;
+}
+
+.descripcion-listado {
+  margin: 4px 0 10px;
   color: #666;
   font-size: 12px;
+}
+
+.filtros-tabla {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background-color: #f7f9f6;
+  border: 1px solid #dce5d7;
+  border-radius: 6px;
+}
+
+.filtro-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.filtro-grupo label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #30462a;
+}
+
+.filtro-grupo input,
+.filtro-grupo select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 12px;
+  background-color: white;
+  color: #333;
+}
+
+.filtro-grupo input:focus,
+.filtro-grupo select:focus {
+  outline: none;
+  border-color: #8eb67c;
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
+}
+
+.filtro-acciones {
+  display: flex;
+  align-items: center;
+}
+
+.filtro-acciones button {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid #c4c4c4;
+  border-radius: 4px;
+  background-color: white;
+  color: #444;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filtro-acciones button:hover {
+  background-color: #e8f0e3;
+  border-color: #a9c99a;
+  color: #3f6034;
+}
+
+.producto-listado .lista-vacia {
+  padding: 15px;
+  text-align: center;
+  border: 1px dashed #bbb;
+  border-radius: 5px;
+  color: #666;
+}
+
+.producto-listado .lista-vacia p {
+  margin: 0 0 4px;
+  font-weight: bold;
+}
+
+.producto-listado .lista-vacia small {
+  font-size: 12px;
+}
+
+/* TABLA */
+.tabla-contenedor {
+  width: 100%;
+  overflow-x: auto;
 }
 
 .producto-listado table {
   width: 100%;
   border-collapse: collapse;
+  border-spacing: 0;
   font-size: 12px;
+  border: 1px solid #d5d5d5;
 }
 
 .producto-listado th,
 .producto-listado td {
-  padding: 7px 8px;
-  border: 1px solid #ddd;
-  text-align: center;
+  padding: 7px 9px;
+  border: 1px solid #e0e0e0;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 12px;
 }
 
 .producto-listado th {
-  background: #c5e0b3;
-  font-weight: 600;
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-weight: 700;
 }
 
 .producto-listado tbody tr {
   cursor: pointer;
+  background-color: white;
+  transition: background-color 0.12s ease;
 }
 
 .producto-listado tbody tr:hover {
-  background: #f5f5f5;
+  background-color: #f1f6ee;
 }
 
-.producto-listado .fila-seleccionada {
-  background: #dcebd5;
+.producto-listado .fila-seleccionada,
+.producto-listado .fila-seleccionada td {
+  background-color: #dcebd5 !important;
 }
 
-/* =========================
-   ESTADO
-   ========================= */
+/* =========================================================
+   ESTADOS DE REGISTRO EN TABLA
+========================================================= */
 
 .estado-activo {
   color: #2e7d32;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .estado-inactivo {
-  color: #d9534f;
-  font-weight: 600;
+  color: #c62828;
+  font-weight: 700;
 }
 
-/* =========================
-   IMPRESIÓN
-   ========================= */
-
-@media print {
-  .producto-container {
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    padding: 0;
-    box-shadow: none;
-  }
-
-  .botones-navegacion,
-  .botones-operacion,
-  .producto-formulario {
-    display: none;
-  }
-}
-
-/* =========================
+/* =========================================================
    RESPONSIVE
-   ========================= */
+========================================================= */
 
-@media (max-width: 800px) {
-  .producto-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .campo-descripcion {
-    grid-column: span 2;
-  }
-}
-
-@media (max-width: 600px) {
-  .producto-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .campo-descripcion {
-    grid-column: span 1;
+@media (max-width: 700px) {
+  .producto-container {
+    width: 98%;
+    margin: 6px auto;
+    padding: 10px;
   }
 
   .producto-container .form-header {
     grid-template-columns: 1fr;
   }
 
-  .botones-navegacion,
-  .botones-operacion {
-    flex-direction: column;
+  .campos-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 
-  .botones-navegacion button,
+  .campo-descripcion {
+    grid-column: span 1;
+  }
+
+  .producto-formulario,
+  .producto-listado {
+    padding: 12px;
+  }
+
+  .botones-navegacion,
+  .botones-operacion {
+    flex-wrap: wrap;
+  }
+
   .botones-operacion button {
-    width: 100%;
+    flex: 1;
+    min-width: 100px;
+  }
+}
+
+/* =========================================================
+   IMPRESIÓN (Reporte de Productos)
+========================================================= */
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 15mm;
+  }
+
+  body {
+    background: white !important;
+    font-family: "Segoe UI", Arial, sans-serif !important;
+    color: #222 !important;
+  }
+
+  .producto-container {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .producto-container .form-header,
+  .producto-formulario,
+  .botones-navegacion,
+  .botones-operacion,
+  .descripcion-listado,
+  .filtros-tabla {
+    display: none !important;
+  }
+
+  .producto-listado {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  .listado-header h2 {
+    margin: 0 0 6px !important;
+    padding: 10px 0 !important;
+    text-align: center !important;
+    background-color: #c5e0b3 !important;
+    color: #222 !important;
+    border: 1px solid #9fbd91 !important;
+    border-radius: 6px !important;
+    font-size: 20px !important;
+    font-weight: 700 !important;
+  }
+
+  .tabla-contenedor {
+    overflow: visible !important;
+  }
+
+  .producto-listado table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 11px !important;
+    border: 1px solid #8fae80 !important;
+  }
+
+  .producto-listado th,
+  .producto-listado td {
+    border: 1px solid #bdbdbd !important;
+    padding: 6px 8px !important;
+    font-size: 11px !important;
+  }
+
+  .producto-listado th {
+    background-color: #c5e0b3 !important;
+    color: #30462a !important;
+    text-align: center !important;
+  }
+
+  .producto-listado .fila-seleccionada,
+  .producto-listado .fila-seleccionada td {
+    background-color: white !important;
+    color: #333 !important;
+    font-weight: normal !important;
+  }
+
+  .producto-listado table,
+  .producto-listado tr {
+    page-break-inside: avoid !important;
   }
 }

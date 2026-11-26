@@ -1,104 +1,121 @@
+/* =========================================================
+   CONTENEDOR PRINCIPAL
+========================================================= */
+
 .empresa-container {
   width: 95%;
   max-width: 1100px;
   margin: 8px auto;
-  padding: 15px;
-  background: white;
-  border-radius: 10px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
   font-family: "Segoe UI", Arial, sans-serif;
   color: #333;
+  box-sizing: border-box;
 }
 
-/* ==============================
+/* =========================================================
    ENCABEZADO
-============================== */
+========================================================= */
 
 .empresa-container .form-header {
   display: grid;
   grid-template-columns: 2fr 1.5fr 1fr 1fr;
   gap: 8px;
-  background: #c5e0b3;
+  background-color: #c5e0b3;
   padding: 8px;
-  border: 1px solid #aaa;
-  border-radius: 6px;
-  margin-bottom: 12px;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid #a9c99a;
 }
 
 .empresa-container .form-header div {
-  background: white;
-  border-right: 1px solid #aaa;
+  background-color: white;
   padding: 6px 9px;
-}
-
-.empresa-container .form-header div:last-child {
-  border-right: none;
+  border-radius: 5px;
+  border: 1px solid #d8d8d8;
 }
 
 .empresa-container .form-header strong {
-  font-size: 12px;
+  display: block;
+  font-size: 11px;
+  margin-bottom: 2px;
+  color: #333;
 }
 
 .empresa-container .form-header p {
-  margin: 3px 0 0;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12px;
+  color: #555;
 }
 
-/* ==============================
+/* =========================================================
    FORMULARIO
-============================== */
+========================================================= */
 
-.empresa-formulario {
+.empresa-container .empresa-formulario {
+  background-color: white;
   padding: 13px 22px 10px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-left: 1px solid #ddd;
+  border-right: 1px solid #ddd;
+  border-bottom: 1px solid #ddd;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
 }
 
-.empresa-formulario h2 {
-  margin: 0 0 12px;
-  font-size: 18px;
+.empresa-container .empresa-formulario h2 {
+  margin: 0 0 11px;
+  text-align: center;
+  font-size: 19px;
+  color: #333;
 }
 
-.empresa-formulario form {
+.empresa-container .empresa-formulario form {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 18px;
 }
+
+/* =========================================================
+   CAMPOS
+========================================================= */
 
 .empresa-container .campo {
   display: flex;
   flex-direction: column;
+  margin-bottom: 0;
+  min-width: 0;
 }
 
 .empresa-container .campo label {
-  font-weight: bold;
+  font-weight: 600;
+  margin-bottom: 3px;
   font-size: 13px;
-  margin-bottom: 4px;
 }
 
 .empresa-container .campo input,
 .empresa-container .campo select {
+  width: 100%;
   padding: 7px 9px;
-  border: 1px solid #aaa;
-  border-radius: 4px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
   font-size: 13px;
-  background: white;
+  font-family: inherit;
   box-sizing: border-box;
+  background-color: white;
+  color: #333;
+  transition: border-color 0.15s ease,
+              box-shadow 0.15s ease,
+              background-color 0.15s ease;
 }
 
 .empresa-container .campo input:focus,
 .empresa-container .campo select:focus {
   outline: none;
-  border-color: #7da65c;
-  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.5);
+  border-color: #8eb67c;
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
 }
 
 .empresa-container .campo input:disabled,
 .empresa-container .campo select:disabled {
-  background: #f2f2f2;
+  background-color: #f2f2f2;
   color: #777;
+  border-color: #ddd;
   cursor: not-allowed;
 }
 
@@ -106,9 +123,9 @@
   grid-column: span 2;
 }
 
-/* ==============================
+/* =========================================================
    VALIDACIONES
-============================== */
+========================================================= */
 
 .empresa-container .campo-error {
   border: 1px solid #d9534f !important;
@@ -121,7 +138,8 @@
   box-shadow: 0 0 0 2px rgba(217, 83, 79, 0.15) !important;
 }
 
-.empresa-container .mensaje-error {
+.empresa-container .mensaje-error,
+.empresa-container .error {
   margin-top: 3px;
   color: #d9534f;
   font-size: 12px;
@@ -130,92 +148,214 @@
 
 .empresa-container .mensaje {
   margin-top: 3px;
-  color: #777;
+  color: #2e7d32;
   font-size: 12px;
-}
-
-.empresa-container .error {
-  margin-top: 3px;
-  color: #d9534f;
-  font-size: 12px;
-  font-weight: bold;
+  font-weight: 500;
 }
 
 .empresa-container .contador {
-  margin-top: 3px;
+  margin-top: 2px;
   color: #777;
-  text-align: right;
   font-size: 11px;
+  text-align: right;
 }
 
-/* ==============================
-   NAVEGACIÓN
-============================== */
+/* =========================================================
+   BOTONES DE NAVEGACIÓN
+========================================================= */
 
-.empresa-container .botones-navegacion,
-.empresa-container .botones-operacion {
+.empresa-container .botones-navegacion {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 10px;
-}
-
-.empresa-container button {
-  padding: 7px 11px;
-  border: 1px solid #aaa;
-  border-radius: 4px;
-  cursor: pointer;
-  background: #c5e0b3;
-  color: #333;
-  font-size: 12px;
-  font-weight: bold;
-}
-
-.empresa-container button:hover:not(:disabled) {
-  opacity: 0.85;
-}
-
-.empresa-container button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  gap: 4px;
+  padding: 7px 8px;
+  background-color: #f5f6f4;
+  border: 1px solid #ddd;
 }
 
 .empresa-container .botones-navegacion button {
-  background: #f8f8f8;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  min-width: 62px;
+  border: 1px solid #c4c4c4;
+  background-color: white;
+  color: #444;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  transition: all 0.15s ease;
 }
 
-.empresa-container .btn-salir {
-  background: #777;
-  color: white;
-  border-color: #777;
+.empresa-container .botones-navegacion button:hover:not(:disabled) {
+  background-color: #e8f0e3;
+  border-color: #a9c99a;
+  color: #3f6034;
 }
 
-/* ==============================
-   LISTADO
-============================== */
+.empresa-container .botones-navegacion button:disabled {
+  background-color: #eeeeee;
+  color: #aaa;
+  border-color: #ddd;
+  cursor: not-allowed;
+}
 
-.empresa-listado {
+/* =========================================================
+   BOTONES DE OPERACIÓN
+========================================================= */
+
+.empresa-container .botones-operacion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+  background-color: #fafafa;
+  border-left: 1px solid #ddd;
+  border-right: 1px solid #ddd;
+  border-bottom: 1px solid #ddd;
+}
+
+.empresa-container .botones-operacion button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid #abc795;
+  border-radius: 5px;
+  cursor: pointer;
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: all 0.15s ease;
+}
+
+.empresa-container .botones-operacion button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.empresa-container .botones-operacion button:hover:not(:disabled) {
+  background-color: #b4d39f;
+  border-color: #8eb67c;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+}
+
+.empresa-container .botones-operacion button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.empresa-container .botones-operacion button:disabled {
+  background-color: #e4e4e4;
+  border-color: #d2d2d2;
+  color: #999;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* BOTÓN SALIR */
+.empresa-container .botones-operacion .btn-salir {
+  background-color: #777 !important;
+  border-color: #666 !important;
+  color: white !important;
+}
+
+.empresa-container .botones-operacion .btn-salir:hover:not(:disabled) {
+  background-color: #666 !important;
+  border-color: #555 !important;
+}
+
+/* =========================================================
+   LISTADO Y FILTROS
+========================================================= */
+
+.empresa-container .empresa-listado {
+  background-color: white;
   margin-top: 12px;
   padding: 13px;
-  background: white;
+  border-radius: 7px;
   border: 1px solid #ddd;
-  border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.07);
 }
 
-.empresa-listado h2 {
-  margin: 0;
-  font-size: 17px;
+.empresa-container .empresa-listado h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  color: #333;
 }
 
-.empresa-listado .descripcion-listado {
-  margin: 4px 0 10px;
+.empresa-container .empresa-listado .descripcion-listado {
+  margin: 0 0 10px;
   color: #666;
   font-size: 12px;
 }
 
-.empresa-listado .lista-vacia {
+/* BARRA DE FILTROS */
+.filtros-tabla {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr auto;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eee;
+}
+
+.filtro-grupo {
+  display: flex;
+  flex-direction: column;
+}
+
+.filtro-grupo label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #666;
+  margin-bottom: 3px;
+}
+
+.filtro-grupo input,
+.filtro-grupo select {
+  padding: 7px 9px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  font-size: 12px;
+  outline: none;
+  transition: all 0.15s ease;
+}
+
+.filtro-grupo input:focus,
+.filtro-grupo select:focus {
+  border-color: #8eb67c;
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
+}
+
+.filtro-acciones {
+  display: flex;
+  align-items: flex-end;
+}
+
+.filtro-acciones button {
+  padding: 7px 12px;
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  width: 100%;
+}
+
+.filtro-acciones button:hover {
+  background-color: #e2e8f0;
+}
+
+.empresa-container .empresa-listado .lista-vacia {
   padding: 15px;
   text-align: center;
   border: 1px dashed #bbb;
@@ -223,152 +363,244 @@
   color: #666;
 }
 
-.empresa-listado .lista-vacia p {
+.empresa-container .empresa-listado .lista-vacia p {
   margin: 0 0 4px;
   font-weight: bold;
 }
 
-.empresa-listado .lista-vacia small {
+.empresa-container .empresa-listado .lista-vacia small {
   font-size: 12px;
 }
 
-.empresa-listado .tabla-contenedor {
+.empresa-container .empresa-listado .tabla-contenedor {
   width: 100%;
   overflow-x: auto;
 }
 
-.empresa-listado table {
+.empresa-container .empresa-listado table {
   width: 100%;
   border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 12px;
+  border: 1px solid #d5d5d5;
+}
+
+.empresa-container .empresa-listado th,
+.empresa-container .empresa-listado td {
+  padding: 7px 9px;
+  border: 1px solid #e0e0e0;
+  text-align: left;
+  white-space: nowrap;
   font-size: 12px;
 }
 
-.empresa-listado th,
-.empresa-listado td {
-  padding: 7px 8px;
-  border: 1px solid #ccc;
-  text-align: left;
-  white-space: nowrap;
+.empresa-container .empresa-listado th {
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-weight: 700;
 }
 
-.empresa-listado th {
-  background: #c5e0b3;
-  font-weight: bold;
-}
-
-.empresa-listado tbody tr {
+.empresa-container .empresa-listado tbody tr {
   cursor: pointer;
+  background-color: white;
+  transition: background-color 0.12s ease;
 }
 
-.empresa-listado tbody tr:hover {
-  background: #f1f1f1;
+.empresa-container .empresa-listado tbody tr:hover {
+  background-color: #f1f6ee;
 }
 
-.empresa-listado .fila-seleccionada {
-  background: #dcebd5;
+.empresa-container .empresa-listado .fila-seleccionada,
+.empresa-container .empresa-listado .fila-seleccionada td {
+  background-color: #dcebd5 !important;
 }
 
-.empresa-listado .estado-activo {
+/* BADGES DE ESTADO (VISTA EN PANTALLA) */
+.empresa-container .empresa-listado .estado-activo {
+  background-color: #e8f5e9;
   color: #2e7d32;
-  font-weight: bold;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid #c8e6c9;
+  display: inline-block;
 }
 
-.empresa-listado .estado-inactivo {
-  color: #d9534f;
-  font-weight: bold;
+.empresa-container .empresa-listado .estado-inactivo {
+  background-color: #ffebee;
+  color: #c62828;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid #ffcdd2;
+  display: inline-block;
 }
 
-/* ==============================
-   IMPRESIÓN
-============================== */
-
-@media print {
-  .empresa-container {
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    padding: 0;
-    box-shadow: none;
-    border-radius: 0;
-  }
-
-  .empresa-container .form-header,
-  .empresa-formulario,
-  .botones-navegacion,
-  .botones-operacion {
-    display: none !important;
-  }
-
-  .empresa-listado {
-    margin: 0;
-    padding: 0;
-    border: none;
-    box-shadow: none;
-  }
-
-  .empresa-listado h2 {
-    margin-bottom: 5px;
-  }
-
-  .empresa-listado .descripcion-listado {
-    margin-bottom: 10px;
-  }
-
-  .empresa-listado .tabla-contenedor {
-    overflow: visible;
-  }
-
-  .empresa-listado table {
-    width: 100%;
-    font-size: 11px;
-  }
-
-  .empresa-listado th,
-  .empresa-listado td {
-    border: 1px solid #555;
-    padding: 6px;
-  }
-
-  .empresa-listado th {
-    background: #c5e0b3 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
-  .empresa-listado .fila-seleccionada {
-    background: white !important;
-  }
-
-  .empresa-listado .estado-activo,
-  .empresa-listado .estado-inactivo {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-}
-
-/* ==============================
+/* =========================================================
    RESPONSIVE
-============================== */
+========================================================= */
+
+@media (max-width: 800px) {
+  .filtros-tabla {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filtro-acciones {
+    grid-column: span 2;
+  }
+}
 
 @media (max-width: 700px) {
   .empresa-container {
-    width: 95%;
-    padding: 10px;
+    width: 98%;
+    margin: 6px auto;
   }
 
   .empresa-container .form-header {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
 
-  .empresa-formulario {
+  .empresa-container .empresa-formulario {
     padding: 12px;
   }
 
-  .empresa-formulario form {
+  .empresa-container .empresa-formulario form {
     grid-template-columns: 1fr;
+    gap: 10px;
   }
 
   .empresa-container .campo-ancho {
     grid-column: span 1;
+  }
+
+  .filtros-tabla {
+    grid-template-columns: 1fr;
+  }
+  .filtro-acciones {
+    grid-column: span 1;
+  }
+
+  .empresa-container .botones-navegacion,
+  .empresa-container .botones-operacion {
+    flex-wrap: wrap;
+  }
+
+  .empresa-container .botones-operacion button {
+    flex: 1;
+    min-width: 100px;
+  }
+}
+
+/* =========================================================
+   IMPRESIÓN (Reporte de Empresas)
+========================================================= */
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  @page {
+    size: A4;
+    margin: 18mm;
+  }
+
+  body {
+    background: white !important;
+    font-family: "Segoe UI", Arial, sans-serif !important;
+    color: #222 !important;
+  }
+
+  .empresa-container {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .empresa-container .form-header,
+  .empresa-container .empresa-formulario,
+  .empresa-container .botones-navegacion,
+  .empresa-container .botones-operacion,
+  .filtros-tabla,
+  .empresa-container .empresa-listado .descripcion-listado {
+    display: none !important;
+  }
+
+  .empresa-container .empresa-listado {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  .empresa-container .empresa-listado h2 {
+    margin: 0 0 6px !important;
+    padding: 10px 0 !important;
+    text-align: center !important;
+    background-color: #c5e0b3 !important;
+    color: #222 !important;
+    border: 1px solid #9fbd91 !important;
+    border-radius: 6px !important;
+    font-size: 20px !important;
+    font-weight: 700 !important;
+  }
+
+  .empresa-container .empresa-listado .tabla-contenedor {
+    overflow: visible !important;
+  }
+
+  .empresa-container .empresa-listado table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 11px !important;
+    border: 1px solid #8fae80 !important;
+  }
+
+  .empresa-container .empresa-listado th,
+  .empresa-container .empresa-listado td {
+    border: 1px solid #bdbdbd !important;
+    padding: 6px !important;
+    font-size: 11px !important;
+  }
+
+  .empresa-container .empresa-listado th {
+    background-color: #c5e0b3 !important;
+    color: #30462a !important;
+    text-align: center !important;
+  }
+
+  .empresa-container .empresa-listado .fila-seleccionada,
+  .empresa-container .empresa-listado .fila-seleccionada td {
+    background-color: white !important;
+    color: #333 !important;
+    font-weight: normal !important;
+  }
+
+  .empresa-container .empresa-listado .estado-activo {
+    background-color: transparent !important;
+    border: none !important;
+    color: #2e7d32 !important;
+    font-weight: 700 !important;
+    padding: 0 !important;
+  }
+
+  .empresa-container .empresa-listado .estado-inactivo {
+    background-color: transparent !important;
+    border: none !important;
+    color: #c62828 !important;
+    font-weight: 700 !important;
+    padding: 0 !important;
+  }
+
+  .empresa-container .empresa-listado table,
+  .empresa-container .empresa-listado tr {
+    page-break-inside: avoid !important;
   }
 }

@@ -1,9 +1,9 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import "./Area.css";
 
 function Area({
-  empresas,
-  areas,
+  empresas = [],
+  areas = [],
   setAreas,
   onVolver,
 }) {
@@ -17,25 +17,17 @@ function Area({
   const [modo, setModo] = useState("consulta");
   const [errores, setErrores] = useState({});
 
-  // ==============================
-  // REFERENCIAS
-  // ==============================
+  // Estados de Filtros
+  const [busquedaTexto, setBusquedaTexto] = useState("");
+  const [filtroEmpresa, setFiltroEmpresa] = useState("TODOS");
+  const [filtroEstado, setFiltroEstado] = useState("TODOS");
 
   const codigoRef = useRef(null);
   const nombreRef = useRef(null);
   const empresaRef = useRef(null);
   const estadoRef = useRef(null);
 
-  const campoActivoRef = useRef(null);
-
-  // ==============================
-  // FECHA Y HORA
-  // ==============================
-
-  const [fecha] = useState(
-    new Date().toLocaleDateString("es-PY")
-  );
-
+  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
   const [hora] = useState(
     new Date().toLocaleTimeString("es-PY", {
       hour: "2-digit",
@@ -43,433 +35,175 @@ function Area({
     })
   );
 
-  // ==============================
-  // FORMULARIO ACTIVO
-  // ==============================
+  const formularioActivo = modo === "nuevo" || modo === "editar";
 
-  const formularioActivo =
-    modo === "nuevo" || modo === "editar";
+  // Carga inicial desde la API de Node.js
+  useEffect(() => {
+    const obtenerAreas = async () => {
+      try {
+        const res = await fetch("http://localhost:5000/api/areas");
+        if (res.ok) {
+          const data = await res.json();
+          setAreas(data);
+        }
+      } catch (err) {
+        console.error("Error al obtener áreas:", err);
+      }
+    };
+    obtenerAreas();
+  }, [setAreas]);
 
-  // ==============================
-  // REGISTRAR CAMPO ACTIVO
-  // ==============================
+  // =====================================================
+  // VALIDACIONES BÁSICAS
+  // =====================================================
 
-  const registrarCampo = (campo) => {
-    campoActivoRef.current = campo;
+  const codigoExiste = (valor, excluirIndice = -1) => {
+    return areas.some(
+      (ar, index) =>
+        index !== excluirIndice &&
+        String(ar.codigo)?.toUpperCase() === valor.toUpperCase()
+    );
   };
 
-  // ==============================
-  // MANTENER FOCO
-  // ==============================
-
-  const mantenerFoco = (ref) => {
-    setTimeout(() => {
-      ref.current?.focus();
-    }, 0);
+  const empresaExiste = (valor) => {
+    return empresas.some(
+      (emp) => String(emp.codigo)?.toUpperCase() === String(valor).toUpperCase()
+    );
   };
 
-  // ==============================
-  // CÓDIGO REPETIDO
-  // ==============================
-
-  const codigoExiste = areas.some(
-    (area, index) =>
-      String(area.codigo).toUpperCase() ===
-        codigo.toUpperCase() &&
-      index !== indiceActual
-  );
-
-  // ==============================
-  // CÓDIGO VÁLIDO
-  // ==============================
-
-  const codigoValido =
-    codigo.length === 4 &&
-    /^[A-Z0-9]{4}$/.test(codigo) &&
-    !codigoExiste;
-
-  // ==============================
-  // MANEJAR CÓDIGO
-  // ==============================
+  // =====================================================
+  // VALIDACIONES SECUENCIALES Y ESTRICTAS POR CAMPO
+  // =====================================================
 
   const manejarCodigo = (e) => {
     const valor = e.target.value
       .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "");
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 6);
 
-    const nuevoCodigo = valor.slice(0, 4);
-
-    setCodigo(nuevoCodigo);
-
-    setErrores((erroresAnteriores) => {
-      const nuevosErrores = {
-        ...erroresAnteriores,
-      };
-
-      delete nuevosErrores.codigo;
-
-      if (nuevoCodigo.length !== 4) {
-        delete nuevosErrores.nombre;
-        delete nuevosErrores.empresa;
-        delete nuevosErrores.estado;
-      }
-
-      return nuevosErrores;
-    });
-
-    if (nuevoCodigo.length !== 4) {
+    setCodigo(valor);
+    if (valor.length < 1) {
       setNombre("");
       setEmpresa("");
       setEstado("Sí");
     }
+    setErrores((prev) => ({ ...prev, codigo: "" }));
   };
 
-  // ==============================
-  // VALIDAR CÓDIGO
-  // ==============================
+  const validarCodigoParaMover = () => {
+    if (!formularioActivo) return true;
 
-  const validarCodigo = () => {
-    if (!formularioActivo) {
-      return true;
+    let mensaje = "";
+    if (!codigo.trim()) {
+      mensaje = "El código de área es obligatorio.";
+    } else if (codigo.length < 1 || codigo.length > 6) {
+      mensaje = "El código debe tener entre 1 y 6 caracteres.";
+    } else if (codigoExiste(codigo, indiceActual)) {
+      mensaje = `El código de área "${codigo}" ya existe.`;
     }
 
-    let mensajeError = "";
-
-    if (codigo.trim() === "") {
-      mensajeError =
-        "El código de área es obligatorio.";
-    } else if (codigo.length !== 4) {
-      mensajeError =
-        "El código de área debe tener exactamente 4 caracteres.";
-    } else if (!/^[A-Z0-9]{4}$/.test(codigo)) {
-      mensajeError =
-        "El código de área debe contener solamente letras o números.";
-    } else if (codigoExiste) {
-      mensajeError =
-        `El código de área "${codigo}" ya existe.`;
-    }
-
-    if (mensajeError) {
-      setErrores((erroresAnteriores) => ({
-        ...erroresAnteriores,
-        codigo: mensajeError,
-      }));
-
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, codigo: mensaje }));
+      setTimeout(() => codigoRef.current?.focus(), 0);
       return false;
     }
 
-    setErrores((erroresAnteriores) => {
-      const nuevosErrores = {
-        ...erroresAnteriores,
-      };
-
-      delete nuevosErrores.codigo;
-
-      return nuevosErrores;
-    });
-
+    setErrores((prev) => ({ ...prev, codigo: "" }));
     return true;
   };
 
-  // ==============================
-  // VALIDAR NOMBRE
-  // ==============================
+  const validarNombreParaMover = () => {
+    if (!formularioActivo) return true;
 
-  const validarNombre = () => {
-    if (!formularioActivo) {
-      return true;
-    }
-
-    if (!nombre || nombre.trim() === "") {
-      setErrores((erroresAnteriores) => ({
-        ...erroresAnteriores,
-        nombre:
-          "El campo Nombre del Área no puede quedar vacío.",
+    if (!nombre.trim()) {
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre del área es obligatorio.",
       }));
-
+      setTimeout(() => nombreRef.current?.focus(), 0);
       return false;
     }
 
-    setErrores((erroresAnteriores) => {
-      const nuevosErrores = {
-        ...erroresAnteriores,
-      };
-
-      delete nuevosErrores.nombre;
-
-      return nuevosErrores;
-    });
-
+    setErrores((prev) => ({ ...prev, nombre: "" }));
     return true;
   };
 
-  // ==============================
-  // VALIDAR EMPRESA
-  // ==============================
+  const validarEmpresaParaMover = () => {
+    if (!formularioActivo) return true;
 
-  const validarEmpresa = () => {
-    if (!formularioActivo) {
-      return true;
+    let mensaje = "";
+    if (!empresa) {
+      mensaje = "Debe seleccionar una empresa.";
+    } else if (!empresaExiste(empresa)) {
+      mensaje = "La empresa seleccionada no existe.";
     }
 
-    if (!empresa || empresa.trim() === "") {
-      setErrores((erroresAnteriores) => ({
-        ...erroresAnteriores,
-        empresa:
-          "Debe seleccionar una empresa.",
-      }));
-
+    if (mensaje) {
+      setErrores((prev) => ({ ...prev, empresa: mensaje }));
+      setTimeout(() => empresaRef.current?.focus(), 0);
       return false;
     }
 
-    const existe = empresas.some(
-      (emp) => emp.codigo === empresa
-    );
-
-    if (!existe) {
-      setErrores((erroresAnteriores) => ({
-        ...erroresAnteriores,
-        empresa:
-          "La empresa seleccionada no existe.",
-      }));
-
-      return false;
-    }
-
-    setErrores((erroresAnteriores) => {
-      const nuevosErrores = {
-        ...erroresAnteriores,
-      };
-
-      delete nuevosErrores.empresa;
-
-      return nuevosErrores;
-    });
-
+    setErrores((prev) => ({ ...prev, empresa: "" }));
     return true;
   };
 
-  // ==============================
-  // VALIDAR ESTADO
-  // ==============================
+  // =====================================================
+  // CONTROL DE CLICS E INTERCEPCIÓN (Secuencial)
+  // =====================================================
 
-  const validarEstado = () => {
-    if (!formularioActivo) {
-      return true;
-    }
-
-    if (
-      estado !== "Sí" &&
-      estado !== "No"
-    ) {
-      setErrores((erroresAnteriores) => ({
-        ...erroresAnteriores,
-        estado:
-          "Seleccione un estado válido.",
-      }));
-
-      return false;
-    }
-
-    setErrores((erroresAnteriores) => {
-      const nuevosErrores = {
-        ...erroresAnteriores,
-      };
-
-      delete nuevosErrores.estado;
-
-      return nuevosErrores;
-    });
-
-    return true;
+  const manejarIntentoCodigo = (e) => {
+    if (!formularioActivo) return;
+    const activo = document.activeElement;
+    if (activo === nombreRef.current && !validarNombreParaMover()) e.preventDefault();
+    else if (activo === empresaRef.current && (!validarNombreParaMover() || !validarEmpresaParaMover())) e.preventDefault();
   };
 
-  // ==============================
-  // BLOQUEAR FOCO
-  // ==============================
-
-  const bloquearFoco = (e, ref) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    mantenerFoco(ref);
+  const manejarIntentoNombre = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover()) e.preventDefault();
   };
 
-  // ==============================
-  // VALIDAR CAMPO ACTIVO
-  // ANTES DE CAMBIAR DE CAMPO
-  // ==============================
-
-  const validarCampoActivoAntesDeSalir = (
-    e,
-    campoDestino
-  ) => {
-    if (!formularioActivo) {
-      e.preventDefault();
-      e.stopPropagation();
-      return false;
-    }
-
-    const campoActual =
-      campoActivoRef.current;
-
-    if (!campoActual) {
-      return true;
-    }
-
-    // Si hace clic sobre el mismo campo,
-    // permitimos el comportamiento normal.
-    if (campoActual === campoDestino) {
-      return true;
-    }
-
-    // ==========================
-    // CÓDIGO
-    // ==========================
-
-    if (campoActual === "codigo") {
-      if (!validarCodigo()) {
-        bloquearFoco(e, codigoRef);
-        return false;
-      }
-    }
-
-    // ==========================
-    // NOMBRE
-    // ==========================
-
-    if (campoActual === "nombre") {
-      if (!validarNombre()) {
-        bloquearFoco(e, nombreRef);
-        return false;
-      }
-    }
-
-    // ==========================
-    // EMPRESA
-    // ==========================
-
-    if (campoActual === "empresa") {
-      if (!validarEmpresa()) {
-        bloquearFoco(e, empresaRef);
-        return false;
-      }
-    }
-
-    // ==========================
-    // ESTADO
-    // ==========================
-
-    if (campoActual === "estado") {
-      if (!validarEstado()) {
-        bloquearFoco(e, estadoRef);
-        return false;
-      }
-    }
-
-    return true;
+  const manejarIntentoEmpresa = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover()) e.preventDefault();
   };
 
-  // ==============================
-  // INTENTO DE ACCESO A CAMPO
-  // ==============================
-
-  const manejarAccesoCampo = (
-    e,
-    campoDestino,
-    habilitado,
-    refDestino
-  ) => {
-    if (!formularioActivo) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-
-    // Primero validamos el campo actual.
-    const puedeSalir =
-      validarCampoActivoAntesDeSalir(
-        e,
-        campoDestino
-      );
-
-    if (!puedeSalir) {
-      return;
-    }
-
-    // Si el campo destino todavía está
-    // bloqueado por una validación anterior,
-    // no permitimos que tome el foco.
-    if (!habilitado) {
-      e.preventDefault();
-      e.stopPropagation();
-
-      // Conservamos el foco en el campo actual.
-      const campoActual =
-        campoActivoRef.current;
-
-      if (campoActual === "codigo") {
-        mantenerFoco(codigoRef);
-      } else if (campoActual === "nombre") {
-        mantenerFoco(nombreRef);
-      } else if (campoActual === "empresa") {
-        mantenerFoco(empresaRef);
-      } else if (campoActual === "estado") {
-        mantenerFoco(estadoRef);
-      }
-
-      return;
-    }
-
-    // Si todo está correcto, el campo
-    // destino puede recibir el foco.
-    setTimeout(() => {
-      refDestino.current?.focus();
-    }, 0);
+  const manejarIntentoEstado = (e) => {
+    if (!formularioActivo) return;
+    if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarEmpresaParaMover()) e.preventDefault();
   };
 
-  // ==============================
-  // TECLADO
-  // TAB / ENTER
-  // ==============================
+  const prevenirDesenfoque = (e) => {
+    if (!formularioActivo) return;
+    const esControl = ["INPUT", "SELECT", "BUTTON"].includes(e.target.tagName);
 
-  const manejarTecla = (
-    e,
-    validarActual,
-    siguienteRef,
-    actualRef
-  ) => {
-    if (
-      e.key !== "Tab" &&
-      e.key !== "Enter"
-    ) {
-      return;
+    if (!esControl) {
+      const activo = document.activeElement;
+      if (activo === codigoRef.current) validarCodigoParaMover();
+      else if (activo === nombreRef.current) { if (validarCodigoParaMover()) validarNombreParaMover(); }
+      else if (activo === empresaRef.current) { if (validarCodigoParaMover() && validarNombreParaMover()) validarEmpresaParaMover(); }
     }
+  };
 
-    if (!formularioActivo) {
-      return;
-    }
+  // =====================================================
+  // NAVEGACIÓN TECLADO (ENTER / TAB)
+  // =====================================================
 
-    if (!validarActual()) {
-      e.preventDefault();
-      mantenerFoco(actualRef);
-      return;
-    }
-
-    if (e.key === "Enter") {
-      e.preventDefault();
-
-      if (siguienteRef?.current) {
-        setTimeout(() => {
-          siguienteRef.current.focus();
-        }, 0);
+  const manejarTecla = (e, validador, siguienteRef) => {
+    if (e.key === "Tab" || e.key === "Enter") {
+      if (!validador()) {
+        e.preventDefault();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        setTimeout(() => siguienteRef?.current?.focus(), 0);
       }
     }
   };
 
-  // ==============================
-  // NUEVO
-  // ==============================
+  // =====================================================
+  // OPERACIONES CRUD
+  // =====================================================
 
   const nuevo = () => {
     setCodigo("");
@@ -477,119 +211,52 @@ function Area({
     setEmpresa("");
     setEstado("Sí");
 
+    setErrores({});
     setIndiceActual(-1);
     setCodigoOriginal("");
-    setErrores({});
     setModo("nuevo");
-
-    campoActivoRef.current = "codigo";
 
     setTimeout(() => {
       codigoRef.current?.focus();
-    }, 0);
+    }, 100);
   };
 
-  // ==============================
-  // GUARDAR
-  // ==============================
-
   const guardar = async (e) => {
-    if (e) {
-      e.preventDefault();
-    }
+    if (e) e.preventDefault();
 
-    if (modo !== "nuevo") {
+    if (
+      !validarCodigoParaMover() ||
+      !validarNombreParaMover() ||
+      !validarEmpresaParaMover()
+    ) {
       return;
     }
 
-    if (!validarCodigo()) {
-      mantenerFoco(codigoRef);
-      return;
-    }
-
-    if (!validarNombre()) {
-      mantenerFoco(nombreRef);
-      return;
-    }
-
-    if (!validarEmpresa()) {
-      mantenerFoco(empresaRef);
-      return;
-    }
-
-    if (!validarEstado()) {
-      mantenerFoco(estadoRef);
-      return;
-    }
+    const nuevaArea = {
+      codigo: codigo.trim(),
+      nombre: nombre.trim(),
+      empresa,
+      estado,
+    };
 
     try {
-      const respuesta = await fetch(
-        "http://localhost:5000/api/areas",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            codigo: codigo.trim(),
-            nombre: nombre.trim(),
-            empresa,
-            estado,
-          }),
-        }
-      );
+      const respuesta = await fetch("http://localhost:5000/api/areas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nuevaArea),
+      });
 
-      const texto =
-        await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            datos.error ||
-            "Error al registrar el área."
-        );
+        alert(datos.mensaje || datos.error || "Error al registrar el área.");
         return;
       }
 
-      const nuevaArea = {
-        codigo:
-          datos.area?.codigo ||
-          datos.codigo ||
-          codigo.trim(),
+      const areaGuardada = datos.area || nuevaArea;
 
-        nombre:
-          datos.area?.nombre ||
-          datos.nombre ||
-          nombre.trim(),
-
-        empresa:
-          datos.area?.empresa ||
-          datos.empresa ||
-          empresa,
-
-        estado:
-          datos.area?.estado ||
-          datos.estado ||
-          estado,
-      };
-
-      setAreas([
-        ...areas,
-        nuevaArea,
-      ]);
-
-      alert(
-        "Área registrada correctamente."
-      );
+      setAreas((prev) => [...prev, areaGuardada]);
+      alert("Área registrada correctamente.");
 
       setCodigo("");
       setNombre("");
@@ -600,264 +267,103 @@ function Area({
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
-
-      campoActivoRef.current = null;
-
     } catch (error) {
-      console.error(
-        "Error al guardar área:",
-        error
-      );
-
-      alert(
-        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
-      );
+      console.error(error);
+      alert("No se pudo conectar con el servidor.");
     }
   };
 
-  // ==============================
-  // CARGAR ÁREA
-  // ==============================
-
   const cargarArea = (indice) => {
+    if (formularioActivo) {
+      alert("Debe guardar o deshacer los cambios antes de seleccionar otro registro.");
+      return;
+    }
+    if (indice < 0 || indice >= areas.length) return;
+
     const area = areas[indice];
-
-    setCodigo(
-      String(area.codigo).toUpperCase()
-    );
-
+    setCodigo(area.codigo || "");
     setNombre(area.nombre || "");
     setEmpresa(area.empresa || "");
     setEstado(area.estado || "Sí");
 
-    setCodigoOriginal(
-      String(area.codigo)
-    );
-
+    setCodigoOriginal(area.codigo || "");
     setIndiceActual(indice);
     setErrores({});
     setModo("consulta");
-
-    campoActivoRef.current = null;
   };
-
-  // ==============================
-  // NAVEGACIÓN
-  // ==============================
-
-  const primero = () => {
-    if (areas.length > 0) {
-      cargarArea(0);
-    }
-  };
-
-  const anterior = () => {
-    if (indiceActual > 0) {
-      cargarArea(indiceActual - 1);
-    }
-  };
-
-  const siguiente = () => {
-    if (
-      indiceActual >= 0 &&
-      indiceActual < areas.length - 1
-    ) {
-      cargarArea(indiceActual + 1);
-    }
-  };
-
-  const ultimo = () => {
-    if (areas.length > 0) {
-      cargarArea(areas.length - 1);
-    }
-  };
-
-  // ==============================
-  // EDITAR
-  // ==============================
 
   const editar = () => {
     if (indiceActual === -1) {
-      alert(
-        "Seleccione un área para editar."
-      );
+      alert("Seleccione un área para editar.");
       return;
     }
 
-    setCodigoOriginal(
-      areas[indiceActual].codigo
-    );
-
+    setCodigoOriginal(areas[indiceActual].codigo);
     setErrores({});
     setModo("editar");
 
-    campoActivoRef.current = "codigo";
-
     setTimeout(() => {
       codigoRef.current?.focus();
-    }, 0);
+    }, 100);
   };
 
-  // ==============================
-  // ACTUALIZAR
-  // ==============================
-
   const actualizar = async (e) => {
-    if (e) {
-      e.preventDefault();
-    }
+    if (e) e.preventDefault();
 
-    if (modo !== "editar") {
+    if (
+      !validarCodigoParaMover() ||
+      !validarNombreParaMover() ||
+      !validarEmpresaParaMover()
+    ) {
       return;
     }
 
-    if (indiceActual === -1) {
-      alert(
-        "Seleccione un área para editar."
-      );
-      return;
-    }
-
-    if (!validarCodigo()) {
-      mantenerFoco(codigoRef);
-      return;
-    }
-
-    if (!validarNombre()) {
-      mantenerFoco(nombreRef);
-      return;
-    }
-
-    if (!validarEmpresa()) {
-      mantenerFoco(empresaRef);
-      return;
-    }
-
-    if (!validarEstado()) {
-      mantenerFoco(estadoRef);
-      return;
-    }
+    const areaActualizada = {
+      codigo: codigo.trim(),
+      nombre: nombre.trim(),
+      empresa,
+      estado,
+    };
 
     try {
       const respuesta = await fetch(
         `http://localhost:5000/api/areas/${codigoOriginal}`,
         {
           method: "PUT",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            codigo: codigo.trim(),
-            nombre: nombre.trim(),
-            empresa,
-          }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(areaActualizada),
         }
       );
 
-      const texto =
-        await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            datos.error ||
-            "Error al modificar el área."
-        );
+        alert(datos.mensaje || datos.error || "Error al modificar el área.");
         return;
       }
 
-      const areaActualizada = {
-        codigo:
-          datos.area?.codigo ||
-          datos.codigo ||
-          codigo.trim(),
+      const areaModificada = datos.area || areaActualizada;
 
-        nombre:
-          datos.area?.nombre ||
-          datos.nombre ||
-          nombre.trim(),
-
-        empresa:
-          datos.area?.empresa ||
-          datos.empresa ||
-          empresa,
-
-        estado:
-          datos.area?.estado ||
-          datos.estado ||
-          estado,
-      };
-
-      const areasActualizadas =
-        [...areas];
-
-      areasActualizadas[indiceActual] =
-        areaActualizada;
-
-      setAreas(
-        areasActualizadas
+      setAreas((prev) =>
+        prev.map((ar, index) =>
+          index === indiceActual ? areaModificada : ar
+        )
       );
 
-      setCodigo(
-        areaActualizada.codigo
-      );
-
-      setNombre(
-        areaActualizada.nombre
-      );
-
-      setEmpresa(
-        areaActualizada.empresa
-      );
-
-      setEstado(
-        areaActualizada.estado
-      );
-
-      setCodigoOriginal(
-        areaActualizada.codigo
-      );
-
-      setErrores({});
+      setCodigoOriginal(areaModificada.codigo);
       setModo("consulta");
+      setErrores({});
 
-      campoActivoRef.current = null;
-
-      alert(
-        "Datos del área actualizados correctamente."
-      );
-
+      alert("Datos del área actualizados correctamente.");
     } catch (error) {
-      console.error(
-        "Error al modificar área:",
-        error
-      );
-
-      alert(
-        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
-      );
+      console.error(error);
+      alert("No se pudo conectar con el servidor.");
     }
   };
 
-  // ==============================
-  // DESHACER
-  // ==============================
-
   const deshacer = () => {
-    if (modo === "editar") {
-      if (indiceActual !== -1) {
-        cargarArea(indiceActual);
-      }
-
+    if (modo === "editar" && indiceActual !== -1) {
+      cargarArea(indiceActual);
       return;
     }
 
@@ -868,131 +374,64 @@ function Area({
       setEstado("Sí");
 
       setErrores({});
-
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
-
-      campoActivoRef.current = null;
-
       return;
     }
 
-    alert(
-      "No hay cambios para deshacer."
-    );
+    alert("No hay cambios para deshacer.");
   };
-
-  // ==============================
-  // ACTIVAR / DESACTIVAR
-  // ==============================
 
   const activarDesactivar = async () => {
     if (indiceActual === -1) {
-      alert(
-        "Seleccione un área para activar o desactivar."
-      );
+      alert("Seleccione un área.");
       return;
     }
 
-    const nuevoEstado =
-      estado === "Sí" ? "No" : "Sí";
+    const nuevoEstado = estado === "Sí" ? "No" : "Sí";
 
     try {
       const respuesta = await fetch(
         `http://localhost:5000/api/areas/${codigo}/estado`,
         {
           method: "PUT",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            estado: nuevoEstado,
-          }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estado: nuevoEstado }),
         }
       );
 
-      const texto =
-        await respuesta.text();
-
-      let datos = {};
-
-      try {
-        datos = JSON.parse(texto);
-      } catch {
-        datos = {};
-      }
+      const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        alert(
-          datos.mensaje ||
-            datos.error ||
-            "Error al cambiar el estado del área."
-        );
+        alert(datos.mensaje || datos.error || "Error al cambiar el estado.");
         return;
       }
 
-      const estadoFinal =
-        datos.estado || nuevoEstado;
-
-      const areasActualizadas =
-        [...areas];
-
-      areasActualizadas[indiceActual] = {
-        ...areasActualizadas[indiceActual],
-        estado: estadoFinal,
-      };
-
-      setAreas(
-        areasActualizadas
+      setAreas((prev) =>
+        prev.map((ar, index) =>
+          index === indiceActual ? { ...ar, estado: nuevoEstado } : ar
+        )
       );
 
-      setEstado(estadoFinal);
-
-      alert(
-        estadoFinal === "Sí"
-          ? "Área activada correctamente."
-          : "Área desactivada correctamente."
-      );
-
+      setEstado(nuevoEstado);
+      alert(`Área ${nuevoEstado === "Sí" ? "activada" : "desactivada"} correctamente.`);
     } catch (error) {
-      console.error(
-        "Error al cambiar estado:",
-        error
-      );
-
-      alert(
-        "No se pudo conectar con el servidor. Verifique que el backend esté ejecutándose."
-      );
+      console.error(error);
+      alert("No se pudo conectar con el servidor.");
     }
   };
-
-  // ==============================
-  // IMPRIMIR
-  // ==============================
 
   const imprimir = () => {
     window.print();
   };
 
-  // ==============================
-  // SALIR
-  // ==============================
-
   const salir = () => {
-    if (
-      modo === "nuevo" ||
-      modo === "editar"
-    ) {
-      const confirmar =
-        window.confirm(
-          "Hay cambios en el formulario. ¿Desea salir sin guardar?"
-        );
-
-      if (!confirmar) {
-        return;
-      }
+    if (formularioActivo) {
+      const confirmar = window.confirm(
+        "Hay cambios en el formulario. ¿Desea salir sin guardar?"
+      );
+      if (!confirmar) return;
     }
 
     if (onVolver) {
@@ -1000,677 +439,340 @@ function Area({
     }
   };
 
-  // ==============================
-  // RENDER
-  // ==============================
+  // =====================================================
+  // FILTRADO Y NAVEGACIÓN
+  // =====================================================
+  const limpiarFiltros = () => {
+    setBusquedaTexto("");
+    setFiltroEmpresa("TODOS");
+    setFiltroEstado("TODOS");
+  };
+
+  const areasFiltradas = areas
+    .map((area, indiceOriginal) => ({ area, indiceOriginal }))
+    .filter(({ area }) => {
+      const busqueda = busquedaTexto.trim().toLowerCase();
+      const coincideBusqueda =
+        busqueda === "" ||
+        String(area.codigo || "").toLowerCase().includes(busqueda) ||
+        String(area.nombre || "").toLowerCase().includes(busqueda);
+
+      const coincideEmpresa =
+        filtroEmpresa === "TODOS" ||
+        String(area.empresa || "").toUpperCase() === filtroEmpresa.toUpperCase();
+
+      const coincideEstado =
+        filtroEstado === "TODOS" || String(area.estado || "") === filtroEstado;
+
+      return coincideBusqueda && coincideEmpresa && coincideEstado;
+    });
+
+  const indicesFiltrados = areasFiltradas.map((item) => item.indiceOriginal);
+  const posicionActualFiltrada = indicesFiltrados.indexOf(indiceActual);
+
+  const primero = () =>
+    areasFiltradas.length > 0 && cargarArea(areasFiltradas[0].indiceOriginal);
+  const anterior = () =>
+    posicionActualFiltrada > 0 && cargarArea(areasFiltradas[posicionActualFiltrada - 1].indiceOriginal);
+  const siguiente = () =>
+    posicionActualFiltrada >= 0 &&
+    posicionActualFiltrada < areasFiltradas.length - 1 &&
+    cargarArea(areasFiltradas[posicionActualFiltrada + 1].indiceOriginal);
+  const ultimo = () =>
+    areasFiltradas.length > 0 && cargarArea(areasFiltradas[areasFiltradas.length - 1].indiceOriginal);
 
   return (
-    <div className="area-container">
-
+    <div className="area-container" onMouseDown={prevenirDesenfoque}>
+      {/* ENCABEZADO */}
       <div className="form-header">
-
         <div>
-          <strong>
-            DATOS DE LA EMPRESA
-          </strong>
-
-          <p>
-            SGCL - Sistema de Gestión Ciclo Librería
-          </p>
+          <strong>DATOS DE LA EMPRESA</strong>
+          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
         </div>
-
         <div>
           <strong>MÓDULO</strong>
           <p>Áreas</p>
         </div>
-
         <div>
           <strong>FECHA</strong>
           <p>{fecha}</p>
         </div>
-
         <div>
           <strong>HORA</strong>
           <p>{hora}</p>
         </div>
-
       </div>
 
+      {/* FORMULARIO */}
       <div className="area-formulario">
+        <h2>Gestión de Áreas</h2>
 
-        <h2>
-          Gestión de Áreas
-        </h2>
-
-        <form
-          onSubmit={
-            modo === "editar"
-              ? actualizar
-              : guardar
-          }
-        >
-
+        <form onSubmit={modo === "editar" ? actualizar : guardar}>
           <div className="campos-grid">
-
-            {/* ==============================
-                CÓDIGO
-            ============================== */}
-
-            <div
-              className="campo"
-              onMouseDownCapture={(e) =>
-                validarCampoActivoAntesDeSalir(
-                  e,
-                  "codigo"
-                )
-              }
-            >
-
-              <label htmlFor="codigo-area">
-                Código de Área
-              </label>
-
+            {/* CÓDIGO */}
+            <div className="campo">
+              <label htmlFor="codigo-area">Código de Área</label>
               <input
                 id="codigo-area"
                 ref={codigoRef}
                 type="text"
-                inputMode="text"
                 value={codigo}
                 onChange={manejarCodigo}
-                onFocus={() =>
-                  registrarCampo("codigo")
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(
-                    e,
-                    validarCodigo,
-                    nombreRef,
-                    codigoRef
-                  )
-                }
+                onBlur={validarCodigoParaMover}
+                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, nombreRef)}
+                onMouseDown={manejarIntentoCodigo}
                 placeholder="Ej: AR01"
-                maxLength={4}
+                maxLength={6}
                 disabled={!formularioActivo}
-                className={
-                  errores.codigo
-                    ? "campo-error"
-                    : ""
-                }
+                className={errores.codigo ? "campo-error" : ""}
               />
-
-              {formularioActivo &&
-                codigo.length === 0 && (
-                  <small className="mensaje">
-                    El código debe tener 4 caracteres.
-                  </small>
-                )}
-
-              {formularioActivo &&
-                codigo.length > 0 &&
-                codigo.length < 4 &&
-                !errores.codigo && (
-                  <small className="mensaje">
-                    El código debe tener 4 caracteres.
-                  </small>
-                )}
-
-              {errores.codigo && (
-                <small className="mensaje-error">
-                  ⚠ {errores.codigo}
-                </small>
+              {formularioActivo && errores.codigo && (
+                <small className="error">⚠ {errores.codigo}</small>
               )}
-
-              {formularioActivo &&
-                codigoValido && (
-                  <small className="mensaje">
-                    ✓ Código disponible.
-                  </small>
-                )}
-
+              {formularioActivo && (
+                <div className="contador">{codigo.length}/6</div>
+              )}
             </div>
 
-            {/* ==============================
-                NOMBRE
-            ============================== */}
-
-            <div
-              className="campo"
-              onMouseDownCapture={(e) =>
-                manejarAccesoCampo(
-                  e,
-                  "nombre",
-                  codigoValido,
-                  nombreRef
-                )
-              }
-            >
-
-              <label htmlFor="nombre-area">
-                Nombre del Área
-              </label>
-
+            {/* NOMBRE */}
+            <div className="campo">
+              <label htmlFor="nombre-area">Nombre del Área</label>
               <input
                 id="nombre-area"
                 ref={nombreRef}
                 type="text"
                 value={nombre}
                 onChange={(e) => {
-                  setNombre(
-                    e.target.value.slice(
-                      0,
-                      100
-                    )
-                  );
-
-                  setErrores(
-                    (erroresAnteriores) => {
-                      const nuevosErrores = {
-                        ...erroresAnteriores,
-                      };
-
-                      delete nuevosErrores.nombre;
-
-                      return nuevosErrores;
-                    }
-                  );
+                  setNombre(e.target.value);
+                  setErrores((prev) => ({ ...prev, nombre: "" }));
                 }}
-                onFocus={() =>
-                  registrarCampo("nombre")
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(
-                    e,
-                    validarNombre,
-                    empresaRef,
-                    nombreRef
-                  )
-                }
-                placeholder={
-                  codigoValido
-                    ? "Ej: Administración"
-                    : "Primero valide el código"
-                }
+                onBlur={validarNombreParaMover}
+                onKeyDown={(e) => manejarTecla(e, validarNombreParaMover, empresaRef)}
+                onMouseDown={manejarIntentoNombre}
+                placeholder="Ej: Administración"
                 maxLength={100}
-                readOnly={
-                  !formularioActivo ||
-                  !codigoValido
-                }
-                tabIndex={
-                  !formularioActivo ||
-                  !codigoValido
-                    ? -1
-                    : 0
-                }
-                className={
-                  errores.nombre
-                    ? "campo-error"
-                    : ""
-                }
+                disabled={!formularioActivo}
+                className={errores.nombre ? "campo-error" : ""}
               />
-
-              {formularioActivo &&
-                !codigoValido && (
-                  <small className="mensaje">
-                    Complete un código válido de 4 caracteres para habilitar este campo.
-                  </small>
-                )}
-
-              {errores.nombre && (
-                <small className="mensaje-error">
-                  ⚠ {errores.nombre}
-                </small>
+              {formularioActivo && errores.nombre && (
+                <small className="error">⚠ {errores.nombre}</small>
               )}
-
-              {formularioActivo &&
-                codigoValido && (
-                  <small className="contador">
-                    {nombre.length}/100 caracteres
-                  </small>
-                )}
-
+              {formularioActivo && (
+                <div className="contador">{nombre.length}/100</div>
+              )}
             </div>
 
-            {/* ==============================
-                EMPRESA
-            ============================== */}
-
-            <div
-              className="campo"
-              onMouseDownCapture={(e) =>
-                manejarAccesoCampo(
-                  e,
-                  "empresa",
-                  codigoValido &&
-                    nombre.trim() !== "",
-                  empresaRef
-                )
-              }
-            >
-
-              <label htmlFor="empresa-area">
-                Empresa
-              </label>
-
+            {/* EMPRESA */}
+            <div className="campo">
+              <label htmlFor="empresa-area">Empresa</label>
               <select
                 id="empresa-area"
                 ref={empresaRef}
                 value={empresa}
                 onChange={(e) => {
-                  setEmpresa(
-                    e.target.value
-                  );
-
-                  setErrores(
-                    (erroresAnteriores) => {
-                      const nuevosErrores = {
-                        ...erroresAnteriores,
-                      };
-
-                      delete nuevosErrores.empresa;
-
-                      return nuevosErrores;
-                    }
-                  );
+                  setEmpresa(e.target.value);
+                  setErrores((prev) => ({ ...prev, empresa: "" }));
                 }}
-                onFocus={() =>
-                  registrarCampo("empresa")
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(
-                    e,
-                    validarEmpresa,
-                    estadoRef,
-                    empresaRef
-                  )
-                }
-                aria-disabled={
-                  !formularioActivo ||
-                  !codigoValido ||
-                  nombre.trim() === ""
-                }
-                tabIndex={
-                  !formularioActivo ||
-                  !codigoValido ||
-                  nombre.trim() === ""
-                    ? -1
-                    : 0
-                }
-                className={
-                  errores.empresa
-                    ? "campo-error"
-                    : ""
-                }
+                onBlur={validarEmpresaParaMover}
+                onKeyDown={(e) => manejarTecla(e, validarEmpresaParaMover, estadoRef)}
+                onMouseDown={manejarIntentoEmpresa}
+                disabled={!formularioActivo}
+                className={errores.empresa ? "campo-error" : ""}
               >
-
-                <option value="">
-                  Seleccione una empresa
-                </option>
-
-                {empresas.map((emp) => (
-                  <option
-                    key={emp.codigo}
-                    value={emp.codigo}
-                  >
-                    {emp.codigo} - {emp.nombre}
-                  </option>
-                ))}
-
+                <option value="">Seleccione una empresa</option>
+                {empresas
+                  .filter((emp) => emp.estado === "Sí")
+                  .map((emp) => (
+                    <option key={emp.codigo} value={emp.codigo}>
+                      {emp.codigo} - {emp.nombre}
+                    </option>
+                  ))}
               </select>
-
-              {formularioActivo &&
-                (!codigoValido ||
-                  nombre.trim() === "") && (
-                  <small className="mensaje">
-                    Complete primero el código y nombre del área.
-                  </small>
-                )}
-
-              {errores.empresa && (
-                <small className="mensaje-error">
-                  ⚠ {errores.empresa}
-                </small>
+              {formularioActivo && errores.empresa && (
+                <small className="error">⚠ {errores.empresa}</small>
               )}
-
             </div>
 
-            {/* ==============================
-                ESTADO
-            ============================== */}
-
-            <div
-              className="campo"
-              onMouseDownCapture={(e) =>
-                manejarAccesoCampo(
-                  e,
-                  "estado",
-                  codigoValido &&
-                    nombre.trim() !== "" &&
-                    empresa !== "",
-                  estadoRef
-                )
-              }
-            >
-
-              <label htmlFor="estado-area">
-                Estado
-              </label>
-
+            {/* ESTADO */}
+            <div className="campo">
+              <label htmlFor="estado-area">Estado</label>
               <select
                 id="estado-area"
                 ref={estadoRef}
                 value={estado}
-                onChange={(e) => {
-                  setEstado(
-                    e.target.value
-                  );
-
-                  setErrores(
-                    (erroresAnteriores) => {
-                      const nuevosErrores = {
-                        ...erroresAnteriores,
-                      };
-
-                      delete nuevosErrores.estado;
-
-                      return nuevosErrores;
-                    }
-                  );
-                }}
-                onFocus={() =>
-                  registrarCampo("estado")
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(
-                    e,
-                    validarEstado,
-                    null,
-                    estadoRef
-                  )
-                }
-                aria-disabled={
-                  !formularioActivo ||
-                  !codigoValido ||
-                  nombre.trim() === "" ||
-                  empresa === ""
-                }
-                tabIndex={
-                  !formularioActivo ||
-                  !codigoValido ||
-                  nombre.trim() === "" ||
-                  empresa === ""
-                    ? -1
-                    : 0
-                }
-                className={
-                  errores.estado
-                    ? "campo-error"
-                    : ""
-                }
+                onChange={(e) => setEstado(e.target.value)}
+                onMouseDown={manejarIntentoEstado}
+                disabled={!formularioActivo}
               >
-
-                <option value="Sí">
-                  Sí
-                </option>
-
-                <option value="No">
-                  No
-                </option>
-
+                <option value="Sí">Sí</option>
+                <option value="No">No</option>
               </select>
-
-              {formularioActivo &&
-                (!codigoValido ||
-                  nombre.trim() === "" ||
-                  empresa === "") && (
-                  <small className="mensaje">
-                    Complete primero los datos anteriores.
-                  </small>
-                )}
-
-              {errores.estado && (
-                <small className="mensaje-error">
-                  ⚠ {errores.estado}
-                </small>
-              )}
-
             </div>
-
           </div>
-
         </form>
-
       </div>
 
-      {/* ==============================
-          NAVEGACIÓN
-      ============================== */}
-
-      <div className="botones-navegacion">
-
-        <button
-          onClick={primero}
-          disabled={
-            areas.length === 0 ||
-            indiceActual === 0
-          }
-        >
-          ⏮ Primero
-        </button>
-
-        <button
-          onClick={anterior}
-          disabled={
-            areas.length === 0 ||
-            indiceActual <= 0
-          }
-        >
-          ◀ Anterior
-        </button>
-
-        <button
-          onClick={siguiente}
-          disabled={
-            areas.length === 0 ||
-            indiceActual === -1 ||
-            indiceActual >=
-              areas.length - 1
-          }
-        >
-          Siguiente ▶
-        </button>
-
-        <button
-          onClick={ultimo}
-          disabled={
-            areas.length === 0 ||
-            indiceActual ===
-              areas.length - 1
-          }
-        >
-          Último ⏭
-        </button>
-
-      </div>
-
-      {/* ==============================
-          OPERACIONES
-      ============================== */}
-
+      {/* OPERACIONES */}
       <div className="botones-operacion">
-
-        <button onClick={nuevo}>
-          Nuevo
+        <button onClick={nuevo} disabled={formularioActivo}>
+          <span className="material-symbols-outlined">add_circle</span> Nuevo
         </button>
-
-        <button
-          onClick={
-            modo === "editar"
-              ? actualizar
-              : guardar
-          }
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
-        >
-          Guardar
+        <button onClick={modo === "editar" ? actualizar : guardar} disabled={!formularioActivo}>
+          <span className="material-symbols-outlined">save</span> Guardar
         </button>
-
-        <button
-          onClick={editar}
-          disabled={
-            indiceActual === -1 ||
-            modo === "nuevo" ||
-            modo === "editar"
-          }
-        >
-          Editar
+        <button onClick={editar} disabled={indiceActual === -1 || formularioActivo}>
+          <span className="material-symbols-outlined">edit</span> Editar
         </button>
-
-        <button
-          onClick={deshacer}
-          disabled={
-            modo !== "nuevo" &&
-            modo !== "editar"
-          }
-        >
-          Deshacer
+        <button onClick={deshacer} disabled={!formularioActivo}>
+          <span className="material-symbols-outlined">undo</span> Deshacer
         </button>
-
-        <button
-          onClick={activarDesactivar}
-          disabled={
-            indiceActual === -1 ||
-            modo === "nuevo" ||
-            modo === "editar"
-          }
-        >
-          {estado === "Sí"
-            ? "Desactivar"
-            : "Activar"}
+        <button onClick={activarDesactivar} disabled={indiceActual === -1 || formularioActivo}>
+          <span className="material-symbols-outlined">toggle_on</span> Activar / Desactivar
         </button>
-
-        <button onClick={imprimir}>
-          Imprimir
+        <button onClick={imprimir} disabled={formularioActivo}>
+          <span className="material-symbols-outlined">print</span> Imprimir
         </button>
-
-        <button onClick={salir}>
-          Salir
+        <button className="btn-salir" onClick={salir}>
+          <span className="material-symbols-outlined">logout</span> Salir
         </button>
-
       </div>
 
-      {/* ==============================
-          LISTADO
-      ============================== */}
-
+      {/* LISTADO */}
       <div className="area-listado">
-
         <div className="listado-header">
-
           <div>
-            <h2>
-              Áreas Registradas
-            </h2>
-
-            <p>
+            <h2>Áreas Registradas</h2>
+            <p className="descripcion-listado">
               Seleccione un registro para consultar sus datos.
             </p>
           </div>
-
         </div>
 
-        {areas.length === 0 ? (
-
-          <p>
-            No hay áreas registradas.
-          </p>
-
-        ) : (
-
-          <table>
-
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Código</th>
-                <th>Área</th>
-                <th>Empresa</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-
-            <tbody>
-
-              {areas.map(
-                (area, index) => {
-
-                  const empresaEncontrada =
-                    empresas.find(
-                      (emp) =>
-                        emp.codigo ===
-                        area.empresa
-                    );
-
-                  return (
-                    <tr
-                      key={area.codigo}
-                      onClick={() =>
-                        cargarArea(index)
-                      }
-                      className={
-                        indiceActual ===
-                        index
-                          ? "fila-seleccionada"
-                          : ""
-                      }
-                    >
-
-                      <td>
-                        {index + 1}
-                      </td>
-
-                      <td>
-                        {area.codigo}
-                      </td>
-
-                      <td>
-                        {area.nombre}
-                      </td>
-
-                      <td>
-                        {empresaEncontrada
-                          ? `${empresaEncontrada.codigo} - ${empresaEncontrada.nombre}`
-                          : area.empresa}
-                      </td>
-
-                      <td>
-                        <span
-                          className={
-                            area.estado ===
-                            "Sí"
-                              ? "estado-activo"
-                              : "estado-inactivo"
-                          }
-                        >
-                          {area.estado ||
-                            "Sí"}
-                        </span>
-                      </td>
-
-                    </tr>
-                  );
-                }
-              )}
-
-            </tbody>
-
-          </table>
-
+        {/* BARRA DE FILTROS */}
+        {areas.length > 0 && (
+          <div className="filtros-tabla">
+            <div className="filtro-grupo">
+              <label>Buscar Área</label>
+              <input
+                type="text"
+                value={busquedaTexto}
+                placeholder="Código o nombre"
+                onChange={(e) => setBusquedaTexto(e.target.value)}
+              />
+            </div>
+            <div className="filtro-grupo">
+              <label>Empresa</label>
+              <select
+                value={filtroEmpresa}
+                onChange={(e) => setFiltroEmpresa(e.target.value)}
+              >
+                <option value="TODOS">Todas</option>
+                {empresas.map((emp) => (
+                  <option key={emp.codigo} value={emp.codigo}>
+                    {emp.codigo} - {emp.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="filtro-grupo">
+              <label>Estado</label>
+              <select
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+              >
+                <option value="TODOS">Todos</option>
+                <option value="Sí">Sí</option>
+                <option value="No">No</option>
+              </select>
+            </div>
+            <div className="filtro-acciones">
+              <button type="button" onClick={limpiarFiltros}>
+                Limpiar Filtros
+              </button>
+            </div>
+          </div>
         )}
 
-      </div>
+        {areas.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay áreas registradas.</p>
+            <small>Presione "Nuevo" para registrar la primera área.</small>
+          </div>
+        ) : areasFiltradas.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay resultados para los filtros aplicados.</p>
+          </div>
+        ) : (
+          <>
+            <div className="tabla-contenedor">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Código</th>
+                    <th>Área</th>
+                    <th>Empresa</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {areasFiltradas.map(({ area, indiceOriginal }, index) => {
+                    const empresaEncontrada = empresas.find(
+                      (emp) =>
+                        String(emp.codigo).toUpperCase() ===
+                        String(area.empresa).toUpperCase()
+                    );
 
+                    return (
+                      <tr
+                        key={area.codigo || indiceOriginal}
+                        onClick={() => cargarArea(indiceOriginal)}
+                        className={indiceActual === indiceOriginal ? "fila-seleccionada" : ""}
+                      >
+                        <td>{index + 1}</td>
+                        <td>{area.codigo}</td>
+                        <td>{area.nombre}</td>
+                        <td>
+                          {empresaEncontrada
+                            ? `${empresaEncontrada.codigo} - ${empresaEncontrada.nombre}`
+                            : area.empresa}
+                        </td>
+                        <td>
+                          <span
+                            className={
+                              area.estado === "Sí"
+                                ? "estado-activo"
+                                : "estado-inactivo"
+                            }
+                          >
+                            {area.estado || "Sí"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* BOTONES DE NAVEGACIÓN INTELIGENTES */}
+            <div className="navegacion-botones">
+              <button onClick={primero} disabled={areasFiltradas.length === 0 || posicionActualFiltrada === 0}>
+                <span className="material-symbols-outlined">first_page</span> Primero
+              </button>
+              <button onClick={anterior} disabled={posicionActualFiltrada <= 0}>
+                <span className="material-symbols-outlined">navigate_before</span> Anterior
+              </button>
+              <button onClick={siguiente} disabled={posicionActualFiltrada === -1 || posicionActualFiltrada >= areasFiltradas.length - 1}>
+                Siguiente <span className="material-symbols-outlined">navigate_next</span>
+              </button>
+              <button onClick={ultimo} disabled={areasFiltradas.length === 0 || posicionActualFiltrada === areasFiltradas.length - 1}>
+                Último <span className="material-symbols-outlined">last_page</span>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

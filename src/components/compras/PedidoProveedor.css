@@ -1,633 +1,616 @@
+/* =========================================================
+   CONTENEDOR PRINCIPAL
+========================================================= */
 
 .pedido-proveedor-container {
   width: 95%;
   max-width: 1100px;
   margin: 8px auto;
+  padding: 15px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
   font-family: "Segoe UI", Arial, sans-serif;
   color: #333;
+  box-sizing: border-box;
 }
 
-/* =========================
+/* =========================================================
    ENCABEZADO
-========================= */
+========================================================= */
 
 .pedido-proveedor-container .form-header {
   display: grid;
   grid-template-columns: 2fr 1.5fr 1fr 1fr;
   gap: 8px;
-  align-items: center;
-  background: #c5e0b3;
+  background-color: #c5e0b3;
   padding: 8px;
-  border: 1px solid #a9c99a;
   border-radius: 8px 8px 0 0;
+  border: 1px solid #a9c99a;
+  margin-bottom: 10px;
 }
 
-.pedido-proveedor-container .form-header > div {
-  background: white;
-  padding: 6px 8px;
+.pedido-proveedor-container .form-header div {
+  background-color: white;
+  padding: 6px 9px;
   border-radius: 5px;
-  min-height: 38px;
-  box-sizing: border-box;
+  border: 1px solid #d8d8d8;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .pedido-proveedor-container .form-header strong {
   display: block;
-  font-size: 12px;
+  font-size: 11px;
   margin-bottom: 2px;
+  color: #333;
 }
 
 .pedido-proveedor-container .form-header p {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   color: #555;
 }
 
-/* =========================
+/* =========================================================
    FORMULARIO PRINCIPAL
-========================= */
+========================================================= */
 
-.pedido-proveedor-container .pedido-proveedor-formulario {
-  background: white;
+.pedido-proveedor-formulario {
   padding: 13px 22px 10px;
-  border-left: 1px solid #ddd;
-  border-right: 1px solid #ddd;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background-color: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
 }
 
-.pedido-proveedor-container .pedido-proveedor-formulario h2 {
+.pedido-proveedor-formulario h2 {
   margin: 0 0 12px;
   text-align: center;
   font-size: 19px;
   color: #333;
 }
 
-/* =========================
-   GRID PRINCIPAL
-========================= */
-
-.pedido-proveedor-container .form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 18px;
-  margin-bottom: 10px;
+/* MENSAJES DEL SISTEMA INTEGRADOS */
+.alerta-sistema {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 15px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  animation: fadeIn 0.3s ease-in-out;
 }
 
-.pedido-proveedor-container .form-group {
+.alerta-sistema.exito {
+  background-color: #e6f4ea;
+  color: #137333;
+  border: 1px solid #ceead6;
+}
+
+.alerta-sistema.error {
+  background-color: #fce8e6;
+  color: #c5221f;
+  border: 1px solid #fad2cf;
+}
+
+.alerta-sistema .material-symbols-outlined {
+  font-size: 20px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* GRID FORMULARIO */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+.form-group {
   display: flex;
   flex-direction: column;
-  margin-bottom: 8px;
+  gap: 4px;
+  min-width: 0;
 }
 
-.pedido-proveedor-container .form-group-full {
-  grid-column: 1 / -1;
+.form-group-full {
+  grid-column: span 2;
 }
 
-.pedido-proveedor-container .form-group label {
+.form-group label {
   font-size: 13px;
   font-weight: 600;
-  margin-bottom: 4px;
 }
 
-.pedido-proveedor-container .form-group input,
-.pedido-proveedor-container .form-group select {
+.form-group input,
+.form-group select {
   width: 100%;
+  box-sizing: border-box;
   padding: 7px 9px;
-  font-size: 13px;
   border: 1px solid #bbb;
   border-radius: 5px;
-  box-sizing: border-box;
-  background: white;
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-family: inherit;
+  font-size: 13px;
+  background-color: white;
+  color: #333;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.pedido-proveedor-container .form-group input:focus,
-.pedido-proveedor-container .form-group select:focus {
+.form-group input:focus,
+.form-group select:focus {
   outline: none;
   border-color: #8eb67c;
-  box-shadow: 0 0 0 2px rgba(142, 182, 124, 0.15);
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
 }
 
-.pedido-proveedor-container .form-group input:disabled,
-.pedido-proveedor-container .form-group select:disabled {
-  background: #f1f1f1;
-  color: #666;
+.form-group input:disabled,
+.form-group select:disabled {
+  background-color: #f2f2f2;
+  color: #777;
+  border-color: #ddd;
   cursor: not-allowed;
 }
 
-/* =========================
-   MENSAJES Y ERRORES
-========================= */
+/* =========================================================
+   VALIDACIONES Y MENSAJES
+========================================================= */
 
-.pedido-proveedor-container .mensaje {
-  margin-top: 3px;
-  font-size: 12px;
-  color: #777;
+.campo-error {
+  border: 1px solid #d9534f !important;
+  background-color: #fff5f5 !important;
 }
 
-.pedido-proveedor-container .error {
+.campo-error:focus {
+  outline: none;
+  border-color: #d9534f !important;
+  box-shadow: 0 0 0 2px rgba(217, 83, 79, 0.15) !important;
+}
+
+.mensaje {
   margin-top: 3px;
+  color: #777;
+  font-size: 11px;
+}
+
+.error {
+  margin-top: 3px;
+  color: #d9534f;
   font-size: 12px;
   font-weight: bold;
-  color: #d9534f;
 }
 
-.pedido-proveedor-container .campo-error {
-  border-color: #d9534f !important;
-  background: #fff5f5 !important;
-}
-
-.pedido-proveedor-container .contador {
-  margin-top: 2px;
-  text-align: right;
-  font-size: 11px;
+.contador {
+  align-self: flex-end;
   color: #777;
+  font-size: 11px;
+  text-align: right;
 }
 
-/* =========================
+/* =========================================================
    DETALLE DEL PEDIDO
-========================= */
+========================================================= */
 
-.pedido-proveedor-container .detalle-section {
-  margin-top: 10px;
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  border: 1px solid #ddd;
+.detalle-section {
+  margin-top: 15px;
+  padding: 12px 15px;
+  border: 1px solid #d8e5d2;
   border-radius: 6px;
-  background: #fafafa;
+  background-color: #f7faf5;
 }
 
-.pedido-proveedor-container .detalle-section h3 {
-  margin: 0 0 9px;
+.detalle-section h3 {
+  margin: 0 0 10px;
   font-size: 15px;
-  color: #333;
+  color: #30462a;
+  border-bottom: 2px solid #c5e0b3;
+  padding-bottom: 4px;
 }
 
-.pedido-proveedor-container .detalle-form {
+.detalle-form {
   display: grid;
   grid-template-columns: 2fr 1fr auto;
-  gap: 10px;
+  gap: 12px;
   align-items: end;
+  margin-bottom: 12px;
 }
 
-.pedido-proveedor-container .detalle-form .form-group {
-  margin-bottom: 0;
-}
-
-.pedido-proveedor-container .detalle-boton {
-  display: flex;
-  align-items: flex-end;
-}
-
-.pedido-proveedor-container .detalle-boton button {
-  white-space: nowrap;
-}
-
-/* =========================
-   TABLA DE DETALLES
-========================= */
-
-.pedido-proveedor-container .tabla-detalle {
-  margin-top: 10px;
-  overflow-x: auto;
-}
-
-.pedido-proveedor-container table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.pedido-proveedor-container th,
-.pedido-proveedor-container td {
-  padding: 6px 8px;
-  border: 1px solid #ddd;
-  text-align: left;
-  font-size: 12px;
-}
-
-.pedido-proveedor-container th {
-  background: #c5e0b3;
-  font-weight: 600;
-}
-
-.pedido-proveedor-container .tabla-detalle table {
-  background: white;
-}
-
-.pedido-proveedor-container .tabla-detalle button {
-  padding: 5px 9px;
-  font-size: 12px;
-}
-
-.pedido-proveedor-container .btn-eliminar {
-  background: #f1c1c1;
-  color: #333;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.pedido-proveedor-container .btn-eliminar:hover {
-  background: #e5a9a9;
-}
-
-.pedido-proveedor-container .sin-detalles {
-  margin: 10px 0 0;
-  padding: 10px;
-  text-align: center;
-  font-size: 12px;
-  color: #777;
-  background: white;
-  border-radius: 5px;
-}
-
-/* =========================
-   BOTONES DE NAVEGACIÓN
-========================= */
-
-.pedido-proveedor-container .botones-navegacion {
-  display: flex;
+.detalle-boton button {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin: 10px 0;
-}
-
-.pedido-proveedor-container .botones-navegacion button {
-  padding: 6px 11px;
-  font-size: 12px;
-  background: white;
-  border: 1px solid #bbb;
+  gap: 4px;
+  padding: 7px 14px;
+  border: 1px solid #abc795;
   border-radius: 5px;
-  color: #333;
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
-  transition: 0.2s;
+  white-space: nowrap;
+  transition: all 0.15s ease;
 }
 
-.pedido-proveedor-container .botones-navegacion button:hover {
-  background: #edf6e8;
-  border-color: #a9c99a;
+.detalle-boton button .material-symbols-outlined {
+  font-size: 16px;
 }
 
-.pedido-proveedor-container .botones-navegacion button:disabled {
-  background: #eee;
+.detalle-boton button:hover:not(:disabled) {
+  background-color: #b4d39f;
+  transform: translateY(-1px);
+}
+
+.detalle-boton button:disabled {
+  background-color: #e4e4e4;
+  border-color: #d2d2d2;
   color: #999;
   cursor: not-allowed;
 }
 
-/* =========================
-   BOTONES DE OPERACIÓN
-========================= */
+.tabla-detalle {
+  overflow-x: auto;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+}
 
-.pedido-proveedor-container .botones-operacion {
+.tabla-detalle table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background-color: white;
+}
+
+.tabla-detalle th,
+.tabla-detalle td {
+  padding: 6px 8px;
+  border: 1px solid #e0e0e0;
+  text-align: left;
+}
+
+.tabla-detalle th {
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-weight: 700;
+}
+
+.btn-eliminar {
+  padding: 4px 10px;
+  background-color: #f1c1c1;
+  color: #900;
+  border: 1px solid #e2a8a8;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.btn-eliminar:hover {
+  background-color: #e5a9a9;
+}
+
+.sin-detalles {
+  margin: 10px 0 0;
+  padding: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #777;
+  background: white;
+  border: 1px dashed #ccc;
+  border-radius: 5px;
+}
+
+/* =========================================================
+   BOTONES DE NAVEGACIÓN
+========================================================= */
+
+.botones-navegacion {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 8px;
+  margin: 10px 0;
+  background-color: #f5f6f4;
+  border: 1px solid #ddd;
+}
+
+.botones-navegacion button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 10px;
+  min-width: 62px;
+  border: 1px solid #c4c4c4;
+  background-color: white;
+  color: #444;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.botones-navegacion button .material-symbols-outlined {
+  font-size: 15px;
+}
+
+.botones-navegacion button:hover:not(:disabled) {
+  background-color: #e8f0e3;
+  border-color: #a9c99a;
+  color: #3f6034;
+}
+
+.botones-navegacion button:disabled {
+  background-color: #eeeeee;
+  color: #aaa;
+  border-color: #ddd;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   BOTONES DE OPERACIÓN
+========================================================= */
+
+.botones-operacion {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 7px;
-  margin-bottom: 10px;
+  gap: 5px;
+  padding: 8px;
+  margin: 10px 0 15px;
+  background-color: #fafafa;
+  border: 1px solid #ddd;
 }
 
-.pedido-proveedor-container .botones-operacion button,
-.pedido-proveedor-container .detalle-boton button {
+.botones-operacion button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   padding: 7px 12px;
-  border: none;
+  border: 1px solid #abc795;
   border-radius: 5px;
-  background: #c5e0b3;
-  color: #31502b;
+  cursor: pointer;
+  background-color: #c5e0b3;
+  color: #30462a;
   font-size: 12px;
   font-weight: 600;
-  cursor: pointer;
-  transition: 0.2s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: all 0.15s ease;
 }
 
-.pedido-proveedor-container .botones-operacion button:hover,
-.pedido-proveedor-container .detalle-boton button:hover {
-  background: #b4d39f;
+.botones-operacion button .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.botones-operacion button:hover:not(:disabled) {
+  background-color: #b4d39f;
+  border-color: #8eb67c;
   transform: translateY(-1px);
 }
 
-.pedido-proveedor-container .botones-operacion button:disabled,
-.pedido-proveedor-container .detalle-boton button:disabled {
-  background: #ddd;
-  color: #888;
+.botones-operacion button:disabled {
+  background-color: #e4e4e4;
+  border-color: #d2d2d2;
+  color: #999;
   cursor: not-allowed;
-  transform: none;
+  box-shadow: none;
 }
 
-.pedido-proveedor-container .botones-operacion .btn-salir {
-  background: #d6d6d6;
-  color: #333;
+.botones-operacion .btn-salir {
+  background-color: #777 !important;
+  border-color: #666 !important;
+  color: white !important;
 }
 
-.pedido-proveedor-container .botones-operacion .btn-salir:hover {
-  background: #c7c7c7;
+.botones-operacion .btn-salir:hover:not(:disabled) {
+  background-color: #666 !important;
+  border-color: #555 !important;
 }
 
-/* =========================
-   LISTADO
-========================= */
+/* =========================================================
+   LISTADO Y FILTROS
+========================================================= */
 
-.pedido-proveedor-container .pedido-listado {
-  margin-top: 12px;
+.pedido-listado {
+  background-color: white;
+  margin-top: 15px;
   padding: 13px;
-  background: white;
+  border-radius: 7px;
   border: 1px solid #ddd;
-  border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.07);
 }
 
-.pedido-proveedor-container .pedido-listado h3 {
-  margin: 0 0 5px;
-  font-size: 16px;
+.pedido-listado h3 {
+  margin: 0 0 10px;
+  font-size: 18px;
   color: #333;
 }
 
-.pedido-proveedor-container .pedido-listado > p {
-  margin: 0 0 10px;
-  font-size: 12px;
-  color: #777;
-}
-
-/* =========================
-   FILTROS
-========================= */
-
-.pedido-proveedor-container .filtros-tabla {
+.filtros-tabla {
   display: grid;
   grid-template-columns: 1.2fr 1fr 1.4fr 1.4fr auto;
   gap: 8px;
   align-items: end;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   padding: 10px;
   background: #f7faf5;
   border: 1px solid #d8e5d2;
   border-radius: 6px;
 }
 
-.pedido-proveedor-container .filtro-grupo {
+.filtro-grupo {
   display: flex;
   flex-direction: column;
 }
 
-.pedido-proveedor-container .filtro-grupo label {
+.filtro-grupo label {
   margin-bottom: 4px;
   font-size: 12px;
   font-weight: 600;
   color: #444;
 }
 
-.pedido-proveedor-container .filtro-grupo input,
-.pedido-proveedor-container .filtro-grupo select {
+.filtro-grupo input,
+.filtro-grupo select {
   width: 100%;
   padding: 6px 8px;
   box-sizing: border-box;
   border: 1px solid #bbb;
   border-radius: 5px;
   background: white;
-  color: #333;
-  font-family: "Segoe UI", Arial, sans-serif;
   font-size: 12px;
 }
 
-.pedido-proveedor-container .filtro-grupo input:focus,
-.pedido-proveedor-container .filtro-grupo select:focus {
-  outline: none;
-  border-color: #8eb67c;
-  box-shadow: 0 0 0 2px rgba(142, 182, 124, 0.15);
-}
-
-.pedido-proveedor-container .filtro-acciones {
-  display: flex;
-  align-items: flex-end;
-}
-
-.pedido-proveedor-container .filtro-acciones button {
-  padding: 6px 10px;
+.filtro-acciones button {
+  padding: 6px 12px;
   border: 1px solid #bbb;
   border-radius: 5px;
   background: white;
   color: #444;
-  font-family: "Segoe UI", Arial, sans-serif;
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
-  transition: 0.2s;
 }
 
-.pedido-proveedor-container .filtro-acciones button:hover {
+.filtro-acciones button:hover {
   background: #edf6e8;
   border-color: #a9c99a;
 }
 
-.pedido-proveedor-container .filtro-acciones button:disabled {
-  background: #eee;
-  color: #999;
-  cursor: not-allowed;
-}
-
-/* =========================
-   RESUMEN DE FILTROS
-========================= */
-
-.pedido-proveedor-container .resumen-filtros {
-  margin-bottom: 8px;
-  padding: 5px 2px;
-  font-size: 12px;
-  color: #777;
-}
-
-.pedido-proveedor-container .resumen-filtros strong {
-  color: #31502b;
-}
-
-/* =========================
-   TABLA PRINCIPAL
-========================= */
-
-.pedido-proveedor-container .tabla-container {
+/* TABLA PRINCIPAL */
+.tabla-container {
   overflow-x: auto;
-  border: 1px solid #ddd;
-  border-radius: 5px;
+  border: 1px solid #d5d5d5;
 }
 
-.pedido-proveedor-container .tabla-container table {
-  min-width: 900px;
-  background: white;
-}
-
-.pedido-proveedor-container tbody tr {
-  cursor: pointer;
-  transition: 0.15s;
-}
-
-.pedido-proveedor-container tbody tr:hover {
-  background: #f3f8f0;
-}
-
-.pedido-proveedor-container .fila-seleccionada {
-  background: #dcebd5;
-}
-
-.pedido-proveedor-container .fila-seleccionada:hover {
-  background: #dcebd5;
-}
-
-.pedido-proveedor-container .sin-registros {
-  margin: 10px 0 0;
-  padding: 12px;
-  text-align: center;
+.pedido-listado table {
+  width: 100%;
+  border-collapse: collapse;
   font-size: 12px;
-  color: #777;
-  background: #fafafa;
-  border-radius: 5px;
 }
 
-/* =========================
-   ESTADOS
-========================= */
+.pedido-listado th,
+.pedido-listado td {
+  padding: 7px 9px;
+  border: 1px solid #e0e0e0;
+  text-align: left;
+  white-space: nowrap;
+}
 
-.pedido-proveedor-container .estado-registrado,
-.pedido-proveedor-container .estado-enviado,
-.pedido-proveedor-container .estado-recibido,
-.pedido-proveedor-container .estado-cancelado {
+.pedido-listado th {
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-weight: 700;
+}
+
+.pedido-listado tbody tr {
+  cursor: pointer;
+  background-color: white;
+  transition: background-color 0.12s ease;
+}
+
+.pedido-listado tbody tr:hover {
+  background-color: #f1f6ee;
+}
+
+.pedido-listado .fila-seleccionada,
+.pedido-listado .fila-seleccionada td {
+  background-color: #dcebd5 !important;
+}
+
+/* ESTADOS DE ETIQUETA EN TABLA */
+.estado-registrado,
+.estado-enviado,
+.estado-recibido,
+.estado-cancelado {
   display: inline-block;
-  padding: 3px 7px;
+  padding: 3px 8px;
   border-radius: 4px;
   font-size: 11px;
-  font-weight: 600;
-  background: #edf6e8;
-  color: #31502b;
+  font-weight: 700;
 }
 
-.pedido-proveedor-container .estado-cancelado {
-  background: #f1dddd;
-  color: #a33a3a;
+.estado-registrado { background: #e3f2fd; color: #1565c0; }
+.estado-enviado { background: #fff3e0; color: #e65100; }
+.estado-recibido { background: #e8f5e9; color: #2e7d32; }
+.estado-cancelado { background: #ffebee; color: #c62828; }
+
+.sin-registros {
+  margin: 10px 0 0;
+  padding: 15px;
+  text-align: center;
+  font-size: 12px;
+  color: #666;
+  border: 1px dashed #bbb;
+  border-radius: 5px;
 }
 
-/* =========================
+/* =========================================================
    RESPONSIVE
-========================= */
+========================================================= */
 
-@media (max-width: 850px) {
-
-  .pedido-proveedor-container .filtros-tabla {
-    grid-template-columns: 1fr 1fr;
+@media (max-width: 750px) {
+  .form-grid,
+  .detalle-form,
+  .filtros-tabla {
+    grid-template-columns: 1fr;
   }
 
-  .pedido-proveedor-container .filtro-acciones {
-    grid-column: 1 / -1;
-  }
-
-  .pedido-proveedor-container .filtro-acciones button {
-    width: 100%;
-  }
-}
-
-@media (max-width: 700px) {
-
-  .pedido-proveedor-container {
-    width: 95%;
-    margin: 8px auto;
+  .form-group-full {
+    grid-column: span 1;
   }
 
   .pedido-proveedor-container .form-header {
     grid-template-columns: 1fr;
   }
-
-  .pedido-proveedor-container .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .pedido-proveedor-container .form-group-full {
-    grid-column: auto;
-  }
-
-  .pedido-proveedor-container .detalle-form {
-    grid-template-columns: 1fr;
-  }
-
-  .pedido-proveedor-container .filtros-tabla {
-    grid-template-columns: 1fr;
-  }
-
-  .pedido-proveedor-container .filtro-acciones {
-    grid-column: auto;
-  }
-
-  .pedido-proveedor-container .botones-navegacion,
-  .pedido-proveedor-container .botones-operacion {
-    flex-direction: column;
-  }
-
-  .pedido-proveedor-container .botones-navegacion button,
-  .pedido-proveedor-container .botones-operacion button,
-  .pedido-proveedor-container .detalle-boton button {
-    width: 100%;
-  }
-
-  .pedido-proveedor-container .tabla-container table {
-    min-width: 850px;
-  }
 }
 
-/* =========================
+/* =========================================================
    IMPRESIÓN
-========================= */
+========================================================= */
 
 @media print {
-
-  .pedido-proveedor-container {
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    box-shadow: none;
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
+
+  @page { size: A4 portrait; margin: 15mm; }
 
   .pedido-proveedor-container .form-header,
-  .pedido-proveedor-container .pedido-proveedor-formulario,
-  .pedido-proveedor-container .botones-navegacion,
-  .pedido-proveedor-container .botones-operacion,
-  .pedido-proveedor-container .filtros-tabla,
-  .pedido-proveedor-container .resumen-filtros,
-  .pedido-proveedor-container .detalle-boton {
-    display: none;
+  .pedido-proveedor-formulario,
+  .botones-navegacion,
+  .botones-operacion,
+  .filtros-tabla {
+    display: none !important;
   }
 
-  .pedido-proveedor-container .pedido-listado {
-    margin-top: 0;
-    padding: 0;
-    border: none;
-    box-shadow: none;
+  .pedido-listado {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 
-  .pedido-proveedor-container .pedido-listado h3 {
+  .pedido-listado h3 {
     text-align: center;
-    font-size: 18px;
-    color: #333;
-  }
-
-  .pedido-proveedor-container .pedido-listado > p {
-    display: none;
-  }
-
-  .pedido-proveedor-container .tabla-container {
-    margin-top: 0;
-    padding: 0;
-    border: none;
-    box-shadow: none;
-    overflow: visible;
-  }
-
-  .pedido-proveedor-container .tabla-container table {
-    min-width: 0;
-  }
-
-  .pedido-proveedor-container th {
-    background: #c5e0b3 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
-  .pedido-proveedor-container tbody tr:hover {
-    background: transparent;
+    background-color: #c5e0b3;
+    padding: 8px;
+    border: 1px solid #9fbd91;
+    border-radius: 4px;
   }
 }

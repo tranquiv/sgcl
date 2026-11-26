@@ -1,6 +1,6 @@
-/* =========================
+/* =========================================================
    CONTENEDOR PRINCIPAL
-   ========================= */
+========================================================= */
 
 .rol-container {
   width: 95%;
@@ -11,417 +11,557 @@
   border-radius: 10px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
   font-family: "Segoe UI", Arial, sans-serif;
+  color: #333;
+  box-sizing: border-box;
 }
 
-
-/* =========================
+/* =========================================================
    ENCABEZADO
-   ========================= */
+========================================================= */
 
 .rol-container .form-header {
   display: grid;
   grid-template-columns: 2fr 1.5fr 1fr 1fr;
-  gap: 10px;
-  background: #C5E0B3;
-  padding: 12px 15px;
-  border-radius: 8px;
-  margin-bottom: 15px;
+  gap: 8px;
+  background-color: #c5e0b3;
+  padding: 8px;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid #a9c99a;
+  margin-bottom: 10px;
 }
 
 .rol-container .form-header div {
-  border-right: 1px solid #999;
-  padding-right: 8px;
-}
-
-.rol-container .form-header div:last-child {
-  border-right: none;
+  background-color: white;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 1px solid #d8d8d8;
 }
 
 .rol-container .form-header strong {
+  display: block;
+  font-size: 11px;
+  margin-bottom: 2px;
   color: #333;
-  font-size: 14px;
 }
 
 .rol-container .form-header p {
-  margin: 4px 0 0;
-  color: #444;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12px;
+  color: #555;
 }
 
-
-/* =========================
+/* =========================================================
    FORMULARIO
-   ========================= */
+========================================================= */
 
 .rol-formulario {
-  padding: 5px 10px;
+  padding: 13px 22px 10px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background-color: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
 }
 
 .rol-formulario h2 {
-  margin: 5px 0 12px;
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 19px;
   color: #333;
-  font-size: 20px;
 }
 
-.rol-formulario form {
+/* CAMPOS GRID */
+.campos-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
 }
 
-.rol-container .campo {
+.rol-formulario .campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rol-formulario .campo-ancho {
+  grid-column: span 2;
+}
+
+.rol-formulario .campo label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rol-formulario .campo input,
+.rol-formulario .campo select,
+.rol-formulario .campo textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 13px;
+  background-color: white;
+  color: #333;
+  transition: border-color 0.15s ease,
+              box-shadow 0.15s ease,
+              background-color 0.15s ease;
+}
+
+.rol-formulario .campo textarea {
+  resize: vertical;
+  min-height: 70px;
+}
+
+.rol-formulario .campo input:focus,
+.rol-formulario .campo select:focus,
+.rol-formulario .campo textarea:focus {
+  outline: none;
+  border-color: #8eb67c;
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
+}
+
+.rol-formulario .campo input:disabled,
+.rol-formulario .campo select:disabled,
+.rol-formulario .campo textarea:disabled {
+  background-color: #f2f2f2;
+  color: #777;
+  border-color: #ddd;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   VALIDACIONES
+========================================================= */
+
+.campo-error {
+  border: 1px solid #d9534f !important;
+  background-color: #fff5f5 !important;
+}
+
+.campo-error:focus {
+  outline: none;
+  border-color: #d9534f !important;
+  box-shadow: 0 0 0 2px rgba(217, 83, 79, 0.15) !important;
+}
+
+.mensaje {
+  margin-top: 3px;
+  color: #777;
+  font-size: 11px;
+}
+
+.mensaje-error,
+.error {
+  margin-top: 3px;
+  color: #d9534f;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.contador {
+  align-self: flex-end;
+  color: #777;
+  font-size: 11px;
+  text-align: right;
+}
+
+/* =========================================================
+   BOTONES DE NAVEGACIÓN
+========================================================= */
+
+.botones-navegacion {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 8px;
+  margin: 10px 0;
+  background-color: #f5f6f4;
+  border: 1px solid #ddd;
+}
+
+.botones-navegacion button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  min-width: 62px;
+  border: 1px solid #c4c4c4;
+  background-color: white;
+  color: #444;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.botones-navegacion button:hover:not(:disabled) {
+  background-color: #e8f0e3;
+  border-color: #a9c99a;
+  color: #3f6034;
+}
+
+.botones-navegacion button:disabled {
+  background-color: #eeeeee;
+  color: #aaa;
+  border-color: #ddd;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   BOTONES DE OPERACIÓN
+========================================================= */
+
+.botones-operacion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+  margin: 10px 0 15px;
+  background-color: #fafafa;
+  border: 1px solid #ddd;
+}
+
+.botones-operacion button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid #abc795;
+  border-radius: 5px;
+  cursor: pointer;
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: all 0.15s ease;
+}
+
+.botones-operacion button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.botones-operacion button:hover:not(:disabled) {
+  background-color: #b4d39f;
+  border-color: #8eb67c;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+}
+
+.botones-operacion button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.botones-operacion button:disabled {
+  background-color: #e4e4e4;
+  border-color: #d2d2d2;
+  color: #999;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* BOTÓN SALIR */
+.botones-operacion .btn-salir {
+  background-color: #777 !important;
+  border-color: #666 !important;
+  color: white !important;
+}
+
+.botones-operacion .btn-salir:hover:not(:disabled) {
+  background-color: #666 !important;
+  border-color: #555 !important;
+}
+
+/* =========================================================
+   LISTADO Y FILTROS
+========================================================= */
+
+.rol-listado {
+  background-color: white;
+  margin-top: 15px;
+  padding: 13px;
+  border-radius: 7px;
+  border: 1px solid #ddd;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.07);
+}
+
+.listado-header {
+  margin-bottom: 8px;
+}
+
+.listado-header h2 {
+  margin: 0;
+  font-size: 18px;
+  color: #333;
+}
+
+.descripcion-listado {
+  margin: 4px 0 10px;
+  color: #666;
+  font-size: 12px;
+}
+
+/* BARRA DE FILTROS */
+.filtros-tabla {
+  display: grid;
+  grid-template-columns: 2fr auto;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eee;
+}
+
+.filtro-grupo {
   display: flex;
   flex-direction: column;
 }
 
-.rol-container .campo label {
-  font-weight: bold;
-  margin-bottom: 4px;
-  color: #333;
-  font-size: 14px;
+.filtro-grupo label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #666;
+  margin-bottom: 3px;
 }
 
-.rol-container .campo input,
-.rol-container .campo textarea,
-.rol-container .campo select {
-  padding: 8px 10px;
-  border: 1px solid #aaa;
+.filtro-grupo input {
+  padding: 7px 9px;
+  border: 1px solid #bbb;
   border-radius: 5px;
-  font-size: 14px;
-  font-family: inherit;
-  background: white;
-  transition: 0.2s;
-  box-sizing: border-box;
-}
-
-.rol-container .campo input:focus,
-.rol-container .campo textarea:focus,
-.rol-container .campo select:focus {
+  font-size: 12px;
   outline: none;
-  border-color: #9bbb59;
-  box-shadow: 0 0 0 2px rgba(155, 187, 89, 0.15);
+  transition: all 0.15s ease;
 }
 
-.rol-container .campo textarea {
-  resize: vertical;
-  min-height: 75px;
+.filtro-grupo input:focus {
+  border-color: #8eb67c;
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
 }
 
-
-/* =========================
-   CAMPOS DESHABILITADOS
-   ========================= */
-
-.rol-container .campo input:disabled,
-.rol-container .campo textarea:disabled,
-.rol-container .campo select:disabled {
-  background: #f2f2f2;
-  color: #777;
-  cursor: not-allowed;
-  border-color: #d0d0d0;
-}
-
-
-/* =========================
-   CAMPO DE ANCHO COMPLETO
-   ========================= */
-
-.rol-container .campo-ancho {
-  grid-column: span 2;
-}
-
-
-/* =========================
-   MENSAJES
-   ========================= */
-
-.rol-container .mensaje {
-  color: #777;
-  margin-top: 3px;
-  font-size: 12px;
-}
-
-.rol-container .error {
-  color: #c62828;
-  font-weight: bold;
-  margin-top: 3px;
-  font-size: 12px;
-}
-
-.rol-container .contador {
-  color: #777;
-  text-align: right;
-  margin-top: 3px;
-  font-size: 12px;
-}
-
-
-/* =========================
-   CAMPO CON ERROR
-   ========================= */
-
-.rol-container .campo-error {
-  border-color: #dc3545 !important;
-  background: #fff5f5 !important;
-}
-
-
-/* =========================
-   BOTONES DE NAVEGACIÓN
-   ========================= */
-
-.rol-container .botones-navegacion,
-.rol-container .botones-operacion {
+.filtro-acciones {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 15px;
+  align-items: flex-end;
 }
 
-.rol-container button {
-  padding: 8px 14px;
-  border: none;
+.filtro-acciones button {
+  padding: 7px 12px;
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
   border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
-  background: #C5E0B3;
+  transition: all 0.15s ease;
+  width: 100%;
+}
+
+.filtro-acciones button:hover {
+  background-color: #e2e8f0;
+}
+
+.rol-listado .lista-vacia {
+  padding: 15px;
+  text-align: center;
+  border: 1px dashed #bbb;
+  border-radius: 5px;
+  color: #666;
+}
+
+.rol-listado .lista-vacia p {
+  margin: 0 0 4px;
   font-weight: bold;
-  font-size: 13px;
-  transition: 0.2s;
 }
 
-.rol-container button:hover {
-  opacity: 0.8;
-  transform: translateY(-1px);
+.rol-listado .lista-vacia small {
+  font-size: 12px;
 }
 
-
-/* =========================
-   BOTONES DESHABILITADOS
-   ========================= */
-
-.rol-container button:disabled {
-  background: #e0e0e0;
-  color: #999;
-  cursor: not-allowed;
-  opacity: 1;
-  transform: none;
-}
-
-
-/* =========================
-   BOTÓN VOLVER
-   ========================= */
-
-.rol-container .btn-salir {
-  background: #d88;
-  color: #333;
-}
-
-.rol-container .btn-salir:hover {
-  background: #c77;
-}
-
-
-/* =========================
-   LISTADO
-   ========================= */
-
-.rol-listado {
-  margin-top: 20px;
+/* TABLA */
+.tabla-contenedor {
+  width: 100%;
   overflow-x: auto;
 }
-
-
-/* =========================
-   ENCABEZADO DEL LISTADO
-   ========================= */
-
-.rol-listado .listado-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.rol-listado .listado-header h2 {
-  margin: 0;
-  color: #333;
-  font-size: 19px;
-}
-
-.rol-listado .listado-header p {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: #777;
-}
-
-
-/* =========================
-   BOTÓN IMPRIMIR
-   ========================= */
-
-.rol-listado .listado-header button {
-  padding: 7px 12px;
-}
-
-
-/* =========================
-   TABLA
-   ========================= */
 
 .rol-listado table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  border-spacing: 0;
+  font-size: 12px;
+  border: 1px solid #d5d5d5;
 }
 
 .rol-listado th,
 .rol-listado td {
-  padding: 8px 10px;
-  border: 1px solid #ccc;
+  padding: 7px 9px;
+  border: 1px solid #e0e0e0;
   text-align: left;
+  white-space: nowrap;
+  font-size: 12px;
 }
 
 .rol-listado th {
-  background: #C5E0B3;
-  color: #333;
+  background-color: #c5e0b3;
+  color: #30462a;
+  font-weight: 700;
 }
-
-
-/* =========================
-   FILAS SELECCIONABLES
-   ========================= */
 
 .rol-listado tbody tr {
   cursor: pointer;
-  transition: 0.15s;
+  background-color: white;
+  transition: background-color 0.12s ease;
 }
 
 .rol-listado tbody tr:hover {
-  background: #f1f1f1;
+  background-color: #f1f6ee;
 }
 
-
-/* =========================
-   FILA SELECCIONADA
-   ========================= */
-
-.rol-listado .fila-seleccionada {
-  background: #e2efd9;
-  font-weight: 500;
+.rol-listado .fila-seleccionada,
+.rol-listado .fila-seleccionada td {
+  background-color: #dcebd5 !important;
 }
 
-.rol-listado .fila-seleccionada:hover {
-  background: #d9eacb;
-}
-
-
-/* =========================
-   MENSAJE SIN REGISTROS
-   ========================= */
-
-.rol-listado > p {
-  padding: 15px;
-  text-align: center;
-  color: #777;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: #fafafa;
-}
-
-
-/* =========================
-   IMPRESIÓN
-   ========================= */
-
-@media print {
-
-  .rol-container {
-    width: 100%;
-    max-width: none;
-    margin: 0;
-    padding: 10px;
-    box-shadow: none;
-  }
-
-  .botones-navegacion,
-  .botones-operacion,
-  .listado-header button {
-    display: none;
-  }
-
-  .rol-formulario {
-    display: none;
-  }
-
-  .rol-listado {
-    margin-top: 10px;
-  }
-
-  .rol-listado table {
-    font-size: 12px;
-  }
-}
-
-
-/* =========================
+/* =========================================================
    RESPONSIVE
-   ========================= */
+========================================================= */
 
-@media (max-width: 800px) {
+@media (max-width: 700px) {
+  .rol-container {
+    width: 98%;
+    margin: 6px auto;
+    padding: 10px;
+  }
 
   .rol-container .form-header {
     grid-template-columns: 1fr;
   }
 
-  .rol-container .form-header div {
-    border-right: none;
-    border-bottom: 1px solid #999;
-    padding-bottom: 7px;
-  }
-
-  .rol-container .form-header div:last-child {
-    border-bottom: none;
-  }
-
-  .rol-formulario form {
+  .campos-grid {
     grid-template-columns: 1fr;
+    gap: 10px;
   }
 
-  .rol-container .campo-ancho {
+  .rol-formulario .campo-ancho {
     grid-column: span 1;
   }
 
-  .rol-listado .listado-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-
-/* =========================
-   MÓVIL
-   ========================= */
-
-@media (max-width: 500px) {
-
-  .rol-container {
-    width: 95%;
+  .rol-formulario,
+  .rol-listado {
     padding: 12px;
   }
 
-  .rol-formulario {
-    padding: 5px;
+  .filtros-tabla {
+    grid-template-columns: 1fr;
   }
 
-  .rol-container .botones-navegacion,
-  .rol-container .botones-operacion {
-    flex-direction: column;
+  .botones-navegacion,
+  .botones-operacion {
+    flex-wrap: wrap;
   }
 
-  .rol-container button {
-    width: 100%;
+  .botones-operacion button {
+    flex: 1;
+    min-width: 100px;
+  }
+}
+
+/* =========================================================
+   IMPRESIÓN (Reporte de Roles)
+========================================================= */
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  @page {
+    size: A4;
+    margin: 18mm;
+  }
+
+  body {
+    background: white !important;
+    font-family: "Segoe UI", Arial, sans-serif !important;
+    color: #222 !important;
+  }
+
+  .rol-container {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .rol-container .form-header,
+  .rol-formulario,
+  .botones-navegacion,
+  .botones-operacion,
+  .filtros-tabla,
+  .descripcion-listado {
+    display: none !important;
+  }
+
+  .rol-listado {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  .listado-header h2 {
+    margin: 0 0 6px !important;
+    padding: 10px 0 !important;
+    text-align: center !important;
+    background-color: #c5e0b3 !important;
+    color: #222 !important;
+    border: 1px solid #9fbd91 !important;
+    border-radius: 6px !important;
+    font-size: 20px !important;
+    font-weight: 700 !important;
+  }
+
+  .tabla-contenedor {
+    overflow: visible !important;
+  }
+
+  .rol-listado table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 11px !important;
+    border: 1px solid #8fae80 !important;
+  }
+
+  .rol-listado th,
+  .rol-listado td {
+    border: 1px solid #bdbdbd !important;
+    padding: 6px !important;
+    font-size: 11px !important;
+  }
+
+  .rol-listado th {
+    background-color: #c5e0b3 !important;
+    color: #30462a !important;
+    text-align: center !important;
+  }
+
+  .rol-listado .fila-seleccionada,
+  .rol-listado .fila-seleccionada td {
+    background-color: white !important;
+    color: #333 !important;
+    font-weight: normal !important;
+  }
+
+  .rol-listado table,
+  .rol-listado tr {
+    page-break-inside: avoid !important;
   }
 }
