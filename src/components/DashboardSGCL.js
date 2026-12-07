@@ -1,10 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import "./DashboardSGCL.css";
 
-/**
- * Parsea fechas en formatos habituales del SGCL ("DD/MM/YYYY HH:mm:ss",
- * "DD/MM/YYYY" o ISO "YYYY-MM-DD") para agrupar la actividad real.
- */
 function parsearFechaDashboard(fechaStr) {
   if (!fechaStr || typeof fechaStr !== "string") return null;
   const limpia = fechaStr.trim();
@@ -27,11 +23,20 @@ function parsearFechaDashboard(fechaStr) {
   return Number.isNaN(fechaIso.getTime()) ? null : fechaIso;
 }
 
-/**
- * Componente DashboardSGCL para el Sistema de Gestión Ciclo Librería (SGCL).
- * Actúa como marco lateral persistente para todos los módulos y muestra el
- * panel principal de indicadores, actividad y operación cuando no hay submódulo activo.
- */
+function obtenerIniciales(nombreTexto, fallback = "SG") {
+  const partes = String(nombreTexto || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (partes.length >= 2) {
+    return `${partes[0][0]}${partes[1][0]}`.toUpperCase();
+  }
+  if (partes.length === 1 && partes[0].length >= 2) {
+    return partes[0].slice(0, 2).toUpperCase();
+  }
+  return fallback;
+}
+
 function DashboardSGCL({
   onSeleccionarModulo,
   vistaActiva = "menu",
@@ -39,26 +44,71 @@ function DashboardSGCL({
   productos = [],
   ventas = [],
   compras = [],
-  pedidosCliente = [],
-  empleados = [],
+  usuarios = [],
+  usuarioActual = null,
   children,
 }) {
   const [seccionActiva, setSeccionActiva] = useState("dashboard");
   const [periodo, setPeriodo] = useState("semanal");
+  const [ahora, setAhora] = useState(() => new Date());
+  const [indiceUsuarioActivo, setIndiceUsuarioActivo] = useState(0);
 
-  // Sincroniza el ítem resaltado en el menú lateral con la vista activa de App.js
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setAhora(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const usuarioActivo = useMemo(() => {
+    if (usuarioActual) return usuarioActual;
+    if (Array.isArray(usuarios) && usuarios.length > 0) {
+      return usuarios[indiceUsuarioActivo] || usuarios[0];
+    }
+    return {
+      nombre: "Operador SGCL",
+      rol: "Dueño / Cajero",
+    };
+  }, [usuarioActual, usuarios, indiceUsuarioActivo]);
+
+  const nombreUsuarioActivo = `${usuarioActivo?.nombre || "Usuario"} ${
+    usuarioActivo?.apellido || ""
+  }`.trim();
+  const rolUsuarioActivo = usuarioActivo?.rol || "Usuario";
+  const inicialesUsuarioActivo = obtenerIniciales(nombreUsuarioActivo);
+
+  const fechaFormateada = useMemo(
+    () =>
+      ahora.toLocaleDateString("es-PY", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    [ahora]
+  );
+
+  const horaFormateada = useMemo(
+    () =>
+      ahora.toLocaleTimeString("es-PY", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }),
+    [ahora]
+  );
+
   const seccionResaltada =
     vistaActiva === "menu"
       ? seccionActiva
       : vistaActiva === "pedidosVentas" ||
         vistaActiva === "ventasCaja" ||
-        vistaActiva === "ventas" ||
-        vistaActiva === "pedidosCliente"
-      ? "pedidosVentas"
-      : vistaActiva === "clientesProveedores"
+        vistaActiva === "ventas"
+      ? "ventasCaja"
+      : vistaActiva === "clientesProveedores" || vistaActiva === "clientes"
       ? "clientes"
-      : vistaActiva === "gestionInformativa"
-      ? "informativa"
+      : vistaActiva === "ajustes"
+      ? "ajustes"
       : vistaActiva;
 
   const formatoGs = (valor) =>
@@ -67,17 +117,8 @@ function DashboardSGCL({
       maximumFractionDigits: 2,
     });
 
-  // Indicadores reales desde las props del sistema
   const totalClientes = clientes.length;
   const totalProductos = productos.length;
-  const pedidosPendientesCount = useMemo(
-    () =>
-      pedidosCliente.filter((p) => {
-        const est = String(p.estado || "REGISTRADO").toUpperCase();
-        return est === "REGISTRADO" || est === "PARCIAL";
-      }).length,
-    [pedidosCliente]
-  );
 
   const ventasVigentes = useMemo(
     () =>
@@ -88,13 +129,16 @@ function DashboardSGCL({
   );
 
   const montoTotalVentas = useMemo(
-    () => ventasVigentes.reduce((acc, v) => acc + Number(v.totalVenta || 0), 0),
+    () =>
+      ventasVigentes.reduce(
+        (acc, v) => acc + Number(v.totalVenta ?? v.total ?? 0),
+        0
+      ),
     [ventasVigentes]
   );
 
   const totalVentasCount = ventasVigentes.length;
 
-  // Serie real de actividad por día de semana o semestre
   const actividadDashboard = useMemo(() => {
     const base =
       periodo === "semanal"
@@ -116,8 +160,8 @@ function DashboardSGCL({
           ];
 
     ventasVigentes.forEach((v) => {
-      const fecha = parsearFechaDashboard(v.fechaVenta);
-      const monto = Number(v.totalVenta || 0);
+      const fecha = parsearFechaDashboard(v.fechaVenta ?? v.fecha_venta);
+      const monto = Number(v.totalVenta ?? v.total ?? 0);
 
       if (periodo === "semanal") {
         const diaIdx = fecha ? fecha.getDay() : 0;
@@ -139,7 +183,10 @@ function DashboardSGCL({
       ...b,
       pctMonto:
         maxMonto > 0
-          ? Math.max(b.monto > 0 ? 12 : 0, Math.round((b.monto / maxMonto) * 100))
+          ? Math.max(
+              b.monto > 0 ? 12 : 0,
+              Math.round((b.monto / maxMonto) * 100)
+            )
           : 0,
       pctComprobantes:
         maxComprobantes > 0
@@ -158,40 +205,24 @@ function DashboardSGCL({
     };
   }, [ventasVigentes, periodo]);
 
-  const filasResumen =
-    empleados.length > 0
-      ? empleados.slice(0, 4).map((emp, idx) => ({
-          nombre: `${emp.nombre || "Empleado"} ${emp.apellido || ""}`.trim(),
-          rol: emp.rol || emp.cargo || "Vendedor",
-          estado: emp.estado === "No" ? "Inactivo" : "Activo",
-          iniciales: (emp.nombre || "E").slice(0, 2).toUpperCase() + idx,
-        }))
-      : [
-          {
-            nombre: "Francisco Isoler Ocampos",
-            rol: "Administración",
-            estado: "Activo",
-            iniciales: "FI",
-          },
-          {
-            nombre: "Camila Benítez",
-            rol: "Ventas y Caja",
-            estado: "Activo",
-            iniciales: "CB",
-          },
-          {
-            nombre: "Marcos Duarte",
-            rol: "Inventario y Compras",
-            estado: "Activo",
-            iniciales: "MD",
-          },
-          {
-            nombre: "Lucía Paredes",
-            rol: "Atención al Cliente",
-            estado: "Inactivo",
-            iniciales: "LP",
-          },
-        ];
+  const filasUsuarios = useMemo(
+    () =>
+      usuarios.map((usr, idx) => {
+        const nombreCompleto = `${usr.nombre || "Usuario"} ${
+          usr.apellido || ""
+        }`.trim();
+        return {
+          nombre: nombreCompleto,
+          rol: usr.rol || "Usuario",
+          estado:
+            usr.estado === "No" || usr.estado === "Inactivo"
+              ? "Inactivo"
+              : "Activo",
+          iniciales: obtenerIniciales(nombreCompleto, `U${idx + 1}`),
+        };
+      }),
+    [usuarios]
+  );
 
   const irModulo = (idSeccion, claveApp) => {
     setSeccionActiva(idSeccion);
@@ -212,7 +243,9 @@ function DashboardSGCL({
         <nav className="sgcl-nav">
           <button
             type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "dashboard" ? "activa" : ""}`}
+            className={`sgcl-nav-item ${
+              seccionResaltada === "dashboard" ? "activa" : ""
+            }`}
             onClick={() => irModulo("dashboard", "menu")}
           >
             <span className="material-symbols-outlined">dashboard</span>
@@ -221,25 +254,20 @@ function DashboardSGCL({
 
           <button
             type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "informativa" ? "activa" : ""}`}
-            onClick={() => irModulo("informativa", "gestionInformativa")}
-          >
-            <span className="material-symbols-outlined">analytics</span>
-            <span>Gestión Informativa</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "pedidosVentas" ? "activa" : ""}`}
-            onClick={() => irModulo("pedidosVentas", "pedidosVentas")}
+            className={`sgcl-nav-item ${
+              seccionResaltada === "ventasCaja" ? "activa" : ""
+            }`}
+            onClick={() => irModulo("ventasCaja", "ventasCaja")}
           >
             <span className="material-symbols-outlined">point_of_sale</span>
-            <span>Pedidos y Ventas</span>
+            <span>Ventas</span>
           </button>
 
           <button
             type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "productos" ? "activa" : ""}`}
+            className={`sgcl-nav-item ${
+              seccionResaltada === "productos" ? "activa" : ""
+            }`}
             onClick={() => irModulo("productos", "productos")}
           >
             <span className="material-symbols-outlined">inventory_2</span>
@@ -248,7 +276,9 @@ function DashboardSGCL({
 
           <button
             type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "inventario" ? "activa" : ""}`}
+            className={`sgcl-nav-item ${
+              seccionResaltada === "inventario" ? "activa" : ""
+            }`}
             onClick={() => irModulo("inventario", "inventario")}
           >
             <span className="material-symbols-outlined">inventory</span>
@@ -257,47 +287,35 @@ function DashboardSGCL({
 
           <button
             type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "clientes" ? "activa" : ""}`}
-            onClick={() => irModulo("clientes", "clientesProveedores")}
-          >
-            <span className="material-symbols-outlined">handshake</span>
-            <span>Clientes y Proveedores</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "compras" ? "activa" : ""}`}
-            onClick={() => irModulo("compras", "compras")}
-          >
-            <span className="material-symbols-outlined">shopping_cart</span>
-            <span>Compras</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "empresa" ? "activa" : ""}`}
-            onClick={() => irModulo("empresa", "empresa")}
-          >
-            <span className="material-symbols-outlined">business</span>
-            <span>Empresa</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "roles" ? "activa" : ""}`}
-            onClick={() => irModulo("roles", "roles")}
+            className={`sgcl-nav-item ${
+              seccionResaltada === "clientes" ? "activa" : ""
+            }`}
+            onClick={() => irModulo("clientes", "clientes")}
           >
             <span className="material-symbols-outlined">group</span>
-            <span>Roles y Empleados</span>
+            <span>Clientes</span>
           </button>
 
           <button
             type="button"
-            className={`sgcl-nav-item ${seccionResaltada === "localizacion" ? "activa" : ""}`}
-            onClick={() => irModulo("localizacion", "localizacion")}
+            className={`sgcl-nav-item ${
+              seccionResaltada === "reposicion" ? "activa" : ""
+            }`}
+            onClick={() => irModulo("reposicion", "reposicion")}
           >
-            <span className="material-symbols-outlined">location_on</span>
-            <span>Localización</span>
+            <span className="material-symbols-outlined">add_box</span>
+            <span>Reposición</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sgcl-nav-item ${
+              seccionResaltada === "ajustes" ? "activa" : ""
+            }`}
+            onClick={() => irModulo("ajustes", "ajustes")}
+          >
+            <span className="material-symbols-outlined">settings</span>
+            <span>Ajustes</span>
           </button>
         </nav>
 
@@ -309,8 +327,44 @@ function DashboardSGCL({
 
       {/* CONTENIDO PRINCIPAL (PANEL DERECHO) */}
       <div className="sgcl-content">
+        {/* PANEL SUPERIOR FIJO CON FECHA, HORA Y USUARIO */}
+        <div className="sgcl-fixed-header">
+          <div className="sgcl-fixed-left">
+            <span className="material-symbols-outlined">storefront</span>
+            <span>SGCL · Librería</span>
+          </div>
+
+          <div className="sgcl-fixed-datetime">
+            <span className="sgcl-fixed-fecha">{fechaFormateada}</span>
+            <span className="sgcl-fixed-sep">•</span>
+            <strong className="sgcl-fixed-hora">{horaFormateada}</strong>
+          </div>
+
+          <div className="sgcl-fixed-user">
+            {Array.isArray(usuarios) && usuarios.length > 1 && !usuarioActual && (
+              <select
+                aria-label="Cambiar usuario activo"
+                className="sgcl-user-switch"
+                value={indiceUsuarioActivo}
+                onChange={(e) => setIndiceUsuarioActivo(Number(e.target.value))}
+              >
+                {usuarios.map((u, idx) => (
+                  <option key={u.idUsuario ?? u.usuario ?? idx} value={idx}>
+                    {u.nombre}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="sgcl-user-meta">
+              <strong className="sgcl-user-name">{nombreUsuarioActivo}</strong>
+              <span className="sgcl-user-role">{rolUsuarioActivo}</span>
+            </div>
+            <span className="sgcl-user-avatar">{inicialesUsuarioActivo}</span>
+          </div>
+        </div>
+
         {children ? (
-          children
+          <div className="sgcl-module-body">{children}</div>
         ) : (
           <>
             {/* TOPBAR */}
@@ -326,26 +380,25 @@ function DashboardSGCL({
                 <button
                   type="button"
                   className="sgcl-btn-verde"
-                  onClick={() => irModulo("informativa", "gestionInformativa")}
+                  onClick={() => irModulo("ventasCaja", "ventasCaja")}
                 >
-                  <span className="material-symbols-outlined">analytics</span>
-                  <span>Gestión Informativa</span>
+                  <span className="material-symbols-outlined">point_of_sale</span>
+                  <span>Ventas y Caja</span>
                 </button>
                 <button
                   type="button"
                   className="sgcl-btn-verde"
-                  onClick={() => irModulo("pedidosVentas", "pedidosVentas")}
+                  onClick={() => irModulo("compras", "compras")}
                 >
-                  <span className="material-symbols-outlined">point_of_sale</span>
-                  <span>Pedidos y Ventas</span>
+                  <span className="material-symbols-outlined">
+                    shopping_cart
+                  </span>
+                  <span>Nueva Compra</span>
                 </button>
-                <div className="sgcl-avatar" title="Administrador SGCL">
-                  LC
-                </div>
               </div>
             </header>
 
-            {/* TARJETAS KPI CON VERDE SGCL */}
+            {/* TARJETAS KPI */}
             <section className="sgcl-kpi-row">
               <article className="sgcl-kpi-card">
                 <div className="sgcl-kpi-header">
@@ -369,13 +422,13 @@ function DashboardSGCL({
 
               <article className="sgcl-kpi-card">
                 <div className="sgcl-kpi-header">
-                  <span>Pedidos de Clientes</span>
+                  <span>Compras Registradas</span>
                   <span className="sgcl-kpi-badge positivo">
-                    {pedidosPendientesCount} pendientes
+                    {totalProductos} productos
                   </span>
                 </div>
                 <div className="sgcl-kpi-body">
-                  <strong className="sgcl-kpi-num">{pedidosCliente.length}</strong>
+                  <strong className="sgcl-kpi-num">{compras.length}</strong>
                   <svg className="sgcl-sparkline" viewBox="0 0 90 32">
                     <polyline
                       fill="none"
@@ -389,9 +442,9 @@ function DashboardSGCL({
 
               <article className="sgcl-kpi-card">
                 <div className="sgcl-kpi-header">
-                  <span>Productos / Clientes</span>
+                  <span>Clientes Registrados</span>
                   <span className="sgcl-kpi-badge positivo">
-                    {totalProductos} prod. · {compras.length} compras
+                    Catálogo activo
                   </span>
                 </div>
                 <div className="sgcl-kpi-body">
@@ -436,7 +489,9 @@ function DashboardSGCL({
                       <div
                         className="sgcl-bar principal"
                         style={{ height: `${item.pctMonto}%` }}
-                        title={`${item.etiqueta} · Monto: ${formatoGs(item.monto)} Gs. (${item.comprobantes} venta(s))`}
+                        title={`${item.etiqueta} · Monto: ${formatoGs(
+                          item.monto
+                        )} Gs. (${item.comprobantes} venta(s))`}
                       />
                       <div
                         className="sgcl-bar secundario"
@@ -459,13 +514,13 @@ function DashboardSGCL({
               </div>
             </section>
 
-            {/* TABLA INFERIOR DE EQUIPO / RESUMEN */}
+            {/* TABLA INFERIOR DE USUARIOS */}
             <section className="sgcl-panel">
               <div className="sgcl-panel-head">
                 <div>
-                  <h2>Equipo y Operación</h2>
+                  <h2>Usuarios de Acceso</h2>
                   <span className="sgcl-panel-desc">
-                    Estado de usuarios y áreas de la librería
+                    Cuentas habilitadas en la librería
                   </span>
                 </div>
               </div>
@@ -475,31 +530,41 @@ function DashboardSGCL({
                   <thead>
                     <tr>
                       <th>Nombre</th>
-                      <th>Área / Rol</th>
+                      <th>Rol</th>
                       <th>Estado</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filasResumen.map((fila, idx) => (
-                      <tr key={idx}>
-                        <td>
-                          <div className="sgcl-user-cell">
-                            <span className="sgcl-mini-avatar">{fila.iniciales}</span>
-                            <span>{fila.nombre}</span>
-                          </div>
-                        </td>
-                        <td>{fila.rol}</td>
-                        <td>
-                          <span
-                            className={`sgcl-status-pill ${
-                              fila.estado === "Activo" ? "activo" : "inactivo"
-                            }`}
-                          >
-                            {fila.estado}
-                          </span>
-                        </td>
+                    {filasUsuarios.length > 0 ? (
+                      filasUsuarios.map((fila, idx) => (
+                        <tr key={idx}>
+                          <td>
+                            <div className="sgcl-user-cell">
+                              <span className="sgcl-mini-avatar">
+                                {fila.iniciales}
+                              </span>
+                              <span>{fila.nombre}</span>
+                            </div>
+                          </td>
+                          <td>{fila.rol}</td>
+                          <td>
+                            <span
+                              className={`sgcl-status-pill ${
+                                fila.estado === "Activo"
+                                  ? "activo"
+                                  : "inactivo"
+                              }`}
+                            >
+                              {fila.estado}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan="3">No hay usuarios registrados.</td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>

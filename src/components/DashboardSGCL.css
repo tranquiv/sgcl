@@ -399,6 +399,94 @@
   color: #b42318;
 }
 
+.sgcl-fixed-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8e0;
+  box-shadow: 0 2px 8px rgba(24, 39, 20, 0.04);
+}
+
+.sgcl-fixed-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #30462a;
+}
+
+.sgcl-fixed-datetime {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: #374151;
+}
+
+.sgcl-fixed-fecha {
+  text-transform: capitalize;
+}
+
+.sgcl-fixed-hora {
+  color: #30462a;
+  font-variant-numeric: tabular-nums;
+}
+
+.sgcl-fixed-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sgcl-user-switch {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  font-size: 0.82rem;
+}
+
+.sgcl-user-meta {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  line-height: 1.15;
+}
+
+.sgcl-user-name {
+  font-size: 0.88rem;
+  color: #111827;
+}
+
+.sgcl-user-role {
+  font-size: 0.76rem;
+  color: #6b7280;
+  text-transform: capitalize;
+}
+
+.sgcl-user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #4e7a3e;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sgcl-module-body {
+  padding: 16px 24px 28px;
+}
+
 @media (max-width: 900px) {
   .sgcl-dash {
     grid-template-columns: 1fr;
@@ -431,3 +519,4 @@
     overflow: visible !important;
   }
 }
+

@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import "./Categoria.css";
 
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
 function Categoria({
   familias = [],
   categorias = [],
@@ -39,24 +41,16 @@ function Categoria({
   const estadoRef = useRef(null);
   const bloqueandoFocoRef = useRef(false);
 
-  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
-  const [hora] = useState(
-    new Date().toLocaleTimeString("es-PY", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  );
-
   const formularioActivo = modo === "nuevo" || modo === "editar";
 
   // Carga inicial desde la API de Node.js
   useEffect(() => {
     const obtenerCategorias = async () => {
       try {
-        const res = await fetch("http://localhost:5000/api/categorias");
+        const res = await fetch(`${API_URL}/api/categorias`);
         if (res.ok) {
           const data = await res.json();
-          setCategorias(data);
+          setCategorias(Array.isArray(data) ? data : []);
         }
       } catch (err) {
         console.error("Error al obtener categorías:", err);
@@ -68,20 +62,20 @@ function Categoria({
   // =====================================================
   // VALIDACIONES BÁSICAS Y AUXILIARES
   // =====================================================
-
   const codigoExiste = (valor, excluirIndice = -1) => {
     return categorias.some(
       (cat, index) =>
         index !== excluirIndice &&
-        String(cat.codigo || "").toUpperCase().trim() === String(valor || "").toUpperCase().trim()
+        String(cat.codigo || "").toUpperCase().trim() ===
+          String(valor || "").toUpperCase().trim()
     );
   };
 
   const familiaValida = (valor) => {
     return familias.some(
       (f) =>
-        String(f.codigo || "").toUpperCase() === String(valor || "").toUpperCase() &&
-        f.estado === "Sí"
+        String(f.codigo || "").toUpperCase() ===
+          String(valor || "").toUpperCase() && f.estado === "Sí"
     );
   };
 
@@ -98,9 +92,11 @@ function Categoria({
   // =====================================================
   // MANEJADORES DE INPUT Y VALIDACIÓN PASO A PASO
   // =====================================================
-
   const manejarCodigo = (e) => {
-    const valor = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+    const valor = e.target.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10);
     setCodigo(valor);
     setErrores((prev) => ({ ...prev, codigo: "" }));
   };
@@ -132,7 +128,10 @@ function Categoria({
     if (!validarCodigoParaMover()) return false;
 
     if (!nombre.trim()) {
-      setErrores((prev) => ({ ...prev, nombre: "El nombre de la categoría es obligatorio." }));
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre de la categoría es obligatorio.",
+      }));
       enfocarSinChoque(nombreRef);
       return false;
     }
@@ -165,7 +164,6 @@ function Categoria({
   // =====================================================
   // CONTROL DE FOCO E INTERCEPCIÓN DE CLICS
   // =====================================================
-
   const prevenirDesenfoque = (e) => {
     if (!formularioActivo || bloqueandoFocoRef.current) return;
     if (e.target.closest("button, input, select, textarea")) return;
@@ -206,7 +204,6 @@ function Categoria({
   // =====================================================
   // OPERACIONES CRUD Y ACCIONES
   // =====================================================
-
   const limpiarFormulario = () => {
     setCodigo("");
     setNombre("");
@@ -246,7 +243,7 @@ function Categoria({
     };
 
     try {
-      const respuesta = await fetch("http://localhost:5000/api/categorias", {
+      const respuesta = await fetch(`${API_URL}/api/categorias`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(nuevaCategoria),
@@ -255,7 +252,10 @@ function Categoria({
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al registrar la categoría.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al registrar la categoría.",
+          "error"
+        );
         return;
       }
 
@@ -276,7 +276,10 @@ function Categoria({
 
   const cargarCategoria = (indice) => {
     if (formularioActivo) {
-      mostrarMensaje("Debe guardar o deshacer los cambios antes de seleccionar otro registro.", "error");
+      mostrarMensaje(
+        "Debe guardar o deshacer los cambios antes de seleccionar otro registro.",
+        "error"
+      );
       return;
     }
     if (indice < 0 || indice >= categorias.length) return;
@@ -292,14 +295,6 @@ function Categoria({
     setErrores({});
     setModo("consulta");
   };
-
-  const primero = () => categorias.length > 0 && cargarCategoria(0);
-  const anterior = () => indiceActual > 0 && cargarCategoria(indiceActual - 1);
-  const siguiente = () =>
-    indiceActual >= 0 &&
-    indiceActual < categorias.length - 1 &&
-    cargarCategoria(indiceActual + 1);
-  const ultimo = () => categorias.length > 0 && cargarCategoria(categorias.length - 1);
 
   const editar = () => {
     if (indiceActual === -1) {
@@ -330,7 +325,7 @@ function Categoria({
 
     try {
       const respuesta = await fetch(
-        `http://localhost:5000/api/categorias/${codigoOriginal}`,
+        `${API_URL}/api/categorias/${encodeURIComponent(codigoOriginal)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -341,7 +336,10 @@ function Categoria({
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al actualizar la categoría.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al actualizar la categoría.",
+          "error"
+        );
         return;
       }
 
@@ -393,7 +391,9 @@ function Categoria({
 
     try {
       const respuesta = await fetch(
-        `http://localhost:5000/api/categorias/${codigoOriginal}/estado`,
+        `${API_URL}/api/categorias/${encodeURIComponent(
+          codigoOriginal
+        )}/estado`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -404,7 +404,12 @@ function Categoria({
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al cambiar el estado de la categoría.", "error");
+        mostrarMensaje(
+          datos.mensaje ||
+            datos.error ||
+            "Error al cambiar el estado de la categoría.",
+          "error"
+        );
         return;
       }
 
@@ -446,7 +451,8 @@ function Categoria({
 
   const obtenerNombreFamilia = (codigoFamilia) => {
     const famEncontrada = familias.find(
-      (f) => String(f.codigo).toUpperCase() === String(codigoFamilia).toUpperCase()
+      (f) =>
+        String(f.codigo).toUpperCase() === String(codigoFamilia).toUpperCase()
     );
     return famEncontrada
       ? `${famEncontrada.codigo} - ${famEncontrada.nombre}`
@@ -455,26 +461,6 @@ function Categoria({
 
   return (
     <div className="categoria-container" onMouseDown={prevenirDesenfoque}>
-      {/* ENCABEZADO */}
-      <div className="form-header">
-        <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
-        </div>
-        <div>
-          <strong>MÓDULO</strong>
-          <p>Gestión de Productos / Categorías</p>
-        </div>
-        <div>
-          <strong>FECHA</strong>
-          <p>{fecha}</p>
-        </div>
-        <div>
-          <strong>HORA</strong>
-          <p>{hora}</p>
-        </div>
-      </div>
-
       {/* FORMULARIO */}
       <div className="categoria-formulario">
         <h2>Gestión de Categorías</h2>
@@ -493,7 +479,7 @@ function Categoria({
           <div className="campos-grid">
             {/* CÓDIGO */}
             <div className="campo">
-              <label htmlFor="codigo-cat">Código</label>
+              <label htmlFor="codigo-cat">Código *</label>
               <input
                 id="codigo-cat"
                 ref={codigoRef}
@@ -501,7 +487,9 @@ function Categoria({
                 value={codigo}
                 onChange={manejarCodigo}
                 onBlur={validarCodigoParaMover}
-                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, nombreRef)}
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarCodigoParaMover, nombreRef)
+                }
                 placeholder="Ej: CAT001"
                 maxLength={10}
                 disabled={!formularioActivo}
@@ -517,7 +505,7 @@ function Categoria({
 
             {/* NOMBRE */}
             <div className="campo">
-              <label htmlFor="nombre-cat">Nombre</label>
+              <label htmlFor="nombre-cat">Nombre *</label>
               <input
                 id="nombre-cat"
                 ref={nombreRef}
@@ -528,8 +516,12 @@ function Categoria({
                   setErrores((prev) => ({ ...prev, nombre: "" }));
                 }}
                 onBlur={validarNombreParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarCodigoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarNombreParaMover, familiaRef)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarCodigoParaMover)
+                }
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarNombreParaMover, familiaRef)
+                }
                 placeholder="Ej: Cuadernos"
                 maxLength={100}
                 disabled={!formularioActivo}
@@ -545,7 +537,7 @@ function Categoria({
 
             {/* FAMILIA */}
             <div className="campo">
-              <label htmlFor="familia-cat">Familia</label>
+              <label htmlFor="familia-cat">Familia *</label>
               <select
                 id="familia-cat"
                 ref={familiaRef}
@@ -555,8 +547,12 @@ function Categoria({
                   setErrores((prev) => ({ ...prev, familia: "" }));
                 }}
                 onBlur={validarFamiliaParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarNombreParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarFamiliaParaMover, estadoRef)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarNombreParaMover)
+                }
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarFamiliaParaMover, estadoRef)
+                }
                 disabled={!formularioActivo}
                 className={errores.familia ? "campo-error" : ""}
               >
@@ -586,7 +582,9 @@ function Categoria({
                 ref={estadoRef}
                 value={estado}
                 onChange={(e) => setEstado(e.target.value)}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarFamiliaParaMover)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarFamiliaParaMover)
+                }
                 disabled={!formularioActivo}
               >
                 <option value="Sí">Sí (Activo)</option>
@@ -595,30 +593,6 @@ function Categoria({
             </div>
           </div>
         </form>
-      </div>
-
-      {/* NAVEGACIÓN */}
-      <div className="botones-navegacion">
-        <button type="button" onClick={primero} disabled={categorias.length === 0 || indiceActual === 0}>
-          <span className="material-symbols-outlined">first_page</span> Primero
-        </button>
-        <button type="button" onClick={anterior} disabled={indiceActual <= 0}>
-          <span className="material-symbols-outlined">navigate_before</span> Anterior
-        </button>
-        <button
-          type="button"
-          onClick={siguiente}
-          disabled={indiceActual === -1 || indiceActual >= categorias.length - 1}
-        >
-          Siguiente <span className="material-symbols-outlined">navigate_next</span>
-        </button>
-        <button
-          type="button"
-          onClick={ultimo}
-          disabled={categorias.length === 0 || indiceActual === categorias.length - 1}
-        >
-          Último <span className="material-symbols-outlined">last_page</span>
-        </button>
       </div>
 
       {/* OPERACIONES */}
@@ -648,7 +622,8 @@ function Categoria({
           onClick={activarDesactivar}
           disabled={indiceActual === -1 || formularioActivo}
         >
-          <span className="material-symbols-outlined">toggle_on</span> Activar / Desactivar
+          <span className="material-symbols-outlined">toggle_on</span> Activar /
+          Desactivar
         </button>
         <button type="button" onClick={imprimir} disabled={formularioActivo}>
           <span className="material-symbols-outlined">print</span> Imprimir

@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect } from "react";
 import "./Producto.css";
 
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
 function Producto({
   categorias = [],
   productos = [],
   setProductos,
-  proveedores = [],
   onVolver,
 }) {
   // =====================================================
@@ -14,11 +15,11 @@ function Producto({
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
+  const [precioCompra, setPrecioCompra] = useState("");
   const [precio, setPrecio] = useState("");
   const [stock, setStock] = useState("");
   const [stockMinimo, setStockMinimo] = useState("");
   const [categoria, setCategoria] = useState("");
-  const [proveedor, setProveedor] = useState("");
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
@@ -26,7 +27,6 @@ function Producto({
   const [modo, setModo] = useState("consulta");
   const [errores, setErrores] = useState({});
 
-  // Mensaje del sistema integrado
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
 
   const mostrarMensaje = (texto, tipo = "exito") => {
@@ -39,7 +39,6 @@ function Producto({
   // FILTROS EN TIEMPO REAL
   const [busquedaTexto, setBusquedaTexto] = useState("");
   const [filtroCategoria, setFiltroCategoria] = useState("TODOS");
-  const [filtroProveedor, setFiltroProveedor] = useState("TODOS");
   const [filtroEstado, setFiltroEstado] = useState("TODOS");
 
   // =====================================================
@@ -48,31 +47,22 @@ function Producto({
   const codigoRef = useRef(null);
   const nombreRef = useRef(null);
   const descripcionRef = useRef(null);
+  const precioCompraRef = useRef(null);
   const precioRef = useRef(null);
   const stockRef = useRef(null);
   const stockMinimoRef = useRef(null);
   const categoriaRef = useRef(null);
-  const proveedorRef = useRef(null);
   const estadoRef = useRef(null);
-  const bloqueandoFocoRef = useRef(false);
-
-  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
-  const [hora] = useState(
-    new Date().toLocaleTimeString("es-PY", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  );
 
   const formularioActivo = modo === "nuevo" || modo === "editar";
 
   useEffect(() => {
     const obtenerProductos = async () => {
       try {
-        const res = await fetch("http://localhost:5000/api/productos");
+        const res = await fetch(`${API_URL}/api/productos`);
         if (res.ok) {
           const data = await res.json();
-          setProductos(data);
+          setProductos(Array.isArray(data) ? data : []);
         }
       } catch (err) {
         console.error("Error al obtener productos:", err);
@@ -82,260 +72,152 @@ function Producto({
   }, [setProductos]);
 
   // =====================================================
-  // VALIDACIONES BÁSICAS Y AUXILIARES
+  // VALIDACIONES
   // =====================================================
-
   const codigoExiste = (valor, excluirIndice = -1) => {
     return productos.some(
       (prod, index) =>
         index !== excluirIndice &&
-        String(prod.codigo || "").toUpperCase().trim() === String(valor || "").toUpperCase().trim()
+        String(prod.codigo || "").toUpperCase().trim() ===
+          String(valor || "").toUpperCase().trim()
     );
   };
 
   const categoriaValida = (valor) => {
     return categorias.some(
       (c) =>
-        String(c.codigo || "").toUpperCase() === String(valor || "").toUpperCase() &&
-        c.estado === "Sí"
+        String(c.codigo || "").toUpperCase() ===
+          String(valor || "").toUpperCase() && c.estado === "Sí"
     );
   };
 
-  const proveedorValido = (valor) => {
-    return proveedores.some(
-      (p) =>
-        String(p.codigo || "").toUpperCase() === String(valor || "").toUpperCase() &&
-        p.estado === "Sí"
-    );
+  const esEnteroNoNegativo = (valor) => {
+    if (valor === "" || valor === null || valor === undefined) return false;
+    const str = String(valor).trim();
+    if (!/^\d+$/.test(str)) return false;
+    const num = Number(str);
+    return Number.isInteger(num) && num >= 0;
   };
-
-  const enfocarSinChoque = (ref) => {
-    bloqueandoFocoRef.current = true;
-    setTimeout(() => {
-      ref.current?.focus();
-      setTimeout(() => {
-        bloqueandoFocoRef.current = false;
-      }, 50);
-    }, 0);
-  };
-
-  // =====================================================
-  // MANEJADORES DE INPUT Y VALIDACIÓN EN CASCADA
-  // =====================================================
 
   const manejarCodigo = (e) => {
-    const valor = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15);
+    const valor = e.target.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 15);
     setCodigo(valor);
     setErrores((prev) => ({ ...prev, codigo: "" }));
   };
 
-  const validarCodigoParaMover = () => {
-    if (!formularioActivo) return true;
-    let mensaje = "";
-    if (!codigo.trim()) {
-      mensaje = "El código del producto es obligatorio.";
-    } else if (codigo.length < 1 || codigo.length > 15) {
-      mensaje = "El código debe tener entre 1 y 15 caracteres alfanuméricos.";
-    } else if (codigoExiste(codigo, indiceActual)) {
-      mensaje = `El código de producto "${codigo}" ya se encuentra registrado.`;
-    }
+  const validarTodosLosCampos = () => {
+    const nuevosErrores = {};
+    const codigoLimpio = codigo.trim().toUpperCase();
 
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, codigo: mensaje }));
-      enfocarSinChoque(codigoRef);
-      return false;
+    if (!codigoLimpio) {
+      nuevosErrores.codigo = "El código del producto es obligatorio.";
+    } else if (codigoExiste(codigoLimpio, indiceActual)) {
+      nuevosErrores.codigo = `El código "${codigoLimpio}" ya se encuentra registrado.`;
     }
-    setErrores((prev) => ({ ...prev, codigo: "" }));
-    return true;
-  };
-
-  const validarNombreParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarCodigoParaMover()) return false;
 
     if (!nombre.trim()) {
-      setErrores((prev) => ({ ...prev, nombre: "El nombre del producto es obligatorio." }));
-      enfocarSinChoque(nombreRef);
-      return false;
-    }
-    setErrores((prev) => ({ ...prev, nombre: "" }));
-    return true;
-  };
-
-  const validarDescripcionParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarNombreParaMover()) return false;
-
-    if (!descripcion.trim()) {
-      setErrores((prev) => ({ ...prev, descripcion: "La descripción del producto es obligatoria." }));
-      enfocarSinChoque(descripcionRef);
-      return false;
-    }
-    setErrores((prev) => ({ ...prev, descripcion: "" }));
-    return true;
-  };
-
-  const validarPrecioParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarDescripcionParaMover()) return false;
-
-    let mensaje = "";
-    if (precio === "" || precio === null || precio === undefined) {
-      mensaje = "El precio de venta es obligatorio.";
-    } else if (isNaN(precio) || Number(precio) <= 0) {
-      mensaje = "Ingrese un precio de venta mayor a 0.";
+      nuevosErrores.nombre = "El nombre del producto es obligatorio.";
     }
 
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, precio: mensaje }));
-      enfocarSinChoque(precioRef);
-      return false;
-    }
-    setErrores((prev) => ({ ...prev, precio: "" }));
-    return true;
-  };
-
-  const validarStockParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarPrecioParaMover()) return false;
-
-    let mensaje = "";
-    const num = Number(stock);
-    if (stock === "" || stock === null) {
-      mensaje = "El stock inicial/actual es obligatorio.";
-    } else if (!Number.isInteger(num) || num < 0) {
-      mensaje = "El stock debe ser un número entero mayor o igual a 0.";
+    if (
+      precioCompra !== "" &&
+      precioCompra !== null &&
+      (isNaN(Number(precioCompra)) || Number(precioCompra) < 0)
+    ) {
+      nuevosErrores.precioCompra =
+        "El precio de compra debe ser un número mayor o igual a 0.";
     }
 
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, stock: mensaje }));
-      enfocarSinChoque(stockRef);
-      return false;
+    if (
+      precio === "" ||
+      precio === null ||
+      isNaN(Number(precio)) ||
+      Number(precio) <= 0
+    ) {
+      nuevosErrores.precio = "Ingrese un precio de venta mayor a 0.";
     }
-    setErrores((prev) => ({ ...prev, stock: "" }));
-    return true;
-  };
 
-  const validarStockMinimoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarStockParaMover()) return false;
-
-    let mensaje = "";
-    const minNum = Number(stockMinimo);
+    const stockValido = esEnteroNoNegativo(stock);
+    const minValido = esEnteroNoNegativo(stockMinimo);
     const stockNum = Number(stock);
+    const minNum = Number(stockMinimo);
 
-    if (stockMinimo === "" || stockMinimo === null) {
-      mensaje = "El stock mínimo es obligatorio.";
-    } else if (!Number.isInteger(minNum) || minNum < 0) {
-      mensaje = "El stock mínimo debe ser un número entero mayor o igual a 0.";
-    } else if (minNum > stockNum) {
-      mensaje = "El stock mínimo no puede superar al stock actual.";
+    if (!stockValido) {
+      nuevosErrores.stock =
+        "El stock debe ser un número entero mayor o igual a 0.";
     }
 
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, stockMinimo: mensaje }));
-      enfocarSinChoque(stockMinimoRef);
-      return false;
+    if (!minValido) {
+      nuevosErrores.stockMinimo =
+        "El stock mínimo debe ser un número entero mayor o igual a 0.";
+    } else if (stockValido && minNum > stockNum) {
+      nuevosErrores.stockMinimo =
+        "El stock mínimo no puede superar al stock actual.";
     }
-    setErrores((prev) => ({ ...prev, stockMinimo: "" }));
-    return true;
-  };
 
-  const validarCategoriaParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarStockMinimoParaMover()) return false;
-
-    let mensaje = "";
     if (!categoria) {
-      mensaje = "Debe seleccionar una categoría.";
+      nuevosErrores.categoria = "Debe seleccionar una categoría.";
     } else if (!categoriaValida(categoria)) {
-      mensaje = "La categoría seleccionada no existe o está inactiva.";
+      nuevosErrores.categoria =
+        "La categoría seleccionada no existe o está inactiva.";
     }
 
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, categoria: mensaje }));
-      enfocarSinChoque(categoriaRef);
+    setErrores(nuevosErrores);
+
+    if (nuevosErrores.codigo) {
+      setTimeout(() => codigoRef.current?.focus(), 0);
       return false;
     }
-    setErrores((prev) => ({ ...prev, categoria: "" }));
+    if (nuevosErrores.nombre) {
+      setTimeout(() => nombreRef.current?.focus(), 0);
+      return false;
+    }
+    if (nuevosErrores.precioCompra) {
+      setTimeout(() => precioCompraRef.current?.focus(), 0);
+      return false;
+    }
+    if (nuevosErrores.precio) {
+      setTimeout(() => precioRef.current?.focus(), 0);
+      return false;
+    }
+    if (nuevosErrores.stock) {
+      setTimeout(() => stockRef.current?.focus(), 0);
+      return false;
+    }
+    if (nuevosErrores.stockMinimo) {
+      setTimeout(() => stockMinimoRef.current?.focus(), 0);
+      return false;
+    }
+    if (nuevosErrores.categoria) {
+      setTimeout(() => categoriaRef.current?.focus(), 0);
+      return false;
+    }
+
     return true;
   };
 
-  const validarProveedorParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarCategoriaParaMover()) return false;
-
-    let mensaje = "";
-    if (!proveedor) {
-      mensaje = "Debe seleccionar un proveedor.";
-    } else if (!proveedorValido(proveedor)) {
-      mensaje = "El proveedor seleccionado no existe o está inactivo.";
-    }
-
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, proveedor: mensaje }));
-      enfocarSinChoque(proveedorRef);
-      return false;
-    }
-    setErrores((prev) => ({ ...prev, proveedor: "" }));
-    return true;
-  };
-
-  // =====================================================
-  // CONTROL INTERACTIVO DE FOCO E INTERCEPCIÓN DE CLICS
-  // =====================================================
-
-  const prevenirDesenfoque = (e) => {
-    if (!formularioActivo || bloqueandoFocoRef.current) return;
-    if (e.target.closest("button, input, select, textarea")) return;
-
-    const activo = document.activeElement;
-    if (activo === codigoRef.current) validarCodigoParaMover();
-    else if (activo === nombreRef.current) validarNombreParaMover();
-    else if (activo === descripcionRef.current) validarDescripcionParaMover();
-    else if (activo === precioRef.current) validarPrecioParaMover();
-    else if (activo === stockRef.current) validarStockParaMover();
-    else if (activo === stockMinimoRef.current) validarStockMinimoParaMover();
-    else if (activo === categoriaRef.current) validarCategoriaParaMover();
-    else if (activo === proveedorRef.current) validarProveedorParaMover();
-  };
-
-  const manejarIntentoCambio = (e, validadorPrevio) => {
-    if (!formularioActivo) return;
-    if (bloqueandoFocoRef.current) {
+  const manejarTecla = (e, siguienteRef) => {
+    if (e.key === "Enter") {
       e.preventDefault();
-      return;
-    }
-    if (!validadorPrevio()) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  const manejarTecla = (e, validador, siguienteRef) => {
-    if (e.key === "Tab" || e.key === "Enter") {
-      if (!validador()) {
-        e.preventDefault();
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        setTimeout(() => siguienteRef?.current?.focus(), 0);
-      }
+      setTimeout(() => siguienteRef?.current?.focus(), 0);
     }
   };
 
   // =====================================================
   // OPERACIONES CRUD
   // =====================================================
-
   const limpiarFormulario = () => {
     setCodigo("");
     setNombre("");
     setDescripcion("");
+    setPrecioCompra("");
     setPrecio("");
-    setStock("");
-    setStockMinimo("");
+    setStock("0");
+    setStockMinimo("0");
     setCategoria("");
-    setProveedor("");
     setEstado("Sí");
     setErrores({});
   };
@@ -345,22 +227,7 @@ function Producto({
     setIndiceActual(-1);
     setCodigoOriginal("");
     setModo("nuevo");
-
-    setTimeout(() => {
-      codigoRef.current?.focus();
-    }, 100);
-  };
-
-  const validarTodosLosCampos = () => {
-    if (!validarCodigoParaMover()) return false;
-    if (!validarNombreParaMover()) return false;
-    if (!validarDescripcionParaMover()) return false;
-    if (!validarPrecioParaMover()) return false;
-    if (!validarStockParaMover()) return false;
-    if (!validarStockMinimoParaMover()) return false;
-    if (!validarCategoriaParaMover()) return false;
-    if (!validarProveedorParaMover()) return false;
-    return true;
+    setTimeout(() => codigoRef.current?.focus(), 100);
   };
 
   const guardar = async (e) => {
@@ -368,19 +235,22 @@ function Producto({
     if (!validarTodosLosCampos()) return;
 
     const nuevoProducto = {
-      codigo: codigo.trim(),
+      codigo: codigo.trim().toUpperCase(),
       nombre: nombre.trim(),
-      descripcion: descripcion.trim(),
+      descripcion: descripcion.trim() || nombre.trim(),
+      precioCompra:
+        precioCompra !== "" && precioCompra !== null
+          ? Number(precioCompra)
+          : null,
       precio: Number(precio),
       stock: Number(stock),
       stockMinimo: Number(stockMinimo),
       categoria,
-      proveedor,
       estado,
     };
 
     try {
-      const respuesta = await fetch("http://localhost:5000/api/productos", {
+      const respuesta = await fetch(`${API_URL}/api/productos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(nuevoProducto),
@@ -389,13 +259,14 @@ function Producto({
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al registrar el producto.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al registrar el producto.",
+          "error"
+        );
         return;
       }
 
-      const productoGuardado = datos.producto || nuevoProducto;
-
-      setProductos((prev) => [...prev, productoGuardado]);
+      setProductos((prev) => [...prev, datos.producto || nuevoProducto]);
       mostrarMensaje("Producto registrado correctamente.", "exito");
 
       limpiarFormulario();
@@ -410,7 +281,10 @@ function Producto({
 
   const cargarProducto = (indice) => {
     if (formularioActivo) {
-      mostrarMensaje("Debe guardar o deshacer los cambios antes de seleccionar otro registro.", "error");
+      mostrarMensaje(
+        "Debe guardar o deshacer los cambios antes de seleccionar otro registro.",
+        "error"
+      );
       return;
     }
     if (indice < 0 || indice >= productos.length) return;
@@ -419,11 +293,21 @@ function Producto({
     setCodigo(String(prod.codigo || ""));
     setNombre(prod.nombre || "");
     setDescripcion(prod.descripcion || "");
-    setPrecio(prod.precio !== undefined && prod.precio !== null ? prod.precio : "");
+    setPrecioCompra(
+      prod.precioCompra !== undefined && prod.precioCompra !== null
+        ? prod.precioCompra
+        : ""
+    );
+    setPrecio(
+      prod.precio !== undefined && prod.precio !== null ? prod.precio : ""
+    );
     setStock(prod.stock !== undefined && prod.stock !== null ? prod.stock : 0);
-    setStockMinimo(prod.stockMinimo !== undefined && prod.stockMinimo !== null ? prod.stockMinimo : 0);
+    setStockMinimo(
+      prod.stockMinimo !== undefined && prod.stockMinimo !== null
+        ? prod.stockMinimo
+        : 0
+    );
     setCategoria(prod.categoria || "");
-    setProveedor(prod.proveedor || "");
     setEstado(prod.estado || "Sí");
 
     setCodigoOriginal(prod.codigo || "");
@@ -441,10 +325,7 @@ function Producto({
     setCodigoOriginal(productos[indiceActual].codigo);
     setErrores({});
     setModo("editar");
-
-    setTimeout(() => {
-      codigoRef.current?.focus();
-    }, 100);
+    setTimeout(() => codigoRef.current?.focus(), 100);
   };
 
   const actualizar = async (e) => {
@@ -452,20 +333,23 @@ function Producto({
     if (!validarTodosLosCampos()) return;
 
     const productoActualizado = {
-      codigo: codigo.trim(),
+      codigo: codigo.trim().toUpperCase(),
       nombre: nombre.trim(),
-      descripcion: descripcion.trim(),
+      descripcion: descripcion.trim() || nombre.trim(),
+      precioCompra:
+        precioCompra !== "" && precioCompra !== null
+          ? Number(precioCompra)
+          : null,
       precio: Number(precio),
       stock: Number(stock),
       stockMinimo: Number(stockMinimo),
       categoria,
-      proveedor,
       estado,
     };
 
     try {
       const respuesta = await fetch(
-        `http://localhost:5000/api/productos/${codigoOriginal}`,
+        `${API_URL}/api/productos/${encodeURIComponent(codigoOriginal)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -476,7 +360,10 @@ function Producto({
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al actualizar el producto.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al actualizar el producto.",
+          "error"
+        );
         return;
       }
 
@@ -491,7 +378,6 @@ function Producto({
       setCodigoOriginal(productoModificado.codigo);
       setModo("consulta");
       setErrores({});
-
       mostrarMensaje("Producto actualizado correctamente.", "exito");
     } catch (error) {
       console.error(error);
@@ -528,7 +414,7 @@ function Producto({
 
     try {
       const respuesta = await fetch(
-        `http://localhost:5000/api/productos/${codigoOriginal}/estado`,
+        `${API_URL}/api/productos/${encodeURIComponent(codigoOriginal)}/estado`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -539,7 +425,12 @@ function Producto({
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al cambiar el estado del producto.", "error");
+        mostrarMensaje(
+          datos.mensaje ||
+            datos.error ||
+            "Error al cambiar el estado del producto.",
+          "error"
+        );
         return;
       }
 
@@ -585,62 +476,52 @@ function Producto({
         String(prod.nombre || "").toLowerCase().includes(busqueda);
 
       const coincideCategoria =
-        filtroCategoria === "TODOS" || String(prod.categoria || "") === filtroCategoria;
-
-      const coincideProveedor =
-        filtroProveedor === "TODOS" || String(prod.proveedor || "") === filtroProveedor;
+        filtroCategoria === "TODOS" ||
+        String(prod.categoria || "") === filtroCategoria;
 
       const coincideEstado =
         filtroEstado === "TODOS" || String(prod.estado || "") === filtroEstado;
 
-      return coincideBusqueda && coincideCategoria && coincideProveedor && coincideEstado;
+      return coincideBusqueda && coincideCategoria && coincideEstado;
     });
 
-  const indicesFiltrados = productosFiltrados.map((item) => item.indiceOriginal);
+  const indicesFiltrados = productosFiltrados.map(
+    (item) => item.indiceOriginal
+  );
   const posicionActualFiltrada = indicesFiltrados.indexOf(indiceActual);
 
-  const primero = () => productosFiltrados.length > 0 && cargarProducto(productosFiltrados[0].indiceOriginal);
-  const anterior = () => posicionActualFiltrada > 0 && cargarProducto(productosFiltrados[posicionActualFiltrada - 1].indiceOriginal);
-  const siguiente = () => posicionActualFiltrada >= 0 && posicionActualFiltrada < productosFiltrados.length - 1 && cargarProducto(productosFiltrados[posicionActualFiltrada + 1].indiceOriginal);
-  const ultimo = () => productosFiltrados.length > 0 && cargarProducto(productosFiltrados[productosFiltrados.length - 1].indiceOriginal);
+  const primero = () =>
+    productosFiltrados.length > 0 &&
+    cargarProducto(productosFiltrados[0].indiceOriginal);
+  const anterior = () =>
+    posicionActualFiltrada > 0 &&
+    cargarProducto(indicesFiltrados[posicionActualFiltrada - 1]);
+  const siguiente = () =>
+    posicionActualFiltrada >= 0 &&
+    posicionActualFiltrada < productosFiltrados.length - 1 &&
+    cargarProducto(indicesFiltrados[posicionActualFiltrada + 1]);
+  const ultimo = () =>
+    productosFiltrados.length > 0 &&
+    cargarProducto(
+      productosFiltrados[productosFiltrados.length - 1].indiceOriginal
+    );
 
   const obtenerNombreCategoria = (codigoCat) => {
-    const catEncontrada = categorias.find((c) => String(c.codigo).toUpperCase() === String(codigoCat).toUpperCase());
-    return catEncontrada ? `${catEncontrada.codigo} - ${catEncontrada.nombre}` : codigoCat;
-  };
-
-  const obtenerNombreProveedor = (codigoProv) => {
-    const provEncontrado = proveedores.find((p) => String(p.codigo).toUpperCase() === String(codigoProv).toUpperCase());
-    return provEncontrado ? `${provEncontrado.codigo} - ${provEncontrado.nombre}` : codigoProv;
+    const catEncontrada = categorias.find(
+      (c) =>
+        String(c.codigo).toUpperCase() === String(codigoCat || "").toUpperCase()
+    );
+    return catEncontrada
+      ? `${catEncontrada.codigo} - ${catEncontrada.nombre}`
+      : codigoCat || "-";
   };
 
   return (
-    <div className="producto-container" onMouseDown={prevenirDesenfoque}>
-      {/* ENCABEZADO */}
-      <div className="form-header">
-        <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
-        </div>
-        <div>
-          <strong>MÓDULO</strong>
-          <p>Gestión de Productos / Artículos</p>
-        </div>
-        <div>
-          <strong>FECHA</strong>
-          <p>{fecha}</p>
-        </div>
-        <div>
-          <strong>HORA</strong>
-          <p>{hora}</p>
-        </div>
-      </div>
-
+    <div className="producto-container">
       {/* FORMULARIO */}
       <div className="producto-formulario">
         <h2>Gestión de Productos</h2>
 
-        {/* MENSAJE DEL SISTEMA INTEGRADO */}
         {mensajeSistema.texto && (
           <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
             <span className="material-symbols-outlined">
@@ -654,16 +535,15 @@ function Producto({
           <div className="campos-grid">
             {/* CÓDIGO */}
             <div className="campo">
-              <label htmlFor="codigo-prod">Código</label>
+              <label htmlFor="codigo-prod">Código *</label>
               <input
                 id="codigo-prod"
                 ref={codigoRef}
                 type="text"
                 value={codigo}
                 onChange={manejarCodigo}
-                onBlur={validarCodigoParaMover}
-                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, nombreRef)}
-                placeholder="Ej: PROD00000000001"
+                onKeyDown={(e) => manejarTecla(e, nombreRef)}
+                placeholder="Ej: PROD0001"
                 maxLength={15}
                 disabled={!formularioActivo}
                 className={errores.codigo ? "campo-error" : ""}
@@ -678,7 +558,7 @@ function Producto({
 
             {/* NOMBRE */}
             <div className="campo">
-              <label htmlFor="nombre-prod">Nombre</label>
+              <label htmlFor="nombre-prod">Nombre *</label>
               <input
                 id="nombre-prod"
                 ref={nombreRef}
@@ -688,9 +568,7 @@ function Producto({
                   setNombre(e.target.value);
                   setErrores((prev) => ({ ...prev, nombre: "" }));
                 }}
-                onBlur={validarNombreParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarCodigoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarNombreParaMover, descripcionRef)}
+                onKeyDown={(e) => manejarTecla(e, descripcionRef)}
                 placeholder="Ej: Cuaderno Universitario 100 Hojas"
                 maxLength={100}
                 disabled={!formularioActivo}
@@ -712,29 +590,44 @@ function Producto({
                 ref={descripcionRef}
                 type="text"
                 value={descripcion}
-                onChange={(e) => {
-                  setDescripcion(e.target.value);
-                  setErrores((prev) => ({ ...prev, descripcion: "" }));
-                }}
-                onBlur={validarDescripcionParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarNombreParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarDescripcionParaMover, precioRef)}
-                placeholder="Ej: Tapa dura, espiral metálico, tapa color azul"
+                onChange={(e) => setDescripcion(e.target.value)}
+                onKeyDown={(e) => manejarTecla(e, precioCompraRef)}
+                placeholder="Opcional (si queda vacío usa el nombre)"
                 maxLength={255}
                 disabled={!formularioActivo}
-                className={errores.descripcion ? "campo-error" : ""}
               />
-              {formularioActivo && errores.descripcion && (
-                <small className="error">⚠ {errores.descripcion}</small>
-              )}
               {formularioActivo && (
                 <div className="contador">{descripcion.length}/255</div>
               )}
             </div>
 
+            {/* PRECIO DE COMPRA */}
+            <div className="campo">
+              <label htmlFor="precio-compra-prod">Precio de Compra (Gs.)</label>
+              <input
+                id="precio-compra-prod"
+                ref={precioCompraRef}
+                type="number"
+                step="0.01"
+                min="0"
+                value={precioCompra}
+                onChange={(e) => {
+                  setPrecioCompra(e.target.value);
+                  setErrores((prev) => ({ ...prev, precioCompra: "" }));
+                }}
+                onKeyDown={(e) => manejarTecla(e, precioRef)}
+                placeholder="Opcional"
+                disabled={!formularioActivo}
+                className={errores.precioCompra ? "campo-error" : ""}
+              />
+              {formularioActivo && errores.precioCompra && (
+                <small className="error">⚠ {errores.precioCompra}</small>
+              )}
+            </div>
+
             {/* PRECIO DE VENTA */}
             <div className="campo">
-              <label htmlFor="precio-prod">Precio de Venta (Gs.)</label>
+              <label htmlFor="precio-prod">Precio de Venta (Gs.) *</label>
               <input
                 id="precio-prod"
                 ref={precioRef}
@@ -746,9 +639,7 @@ function Producto({
                   setPrecio(e.target.value);
                   setErrores((prev) => ({ ...prev, precio: "" }));
                 }}
-                onBlur={validarPrecioParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarDescripcionParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarPrecioParaMover, stockRef)}
+                onKeyDown={(e) => manejarTecla(e, stockRef)}
                 placeholder="Ej: 15500"
                 disabled={!formularioActivo}
                 className={errores.precio ? "campo-error" : ""}
@@ -760,7 +651,7 @@ function Producto({
 
             {/* STOCK INICIAL / ACTUAL */}
             <div className="campo">
-              <label htmlFor="stock-prod">Stock Actual</label>
+              <label htmlFor="stock-prod">Stock Actual *</label>
               <input
                 id="stock-prod"
                 ref={stockRef}
@@ -772,9 +663,7 @@ function Producto({
                   setStock(e.target.value);
                   setErrores((prev) => ({ ...prev, stock: "" }));
                 }}
-                onBlur={validarStockParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarPrecioParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarStockParaMover, stockMinimoRef)}
+                onKeyDown={(e) => manejarTecla(e, stockMinimoRef)}
                 placeholder="Ej: 50"
                 disabled={!formularioActivo}
                 className={errores.stock ? "campo-error" : ""}
@@ -786,7 +675,7 @@ function Producto({
 
             {/* STOCK MÍNIMO */}
             <div className="campo">
-              <label htmlFor="stock-minimo-prod">Stock Mínimo</label>
+              <label htmlFor="stock-minimo-prod">Stock Mínimo *</label>
               <input
                 id="stock-minimo-prod"
                 ref={stockMinimoRef}
@@ -798,9 +687,7 @@ function Producto({
                   setStockMinimo(e.target.value);
                   setErrores((prev) => ({ ...prev, stockMinimo: "" }));
                 }}
-                onBlur={validarStockMinimoParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarStockParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarStockMinimoParaMover, categoriaRef)}
+                onKeyDown={(e) => manejarTecla(e, categoriaRef)}
                 placeholder="Ej: 5"
                 disabled={!formularioActivo}
                 className={errores.stockMinimo ? "campo-error" : ""}
@@ -812,7 +699,7 @@ function Producto({
 
             {/* CATEGORÍA */}
             <div className="campo">
-              <label htmlFor="categoria-prod">Categoría</label>
+              <label htmlFor="categoria-prod">Categoría *</label>
               <select
                 id="categoria-prod"
                 ref={categoriaRef}
@@ -821,9 +708,7 @@ function Producto({
                   setCategoria(e.target.value);
                   setErrores((prev) => ({ ...prev, categoria: "" }));
                 }}
-                onBlur={validarCategoriaParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarStockMinimoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarCategoriaParaMover, proveedorRef)}
+                onKeyDown={(e) => manejarTecla(e, estadoRef)}
                 disabled={!formularioActivo}
                 className={errores.categoria ? "campo-error" : ""}
               >
@@ -845,41 +730,6 @@ function Producto({
               )}
             </div>
 
-            {/* PROVEEDOR */}
-            <div className="campo">
-              <label htmlFor="proveedor-prod">Proveedor</label>
-              <select
-                id="proveedor-prod"
-                ref={proveedorRef}
-                value={proveedor}
-                onChange={(e) => {
-                  setProveedor(e.target.value);
-                  setErrores((prev) => ({ ...prev, proveedor: "" }));
-                }}
-                onBlur={validarProveedorParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarCategoriaParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarProveedorParaMover, estadoRef)}
-                disabled={!formularioActivo}
-                className={errores.proveedor ? "campo-error" : ""}
-              >
-                <option value="">
-                  {proveedores.length === 0
-                    ? "No hay proveedores disponibles"
-                    : "Seleccione un proveedor"}
-                </option>
-                {proveedores
-                  .filter((p) => p.estado === "Sí")
-                  .map((p) => (
-                    <option key={p.codigo} value={p.codigo}>
-                      {p.codigo} - {p.nombre}
-                    </option>
-                  ))}
-              </select>
-              {formularioActivo && errores.proveedor && (
-                <small className="error">⚠ {errores.proveedor}</small>
-              )}
-            </div>
-
             {/* ESTADO */}
             <div className="campo">
               <label htmlFor="estado-prod">Estado</label>
@@ -888,7 +738,6 @@ function Producto({
                 ref={estadoRef}
                 value={estado}
                 onChange={(e) => setEstado(e.target.value)}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarProveedorParaMover)}
                 disabled={!formularioActivo}
               >
                 <option value="Sí">Sí (Activo)</option>
@@ -901,23 +750,41 @@ function Producto({
 
       {/* NAVEGACIÓN */}
       <div className="botones-navegacion">
-        <button type="button" onClick={primero} disabled={productosFiltrados.length === 0 || posicionActualFiltrada === 0}>
+        <button
+          type="button"
+          onClick={primero}
+          disabled={
+            productosFiltrados.length === 0 || posicionActualFiltrada === 0
+          }
+        >
           <span className="material-symbols-outlined">first_page</span> Primero
         </button>
-        <button type="button" onClick={anterior} disabled={posicionActualFiltrada <= 0}>
-          <span className="material-symbols-outlined">navigate_before</span> Anterior
+        <button
+          type="button"
+          onClick={anterior}
+          disabled={posicionActualFiltrada <= 0}
+        >
+          <span className="material-symbols-outlined">navigate_before</span>{" "}
+          Anterior
         </button>
         <button
           type="button"
           onClick={siguiente}
-          disabled={posicionActualFiltrada === -1 || posicionActualFiltrada >= productosFiltrados.length - 1}
+          disabled={
+            posicionActualFiltrada === -1 ||
+            posicionActualFiltrada >= productosFiltrados.length - 1
+          }
         >
-          Siguiente <span className="material-symbols-outlined">navigate_next</span>
+          Siguiente{" "}
+          <span className="material-symbols-outlined">navigate_next</span>
         </button>
         <button
           type="button"
           onClick={ultimo}
-          disabled={productosFiltrados.length === 0 || posicionActualFiltrada === productosFiltrados.length - 1}
+          disabled={
+            productosFiltrados.length === 0 ||
+            posicionActualFiltrada === productosFiltrados.length - 1
+          }
         >
           Último <span className="material-symbols-outlined">last_page</span>
         </button>
@@ -950,7 +817,8 @@ function Producto({
           onClick={activarDesactivar}
           disabled={indiceActual === -1 || formularioActivo}
         >
-          <span className="material-symbols-outlined">toggle_on</span> Activar / Desactivar
+          <span className="material-symbols-outlined">toggle_on</span> Activar /
+          Desactivar
         </button>
         <button type="button" onClick={imprimir} disabled={formularioActivo}>
           <span className="material-symbols-outlined">print</span> Imprimir
@@ -986,7 +854,10 @@ function Producto({
 
             <div className="filtro-grupo">
               <label>Categoría</label>
-              <select value={filtroCategoria} onChange={(e) => setFiltroCategoria(e.target.value)}>
+              <select
+                value={filtroCategoria}
+                onChange={(e) => setFiltroCategoria(e.target.value)}
+              >
                 <option value="TODOS">Todas las categorías</option>
                 {categorias.map((c) => (
                   <option key={c.codigo} value={c.codigo}>
@@ -997,20 +868,11 @@ function Producto({
             </div>
 
             <div className="filtro-grupo">
-              <label>Proveedor</label>
-              <select value={filtroProveedor} onChange={(e) => setFiltroProveedor(e.target.value)}>
-                <option value="TODOS">Todos los proveedores</option>
-                {proveedores.map((p) => (
-                  <option key={p.codigo} value={p.codigo}>
-                    {p.codigo} - {p.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="filtro-grupo">
               <label>Estado</label>
-              <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
+              <select
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+              >
                 <option value="TODOS">Todos</option>
                 <option value="Sí">Sí (Activos)</option>
                 <option value="No">No (Inactivos)</option>
@@ -1018,12 +880,14 @@ function Producto({
             </div>
 
             <div className="filtro-acciones">
-              <button type="button" onClick={() => {
-                setBusquedaTexto("");
-                setFiltroCategoria("TODOS");
-                setFiltroProveedor("TODOS");
-                setFiltroEstado("TODOS");
-              }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setBusquedaTexto("");
+                  setFiltroCategoria("TODOS");
+                  setFiltroEstado("TODOS");
+                }}
+              >
                 Limpiar Filtros
               </button>
             </div>
@@ -1051,7 +915,6 @@ function Producto({
                   <th>Stock Actual</th>
                   <th>Stock Mínimo</th>
                   <th>Categoría</th>
-                  <th>Proveedor</th>
                   <th>Estado</th>
                 </tr>
               </thead>
@@ -1060,7 +923,9 @@ function Producto({
                   <tr
                     key={prod.codigo || index}
                     onClick={() => cargarProducto(indiceOriginal)}
-                    className={indiceActual === indiceOriginal ? "fila-seleccionada" : ""}
+                    className={
+                      indiceActual === indiceOriginal ? "fila-seleccionada" : ""
+                    }
                   >
                     <td>{index + 1}</td>
                     <td>{prod.codigo}</td>
@@ -1069,12 +934,14 @@ function Producto({
                       {Number(prod.precio || 0).toLocaleString("es-PY", {
                         minimumFractionDigits: 0,
                         maximumFractionDigits: 2,
-                      })} Gs.
+                      })}{" "}
+                      Gs.
                     </td>
-                    <td><strong>{prod.stock || 0}</strong></td>
+                    <td>
+                      <strong>{prod.stock || 0}</strong>
+                    </td>
                     <td>{prod.stockMinimo || 0}</td>
                     <td>{obtenerNombreCategoria(prod.categoria)}</td>
-                    <td>{obtenerNombreProveedor(prod.proveedor)}</td>
                     <td>{prod.estado}</td>
                   </tr>
                 ))}

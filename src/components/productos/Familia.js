@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import "./Familia.css";
 
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
 function Familia({ familias = [], setFamilias, onVolver }) {
   // =====================================================
   // DATOS DEL FORMULARIO
@@ -32,24 +34,16 @@ function Familia({ familias = [], setFamilias, onVolver }) {
   const estadoRef = useRef(null);
   const bloqueandoFocoRef = useRef(false);
 
-  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
-  const [hora] = useState(
-    new Date().toLocaleTimeString("es-PY", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  );
-
   const formularioActivo = modo === "nuevo" || modo === "editar";
 
   // Carga inicial desde la API de Node.js
   useEffect(() => {
     const obtenerFamilias = async () => {
       try {
-        const res = await fetch("http://localhost:5000/api/familias");
+        const res = await fetch(`${API_URL}/api/familias`);
         if (res.ok) {
           const data = await res.json();
-          setFamilias(data);
+          setFamilias(Array.isArray(data) ? data : []);
         }
       } catch (err) {
         console.error("Error al obtener familias:", err);
@@ -61,12 +55,12 @@ function Familia({ familias = [], setFamilias, onVolver }) {
   // =====================================================
   // VALIDACIONES BÁSICAS Y AUXILIARES
   // =====================================================
-
   const codigoExiste = (valor, excluirIndice = -1) => {
     return familias.some(
       (fam, index) =>
         index !== excluirIndice &&
-        String(fam.codigo || "").toUpperCase().trim() === String(valor || "").toUpperCase().trim()
+        String(fam.codigo || "").toUpperCase().trim() ===
+          String(valor || "").toUpperCase().trim()
     );
   };
 
@@ -83,9 +77,11 @@ function Familia({ familias = [], setFamilias, onVolver }) {
   // =====================================================
   // MANEJADORES DE INPUT Y VALIDACIÓN PASO A PASO
   // =====================================================
-
   const manejarCodigo = (e) => {
-    const valor = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+    const valor = e.target.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10);
     setCodigo(valor);
     setErrores((prev) => ({ ...prev, codigo: "" }));
   };
@@ -117,7 +113,10 @@ function Familia({ familias = [], setFamilias, onVolver }) {
     if (!validarCodigoParaMover()) return false;
 
     if (!nombre.trim()) {
-      setErrores((prev) => ({ ...prev, nombre: "El nombre de la familia es obligatorio." }));
+      setErrores((prev) => ({
+        ...prev,
+        nombre: "El nombre de la familia es obligatorio.",
+      }));
       enfocarSinChoque(nombreRef);
       return false;
     }
@@ -129,7 +128,6 @@ function Familia({ familias = [], setFamilias, onVolver }) {
   // =====================================================
   // CONTROL DE FOCO E INTERCEPCIÓN DE CLICS
   // =====================================================
-
   const prevenirDesenfoque = (e) => {
     if (!formularioActivo || bloqueandoFocoRef.current) return;
     if (e.target.closest("button, input, select, textarea")) return;
@@ -168,7 +166,6 @@ function Familia({ familias = [], setFamilias, onVolver }) {
   // =====================================================
   // OPERACIONES CRUD Y ACCIONES
   // =====================================================
-
   const limpiarFormulario = () => {
     setCodigo("");
     setNombre("");
@@ -205,7 +202,7 @@ function Familia({ familias = [], setFamilias, onVolver }) {
     };
 
     try {
-      const respuesta = await fetch("http://localhost:5000/api/familias", {
+      const respuesta = await fetch(`${API_URL}/api/familias`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(nuevaFamilia),
@@ -214,7 +211,10 @@ function Familia({ familias = [], setFamilias, onVolver }) {
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al registrar la familia.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al registrar la familia.",
+          "error"
+        );
         return;
       }
 
@@ -235,7 +235,10 @@ function Familia({ familias = [], setFamilias, onVolver }) {
 
   const cargarFamilia = (indice) => {
     if (formularioActivo) {
-      mostrarMensaje("Debe guardar o deshacer los cambios antes de seleccionar otro registro.", "error");
+      mostrarMensaje(
+        "Debe guardar o deshacer los cambios antes de seleccionar otro registro.",
+        "error"
+      );
       return;
     }
     if (indice < 0 || indice >= familias.length) return;
@@ -250,14 +253,6 @@ function Familia({ familias = [], setFamilias, onVolver }) {
     setErrores({});
     setModo("consulta");
   };
-
-  const primero = () => familias.length > 0 && cargarFamilia(0);
-  const anterior = () => indiceActual > 0 && cargarFamilia(indiceActual - 1);
-  const siguiente = () =>
-    indiceActual >= 0 &&
-    indiceActual < familias.length - 1 &&
-    cargarFamilia(indiceActual + 1);
-  const ultimo = () => familias.length > 0 && cargarFamilia(familias.length - 1);
 
   const editar = () => {
     if (indiceActual === -1) {
@@ -287,7 +282,7 @@ function Familia({ familias = [], setFamilias, onVolver }) {
 
     try {
       const respuesta = await fetch(
-        `http://localhost:5000/api/familias/${codigoOriginal}`,
+        `${API_URL}/api/familias/${encodeURIComponent(codigoOriginal)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -298,7 +293,10 @@ function Familia({ familias = [], setFamilias, onVolver }) {
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al actualizar la familia.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al actualizar la familia.",
+          "error"
+        );
         return;
       }
 
@@ -350,7 +348,9 @@ function Familia({ familias = [], setFamilias, onVolver }) {
 
     try {
       const respuesta = await fetch(
-        `http://localhost:5000/api/familias/${codigoOriginal}/estado`,
+        `${API_URL}/api/familias/${encodeURIComponent(
+          codigoOriginal
+        )}/estado`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -361,7 +361,12 @@ function Familia({ familias = [], setFamilias, onVolver }) {
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al cambiar el estado de la familia.", "error");
+        mostrarMensaje(
+          datos.mensaje ||
+            datos.error ||
+            "Error al cambiar el estado de la familia.",
+          "error"
+        );
         return;
       }
 
@@ -403,26 +408,6 @@ function Familia({ familias = [], setFamilias, onVolver }) {
 
   return (
     <div className="familia-container" onMouseDown={prevenirDesenfoque}>
-      {/* ENCABEZADO */}
-      <div className="form-header">
-        <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
-        </div>
-        <div>
-          <strong>MÓDULO</strong>
-          <p>Gestión de Productos / Familias</p>
-        </div>
-        <div>
-          <strong>FECHA</strong>
-          <p>{fecha}</p>
-        </div>
-        <div>
-          <strong>HORA</strong>
-          <p>{hora}</p>
-        </div>
-      </div>
-
       {/* FORMULARIO */}
       <div className="familia-formulario">
         <h2>Gestión de Familias</h2>
@@ -441,7 +426,7 @@ function Familia({ familias = [], setFamilias, onVolver }) {
           <div className="campos-grid">
             {/* CÓDIGO */}
             <div className="campo">
-              <label htmlFor="codigo-fam">Código</label>
+              <label htmlFor="codigo-fam">Código *</label>
               <input
                 id="codigo-fam"
                 ref={codigoRef}
@@ -449,7 +434,9 @@ function Familia({ familias = [], setFamilias, onVolver }) {
                 value={codigo}
                 onChange={manejarCodigo}
                 onBlur={validarCodigoParaMover}
-                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, nombreRef)}
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarCodigoParaMover, nombreRef)
+                }
                 placeholder="Ej: FAM001"
                 maxLength={10}
                 disabled={!formularioActivo}
@@ -465,7 +452,7 @@ function Familia({ familias = [], setFamilias, onVolver }) {
 
             {/* NOMBRE */}
             <div className="campo">
-              <label htmlFor="nombre-fam">Nombre</label>
+              <label htmlFor="nombre-fam">Nombre *</label>
               <input
                 id="nombre-fam"
                 ref={nombreRef}
@@ -476,8 +463,12 @@ function Familia({ familias = [], setFamilias, onVolver }) {
                   setErrores((prev) => ({ ...prev, nombre: "" }));
                 }}
                 onBlur={validarNombreParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarCodigoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarNombreParaMover, estadoRef)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarCodigoParaMover)
+                }
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarNombreParaMover, estadoRef)
+                }
                 placeholder="Ej: Útiles escolares"
                 maxLength={100}
                 disabled={!formularioActivo}
@@ -499,7 +490,9 @@ function Familia({ familias = [], setFamilias, onVolver }) {
                 ref={estadoRef}
                 value={estado}
                 onChange={(e) => setEstado(e.target.value)}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarNombreParaMover)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarNombreParaMover)
+                }
                 disabled={!formularioActivo}
               >
                 <option value="Sí">Sí (Activo)</option>
@@ -508,30 +501,6 @@ function Familia({ familias = [], setFamilias, onVolver }) {
             </div>
           </div>
         </form>
-      </div>
-
-      {/* NAVEGACIÓN */}
-      <div className="botones-navegacion">
-        <button type="button" onClick={primero} disabled={familias.length === 0 || indiceActual === 0}>
-          <span className="material-symbols-outlined">first_page</span> Primero
-        </button>
-        <button type="button" onClick={anterior} disabled={indiceActual <= 0}>
-          <span className="material-symbols-outlined">navigate_before</span> Anterior
-        </button>
-        <button
-          type="button"
-          onClick={siguiente}
-          disabled={indiceActual === -1 || indiceActual >= familias.length - 1}
-        >
-          Siguiente <span className="material-symbols-outlined">navigate_next</span>
-        </button>
-        <button
-          type="button"
-          onClick={ultimo}
-          disabled={familias.length === 0 || indiceActual === familias.length - 1}
-        >
-          Último <span className="material-symbols-outlined">last_page</span>
-        </button>
       </div>
 
       {/* OPERACIONES */}
@@ -561,7 +530,8 @@ function Familia({ familias = [], setFamilias, onVolver }) {
           onClick={activarDesactivar}
           disabled={indiceActual === -1 || formularioActivo}
         >
-          <span className="material-symbols-outlined">toggle_on</span> Activar / Desactivar
+          <span className="material-symbols-outlined">toggle_on</span> Activar /
+          Desactivar
         </button>
         <button type="button" onClick={imprimir} disabled={formularioActivo}>
           <span className="material-symbols-outlined">print</span> Imprimir

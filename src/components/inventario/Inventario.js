@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import "./Inventario.css";
+
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 function Inventario({
   productos = [],
   categorias = [],
-  proveedores = [],
   recargarProductos,
   onVolver,
 }) {
@@ -28,17 +29,8 @@ function Inventario({
     stock: "0",
     stockMinimo: "0",
     categoria: "",
-    proveedor: "",
     estado: "Sí",
   });
-
-  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
-  const [hora] = useState(
-    new Date().toLocaleTimeString("es-PY", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  );
 
   const mostrarMensaje = (texto, tipo = "exito") => {
     setMensajeSistema({ texto, tipo });
@@ -53,6 +45,15 @@ function Inventario({
     (p) => Number(p.stock || 0) <= Number(p.stockMinimo || 0)
   ).length;
   const productosStockNormal = totalProductos - productosStockBajo;
+
+  const valorTotalStock = useMemo(
+    () =>
+      productos.reduce(
+        (acc, p) => acc + Number(p.precio || 0) * Number(p.stock || 0),
+        0
+      ),
+    [productos]
+  );
 
   const limpiarFiltros = () => {
     setBusquedaTexto("");
@@ -81,28 +82,6 @@ function Inventario({
       return coincideBusqueda && coincideStock;
     });
 
-  const indicesFiltrados = inventariosFiltrados.map((item) => item.indiceOriginal);
-  const posicionActualFiltrada = indicesFiltrados.indexOf(indiceSeleccionado);
-
-  const primero = () =>
-    inventariosFiltrados.length > 0 &&
-    setIndiceSeleccionado(inventariosFiltrados[0].indiceOriginal);
-
-  const anterior = () =>
-    posicionActualFiltrada > 0 &&
-    setIndiceSeleccionado(indicesFiltrados[posicionActualFiltrada - 1]);
-
-  const siguiente = () =>
-    posicionActualFiltrada >= 0 &&
-    posicionActualFiltrada < inventariosFiltrados.length - 1 &&
-    setIndiceSeleccionado(indicesFiltrados[posicionActualFiltrada + 1]);
-
-  const ultimo = () =>
-    inventariosFiltrados.length > 0 &&
-    setIndiceSeleccionado(
-      inventariosFiltrados[inventariosFiltrados.length - 1].indiceOriginal
-    );
-
   const productoSeleccionado =
     indiceSeleccionado >= 0 ? productos[indiceSeleccionado] : null;
 
@@ -117,7 +96,6 @@ function Inventario({
       stock: "0",
       stockMinimo: "0",
       categoria: "",
-      proveedor: "",
       estado: "Sí",
     });
     setModalProductoAbierto(true);
@@ -143,14 +121,15 @@ function Inventario({
 
     const codigoLimpio = nuevoProd.codigo.trim().toUpperCase();
     const nombreLimpio = nuevoProd.nombre.trim();
-    const descripcionLimpia =
-      nuevoProd.descripcion.trim() || nombreLimpio;
+    const descripcionLimpia = nuevoProd.descripcion.trim() || nombreLimpio;
     const precioNum = Number(nuevoProd.precio);
     const stockNum = Number(nuevoProd.stock);
     const stockMinNum = Number(nuevoProd.stockMinimo);
 
     if (!codigoLimpio || codigoLimpio.length > 15) {
-      setErrorModal("El código es obligatorio y debe tener máximo 15 caracteres.");
+      setErrorModal(
+        "El código es obligatorio y debe tener máximo 15 caracteres."
+      );
       return;
     }
     if (!nombreLimpio) {
@@ -173,14 +152,10 @@ function Inventario({
       setErrorModal("Seleccione una categoría activa.");
       return;
     }
-    if (!nuevoProd.proveedor) {
-      setErrorModal("Seleccione un proveedor activo.");
-      return;
-    }
 
     try {
       setGuardandoProducto(true);
-      const respuesta = await fetch("http://localhost:5000/api/productos", {
+      const respuesta = await fetch(`${API_URL}/api/productos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -191,7 +166,6 @@ function Inventario({
           stock: stockNum,
           stockMinimo: stockMinNum,
           categoria: nuevoProd.categoria,
-          proveedor: nuevoProd.proveedor,
           estado: nuevoProd.estado,
         }),
       });
@@ -207,49 +181,77 @@ function Inventario({
       }
 
       setModalProductoAbierto(false);
-      mostrarMensaje(`Producto "${nombreLimpio}" registrado y agregado al inventario.`);
+      mostrarMensaje(
+        `Producto "${nombreLimpio}" registrado y agregado al inventario.`
+      );
     } catch (error) {
       console.error("Error al guardar producto desde Inventario:", error);
-      setErrorModal("Error de conexión con el servidor al guardar el producto.");
+      setErrorModal(
+        "Error de conexión con el servidor al guardar el producto."
+      );
     } finally {
       setGuardandoProducto(false);
     }
   };
 
+  const exportarCSV = () => {
+    if (inventariosFiltrados.length === 0) {
+      mostrarMensaje("No hay productos para exportar.", "error");
+      return;
+    }
+
+    const encabezados = [
+      "Codigo",
+      "Producto",
+      "Precio Venta",
+      "Stock Actual",
+      "Stock Minimo",
+      "Estado Stock",
+      "Activo",
+    ];
+
+    const filas = inventariosFiltrados.map(({ prod }) => {
+      const stockActual = Number(prod.stock || 0);
+      const stockMinimo = Number(prod.stockMinimo || 0);
+      const estadoStock = stockActual <= stockMinimo ? "Stock Bajo" : "Normal";
+      return [
+        prod.codigo,
+        `"${String(prod.nombre || "").replace(/"/g, '""')}"`,
+        Number(prod.precio || 0),
+        stockActual,
+        stockMinimo,
+        estadoStock,
+        prod.estado || "Sí",
+      ].join(";");
+    });
+
+    const contenidoCSV = [encabezados.join(";"), ...filas].join("\n");
+    const blob = new Blob(["\uFEFF" + contenidoCSV], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = `inventario_${new Date().toISOString().slice(0, 10)}.csv`;
+    enlace.click();
+    URL.revokeObjectURL(url);
+  };
+
   const imprimir = () => window.print();
 
   const categoriasActivas = categorias.filter((c) => c.estado !== "No");
-  const proveedoresActivos = proveedores.filter((p) => p.estado !== "No");
 
   return (
     <div className="inventario-container">
-      {/* ENCABEZADO */}
-      <div className="form-header">
-        <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Librería Ciclo</p>
-        </div>
-        <div>
-          <strong>MÓDULO</strong>
-          <p>Consulta de Inventario</p>
-        </div>
-        <div>
-          <strong>FECHA</strong>
-          <p>{fecha}</p>
-        </div>
-        <div>
-          <strong>HORA</strong>
-          <p>{hora}</p>
-        </div>
-      </div>
-
       {/* PANEL PRINCIPAL DE INVENTARIO */}
       <div className="inventario-panel">
         <div className="inventario-top-bar">
           <div>
             <h2>Control de Existencias e Inventario</h2>
             <p className="inventario-subtitulo">
-              Consulta de stock en tiempo real y alta rápida de productos
+              Valor estimado en stock:{" "}
+              <strong>Gs. {valorTotalStock.toLocaleString("es-PY")}</strong> ·
+              Alta rápida de productos
             </p>
           </div>
 
@@ -347,7 +349,11 @@ function Inventario({
             <option value="BAJO">Solo Stock Bajo / Crítico</option>
           </select>
 
-          <button type="button" className="btn-limpiar-inv" onClick={limpiarFiltros}>
+          <button
+            type="button"
+            className="btn-limpiar-inv"
+            onClick={limpiarFiltros}
+          >
             <span className="material-symbols-outlined">filter_alt_off</span>
             <span>Limpiar</span>
           </button>
@@ -375,7 +381,10 @@ function Inventario({
             <div>
               <small>Precio Venta</small>
               <strong>
-                Gs. {Number(productoSeleccionado.precio || 0).toLocaleString("es-PY")}
+                Gs.{" "}
+                {Number(productoSeleccionado.precio || 0).toLocaleString(
+                  "es-PY"
+                )}
               </strong>
             </div>
           </div>
@@ -412,14 +421,17 @@ function Inventario({
                     <tr
                       key={prod.codigo}
                       className={
-                        indiceSeleccionado === indiceOriginal ? "fila-seleccionada" : ""
+                        indiceSeleccionado === indiceOriginal
+                          ? "fila-seleccionada"
+                          : ""
                       }
                       onClick={() => setIndiceSeleccionado(indiceOriginal)}
                     >
                       <td>{prod.codigo}</td>
                       <td>{prod.nombre}</td>
                       <td>
-                        Gs. {Number(prod.precio || 0).toLocaleString("es-PY")}
+                        Gs.{" "}
+                        {Number(prod.precio || 0).toLocaleString("es-PY")}
                       </td>
                       <td>
                         <strong>{stockActual}</strong>
@@ -441,33 +453,19 @@ function Inventario({
           </table>
         </div>
 
-        {/* BOTONES DE NAVEGACIÓN Y ACCIÓN */}
+        {/* BOTONES DE ACCIÓN */}
         <div className="botones-navegacion">
-          <button type="button" onClick={primero} disabled={inventariosFiltrados.length === 0}>
-            <span className="material-symbols-outlined">first_page</span> Primero
-          </button>
-          <button type="button" onClick={anterior} disabled={posicionActualFiltrada <= 0}>
-            <span className="material-symbols-outlined">chevron_left</span> Anterior
-          </button>
-          <button
-            type="button"
-            onClick={siguiente}
-            disabled={
-              posicionActualFiltrada < 0 ||
-              posicionActualFiltrada >= inventariosFiltrados.length - 1
-            }
-          >
-            Siguiente <span className="material-symbols-outlined">chevron_right</span>
-          </button>
-          <button type="button" onClick={ultimo} disabled={inventariosFiltrados.length === 0}>
-            Último <span className="material-symbols-outlined">last_page</span>
+          <button type="button" onClick={exportarCSV}>
+            <span className="material-symbols-outlined">download</span> Exportar
+            CSV
           </button>
           <button type="button" onClick={imprimir}>
             <span className="material-symbols-outlined">print</span> Imprimir
           </button>
           {onVolver && (
             <button type="button" onClick={onVolver}>
-              <span className="material-symbols-outlined">exit_to_app</span> Salir
+              <span className="material-symbols-outlined">exit_to_app</span>{" "}
+              Salir
             </button>
           )}
         </div>
@@ -508,7 +506,9 @@ function Inventario({
                     maxLength={15}
                     placeholder="Ej: PRD0015"
                     value={nuevoProd.codigo}
-                    onChange={(e) => handleCambioNuevoProd("codigo", e.target.value)}
+                    onChange={(e) =>
+                      handleCambioNuevoProd("codigo", e.target.value)
+                    }
                   />
                 </div>
 
@@ -519,7 +519,9 @@ function Inventario({
                     maxLength={100}
                     placeholder="Ej: Cuaderno Universitario 100h"
                     value={nuevoProd.nombre}
-                    onChange={(e) => handleCambioNuevoProd("nombre", e.target.value)}
+                    onChange={(e) =>
+                      handleCambioNuevoProd("nombre", e.target.value)
+                    }
                   />
                 </div>
 
@@ -557,26 +559,6 @@ function Inventario({
                 </div>
 
                 <div className="inv-campo">
-                  <label>Proveedor *</label>
-                  <select
-                    value={nuevoProd.proveedor}
-                    onChange={(e) =>
-                      handleCambioNuevoProd("proveedor", e.target.value)
-                    }
-                  >
-                    <option value="">Seleccione un proveedor</option>
-                    {proveedoresActivos.map((prov) => (
-                      <option
-                        key={prov.codigo ?? prov.id_proveedor}
-                        value={prov.codigo ?? prov.id_proveedor}
-                      >
-                        {prov.nombre ?? prov.nombre_proveedor}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="inv-campo">
                   <label>Precio Unitario (Gs.) *</label>
                   <input
                     type="number"
@@ -584,7 +566,9 @@ function Inventario({
                     step="1"
                     placeholder="Ej: 15000"
                     value={nuevoProd.precio}
-                    onChange={(e) => handleCambioNuevoProd("precio", e.target.value)}
+                    onChange={(e) =>
+                      handleCambioNuevoProd("precio", e.target.value)
+                    }
                   />
                 </div>
 
@@ -595,7 +579,9 @@ function Inventario({
                     min="0"
                     step="1"
                     value={nuevoProd.stock}
-                    onChange={(e) => handleCambioNuevoProd("stock", e.target.value)}
+                    onChange={(e) =>
+                      handleCambioNuevoProd("stock", e.target.value)
+                    }
                   />
                 </div>
 
@@ -616,7 +602,9 @@ function Inventario({
                   <label>Estado</label>
                   <select
                     value={nuevoProd.estado}
-                    onChange={(e) => handleCambioNuevoProd("estado", e.target.value)}
+                    onChange={(e) =>
+                      handleCambioNuevoProd("estado", e.target.value)
+                    }
                   >
                     <option value="Sí">Sí (Activo)</option>
                     <option value="No">No (Inactivo)</option>

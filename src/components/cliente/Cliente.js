@@ -1,24 +1,34 @@
 import { useState, useRef } from "react";
 import "./Cliente.css";
 
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
 function Cliente({
   clientes = [],
   setClientes,
-  distritos = [],
   onVolver,
 }) {
   // =====================================================
+  // CÁLCULOS DE FECHAS
+  // =====================================================
+  const hoy = new Date();
+  const hoyStr = hoy.toISOString().split("T")[0];
+
+  const fechaHace5Anios = new Date(hoy);
+  fechaHace5Anios.setFullYear(hoy.getFullYear() - 5);
+  const maxFechaNacimientoStr = fechaHace5Anios.toISOString().split("T")[0];
+
+  // =====================================================
   // DATOS DEL FORMULARIO
   // =====================================================
-  const [codigo, setCodigo] = useState(""); // Cédula o RUC (id_cliente) con soporte para letras y guiones
+  const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
-  const [fechaIngreso, setFechaIngreso] = useState(""); // Fecha de Ingreso
+  const [fechaIngreso, setFechaIngreso] = useState(hoyStr);
   const [telefono, setTelefono] = useState("");
   const [correo, setCorreo] = useState("");
   const [direccion, setDireccion] = useState("");
-  const [distrito, setDistrito] = useState("");
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
@@ -26,26 +36,23 @@ function Cliente({
   const [modo, setModo] = useState("consulta");
   const [errores, setErrores] = useState({});
 
-  // Mensaje del sistema (para reemplazar las alertas feas del navegador)
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
 
   const mostrarMensaje = (texto, tipo = "exito") => {
     setMensajeSistema({ texto, tipo });
     setTimeout(() => {
       setMensajeSistema({ texto: "", tipo: "" });
-    }, 4000); // Se oculta automáticamente después de 4 segundos
+    }, 4000);
   };
 
   // =====================================================
   // FILTROS DE BÚSQUEDA
   // =====================================================
   const [busquedaTexto, setBusquedaTexto] = useState("");
-  const [filtroDistrito, setFiltroDistrito] = useState("TODOS");
   const [filtroEstado, setFiltroEstado] = useState("TODOS");
 
   const limpiarFiltros = () => {
     setBusquedaTexto("");
-    setFiltroDistrito("TODOS");
     setFiltroEstado("TODOS");
   };
 
@@ -60,45 +67,19 @@ function Cliente({
   const telefonoRef = useRef(null);
   const correoRef = useRef(null);
   const direccionRef = useRef(null);
-  const distritoRef = useRef(null);
   const estadoRef = useRef(null);
-
-  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
-  const [hora] = useState(
-    new Date().toLocaleTimeString("es-PY", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  );
 
   const formularioActivo = modo === "nuevo" || modo === "editar";
 
   // =====================================================
-  // CÁLCULOS DE FECHAS (EDAD MÍNIMA DE 5 AÑOS)
-  // =====================================================
-  const hoy = new Date();
-  const hoyStr = hoy.toISOString().split("T")[0];
-
-  // Calculamos la fecha máxima permitida para la fecha de nacimiento (hace exactamente 5 años)
-  const fechaHace5Anios = new Date(hoy);
-  fechaHace5Anios.setFullYear(hoy.getFullYear() - 5);
-  const maxFechaNacimientoStr = fechaHace5Anios.toISOString().split("T")[0];
-
-  // =====================================================
   // VALIDACIONES BÁSICAS Y AUXILIARES
   // =====================================================
-
   const codigoExiste = (valor, excluirIndice = -1) => {
     return clientes.some(
       (cli, index) =>
         index !== excluirIndice &&
-        String(cli.codigo || cli.id_cliente || "").trim().toUpperCase() === String(valor || "").trim().toUpperCase()
-    );
-  };
-
-  const distritoExiste = (valor) => {
-    return distritos.some(
-      (d) => String(d.codigo || "").toUpperCase() === String(valor || "").toUpperCase()
+        String(cli.codigo || cli.id_cliente || "").trim().toUpperCase() ===
+          String(valor || "").trim().toUpperCase()
     );
   };
 
@@ -108,27 +89,15 @@ function Cliente({
   };
 
   // =====================================================
-  // MANEJADORES DE INPUT Y VALIDACIÓN PASO A PASO
+  // MANEJADORES DE INPUT Y VALIDACIÓN
   // =====================================================
-
   const manejarCodigo = (e) => {
-    const valor = e.target.value.slice(0, 20); 
+    const valor = e.target.value.slice(0, 20);
     setCodigo(valor);
-    if (valor.length < 1) {
-      setNombre("");
-      setApellido("");
-      setFechaNacimiento("");
-      setFechaIngreso("");
-      setTelefono("");
-      setCorreo("");
-      setDireccion("");
-      setDistrito("");
-      setEstado("Sí");
-    }
     setErrores((prev) => ({ ...prev, codigo: "" }));
   };
 
-  const validarCodigoParaMover = () => {
+  const validarCodigo = () => {
     if (!formularioActivo) return true;
     let mensaje = "";
     if (!codigo.trim()) {
@@ -139,202 +108,128 @@ function Cliente({
 
     if (mensaje) {
       setErrores((prev) => ({ ...prev, codigo: mensaje }));
-      setTimeout(() => codigoRef.current?.focus(), 0);
       return false;
     }
     setErrores((prev) => ({ ...prev, codigo: "" }));
     return true;
   };
 
-  const validarNombreParaMover = () => {
+  const validarNombre = () => {
     if (!formularioActivo) return true;
     if (!nombre.trim()) {
       setErrores((prev) => ({ ...prev, nombre: "El nombre es obligatorio." }));
-      setTimeout(() => nombreRef.current?.focus(), 0);
       return false;
     }
     setErrores((prev) => ({ ...prev, nombre: "" }));
     return true;
   };
 
-  const validarApellidoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!apellido.trim()) {
-      setErrores((prev) => ({ ...prev, apellido: "El apellido es obligatorio." }));
-      setTimeout(() => apellidoRef.current?.focus(), 0);
-      return false;
+  const validarFechaNacimiento = () => {
+    if (!formularioActivo || !fechaNacimiento) {
+      setErrores((prev) => ({ ...prev, fechaNacimiento: "" }));
+      return true;
     }
-    setErrores((prev) => ({ ...prev, apellido: "" }));
-    return true;
-  };
-
-  const validarFechaNacimientoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!fechaNacimiento) {
-      setErrores((prev) => ({ ...prev, fechaNacimiento: "La fecha de nacimiento es obligatoria." }));
-      setTimeout(() => fechaNacimientoRef.current?.focus(), 0);
-      return false;
-    }
-
     const fechaIngresada = new Date(fechaNacimiento);
     const fechaLimite = new Date(fechaHace5Anios);
     fechaLimite.setHours(0, 0, 0, 0);
     fechaIngresada.setHours(0, 0, 0, 0);
 
     if (fechaIngresada > fechaLimite) {
-      setErrores((prev) => ({ ...prev, fechaNacimiento: "El cliente debe tener al menos 5 años de edad." }));
-      setTimeout(() => fechaNacimientoRef.current?.focus(), 0);
+      setErrores((prev) => ({
+        ...prev,
+        fechaNacimiento: "El cliente debe tener al menos 5 años de edad.",
+      }));
       return false;
     }
-
     setErrores((prev) => ({ ...prev, fechaNacimiento: "" }));
     return true;
   };
 
-  const validarFechaIngresoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!fechaIngreso) {
-      setErrores((prev) => ({ ...prev, fechaIngreso: "La fecha de ingreso es obligatoria." }));
-      setTimeout(() => fechaIngresoRef.current?.focus(), 0);
-      return false;
+  const validarFechaIngreso = () => {
+    if (!formularioActivo || !fechaIngreso) {
+      setErrores((prev) => ({ ...prev, fechaIngreso: "" }));
+      return true;
     }
     const fechaIng = new Date(fechaIngreso);
     const h = new Date();
     h.setHours(0, 0, 0, 0);
 
     if (fechaIng > h) {
-      setErrores((prev) => ({ ...prev, fechaIngreso: "La fecha de ingreso no puede ser futura." }));
-      setTimeout(() => fechaIngresoRef.current?.focus(), 0);
+      setErrores((prev) => ({
+        ...prev,
+        fechaIngreso: "La fecha de ingreso no puede ser futura.",
+      }));
       return false;
     }
     setErrores((prev) => ({ ...prev, fechaIngreso: "" }));
     return true;
   };
 
-  const validarTelefonoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!telefono.trim()) {
-      setErrores((prev) => ({ ...prev, telefono: "El teléfono es obligatorio." }));
-      setTimeout(() => telefonoRef.current?.focus(), 0);
-      return false;
+  const validarCorreo = () => {
+    if (!formularioActivo || !correo.trim()) {
+      setErrores((prev) => ({ ...prev, correo: "" }));
+      return true;
     }
-    setErrores((prev) => ({ ...prev, telefono: "" }));
-    return true;
-  };
-
-  const validarCorreoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!correo.trim()) {
-      setErrores((prev) => ({ ...prev, correo: "El correo es obligatorio." }));
-      setTimeout(() => correoRef.current?.focus(), 0);
-      return false;
-    } else if (!validarEmail(correo)) {
-      setErrores((prev) => ({ ...prev, correo: "Formato de correo inválido." }));
-      setTimeout(() => correoRef.current?.focus(), 0);
+    if (!validarEmail(correo.trim())) {
+      setErrores((prev) => ({
+        ...prev,
+        correo: "Formato de correo inválido.",
+      }));
       return false;
     }
     setErrores((prev) => ({ ...prev, correo: "" }));
     return true;
   };
 
-  const validarDireccionParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!direccion.trim()) {
-      setErrores((prev) => ({ ...prev, direccion: "La dirección es obligatoria." }));
-      setTimeout(() => direccionRef.current?.focus(), 0);
+  const validarTodosLosCampos = () => {
+    const okCodigo = validarCodigo();
+    const okNombre = validarNombre();
+    const okFechaNac = validarFechaNacimiento();
+    const okFechaIng = validarFechaIngreso();
+    const okCorreo = validarCorreo();
+
+    if (!okCodigo) {
+      setTimeout(() => codigoRef.current?.focus(), 0);
       return false;
     }
-    setErrores((prev) => ({ ...prev, direccion: "" }));
+    if (!okNombre) {
+      setTimeout(() => nombreRef.current?.focus(), 0);
+      return false;
+    }
+    if (!okFechaNac) {
+      setTimeout(() => fechaNacimientoRef.current?.focus(), 0);
+      return false;
+    }
+    if (!okFechaIng) {
+      setTimeout(() => fechaIngresoRef.current?.focus(), 0);
+      return false;
+    }
+    if (!okCorreo) {
+      setTimeout(() => correoRef.current?.focus(), 0);
+      return false;
+    }
     return true;
   };
 
-  const validarDistritoParaMover = () => {
-    if (!formularioActivo) return true;
-    let mensaje = "";
-    if (!distrito) {
-      mensaje = "Debe seleccionar un distrito.";
-    } else if (!distritoExiste(distrito)) {
-      mensaje = "El distrito seleccionado no existe.";
-    }
-
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, distrito: mensaje }));
-      setTimeout(() => distritoRef.current?.focus(), 0);
-      return false;
-    }
-    setErrores((prev) => ({ ...prev, distrito: "" }));
-    return true;
-  };
-
-  const validarEstadoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!estado) {
-      setErrores((prev) => ({ ...prev, estado: "Debe seleccionar el estado." }));
-      setTimeout(() => estadoRef.current?.focus(), 0);
-      return false;
-    }
-    setErrores((prev) => ({ ...prev, estado: "" }));
-    return true;
-  };
-
-  // =====================================================
-  // INTERCEPCIÓN DE CLICS EN CASCADA
-  // =====================================================
-
-  const manejarIntentoNombre = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover()) e.preventDefault(); };
-  const manejarIntentoApellido = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover()) e.preventDefault(); };
-  const manejarIntentoFechaNacimiento = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover()) e.preventDefault(); };
-  const manejarIntentoFechaIngreso = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarFechaNacimientoParaMover()) e.preventDefault(); };
-  const manejarIntentoTelefono = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaIngresoParaMover()) e.preventDefault(); };
-  const manejarIntentoCorreo = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaIngresoParaMover() || !validarTelefonoParaMover()) e.preventDefault(); };
-  const manejarIntentoDireccion = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaIngresoParaMover() || !validarTelefonoParaMover() || !validarCorreoParaMover()) e.preventDefault(); };
-  const manejarIntentoDistrito = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaIngresoParaMover() || !validarTelefonoParaMover() || !validarCorreoParaMover() || !validarDireccionParaMover()) e.preventDefault(); };
-  const manejarIntentoEstado = (e) => { if (!formularioActivo) return; if (!validarCodigoParaMover() || !validarNombreParaMover() || !validarApellidoParaMover() || !validarFechaNacimientoParaMover() || !validarFechaIngresoParaMover() || !validarTelefonoParaMover() || !validarCorreoParaMover() || !validarDireccionParaMover() || !validarDistritoParaMover()) e.preventDefault(); };
-
-  const prevenirDesenfoque = (e) => {
-    if (e.target.closest("button")) return;
-    if (!formularioActivo) return;
-    const esControl = ["INPUT", "SELECT", "BUTTON", "TEXTAREA"].includes(e.target.tagName);
-    if (!esControl) {
-      const activo = document.activeElement;
-      if (activo === codigoRef.current) validarCodigoParaMover();
-      else if (activo === nombreRef.current) { if (validarCodigoParaMover()) validarNombreParaMover(); }
-      else if (activo === apellidoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover()) validarApellidoParaMover(); }
-      else if (activo === fechaNacimientoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover()) validarFechaNacimientoParaMover(); }
-      else if (activo === fechaIngresoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarFechaNacimientoParaMover()) validarFechaIngresoParaMover(); }
-      else if (activo === telefonoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarFechaNacimientoParaMover() && validarFechaIngresoParaMover()) validarTelefonoParaMover(); }
-      else if (activo === correoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarFechaNacimientoParaMover() && validarFechaIngresoParaMover() && validarTelefonoParaMover()) validarCorreoParaMover(); }
-      else if (activo === direccionRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarFechaNacimientoParaMover() && validarFechaIngresoParaMover() && validarTelefonoParaMover() && validarCorreoParaMover()) validarDireccionParaMover(); }
-      else if (activo === distritoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarFechaNacimientoParaMover() && validarFechaIngresoParaMover() && validarTelefonoParaMover() && validarCorreoParaMover() && validarDireccionParaMover()) validarDistritoParaMover(); }
-      else if (activo === estadoRef.current) { if (validarCodigoParaMover() && validarNombreParaMover() && validarApellidoParaMover() && validarFechaNacimientoParaMover() && validarFechaIngresoParaMover() && validarTelefonoParaMover() && validarCorreoParaMover() && validarDireccionParaMover() && validarDistritoParaMover()) validarEstadoParaMover(); }
-    }
-  };
-
-  const manejarTecla = (e, validador, siguienteRef) => {
-    if (e.key === "Tab" || e.key === "Enter") {
-      if (!validador()) {
-        e.preventDefault();
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        setTimeout(() => siguienteRef?.current?.focus(), 0);
-      }
+  const manejarTecla = (e, siguienteRef) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      setTimeout(() => siguienteRef?.current?.focus(), 0);
     }
   };
 
   // =====================================================
   // OPERACIONES CRUD Y ACCIONES
   // =====================================================
-
   const limpiarFormulario = () => {
     setCodigo("");
     setNombre("");
     setApellido("");
     setFechaNacimiento("");
-    setFechaIngreso("");
+    setFechaIngreso(hoyStr);
     setTelefono("");
     setCorreo("");
     setDireccion("");
-    setDistrito("");
     setEstado("Sí");
     setErrores({});
   };
@@ -347,21 +242,6 @@ function Cliente({
     setTimeout(() => codigoRef.current?.focus(), 100);
   };
 
-  const validarTodosLosCampos = () => {
-    return (
-      validarCodigoParaMover() &&
-      validarNombreParaMover() &&
-      validarApellidoParaMover() &&
-      validarFechaNacimientoParaMover() &&
-      validarFechaIngresoParaMover() &&
-      validarTelefonoParaMover() &&
-      validarCorreoParaMover() &&
-      validarDireccionParaMover() &&
-      validarDistritoParaMover() &&
-      validarEstadoParaMover()
-    );
-  };
-
   const guardar = async (e) => {
     if (e) e.preventDefault();
     if (!validarTodosLosCampos()) return;
@@ -370,17 +250,16 @@ function Cliente({
       codigo: codigo.trim(),
       nombre: nombre.trim(),
       apellido: apellido.trim(),
-      fechaNacimiento,
-      fechaIngreso,
+      fechaNacimiento: fechaNacimiento || null,
+      fechaIngreso: fechaIngreso || hoyStr,
       telefono: telefono.trim(),
       correo: correo.trim(),
       direccion: direccion.trim(),
-      distrito,
       estado,
     };
 
     try {
-      const respuesta = await fetch("http://localhost:5000/api/clientes", {
+      const respuesta = await fetch(`${API_URL}/api/clientes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(nuevoCliente),
@@ -389,7 +268,10 @@ function Cliente({
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al registrar el cliente.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al registrar el cliente.",
+          "error"
+        );
         return;
       }
 
@@ -408,7 +290,10 @@ function Cliente({
 
   const cargarCliente = (indice) => {
     if (formularioActivo) {
-      mostrarMensaje("Debe guardar o deshacer los cambios antes de seleccionar otro registro.", "error");
+      mostrarMensaje(
+        "Debe guardar o deshacer los cambios antes de seleccionar otro registro.",
+        "error"
+      );
       return;
     }
     if (indice < 0 || indice >= clientes.length) return;
@@ -417,12 +302,23 @@ function Cliente({
     setCodigo(String(cli.codigo || cli.id_cliente || ""));
     setNombre(cli.nombre || "");
     setApellido(cli.apellido || "");
-    setFechaNacimiento(cli.fechaNacimiento ? cli.fechaNacimiento.split("T")[0] : cli.fecha_nacimiento ? cli.fecha_nacimiento.split("T")[0] : "");
-    setFechaIngreso(cli.fechaIngreso ? cli.fechaIngreso.split("T")[0] : cli.fecha_ingreso ? cli.fecha_ingreso.split("T")[0] : "");
+    setFechaNacimiento(
+      cli.fechaNacimiento
+        ? String(cli.fechaNacimiento).split("T")[0]
+        : cli.fecha_nacimiento
+        ? String(cli.fecha_nacimiento).split("T")[0]
+        : ""
+    );
+    setFechaIngreso(
+      cli.fechaIngreso
+        ? String(cli.fechaIngreso).split("T")[0]
+        : cli.fecha_ingreso
+        ? String(cli.fecha_ingreso).split("T")[0]
+        : ""
+    );
     setTelefono(cli.telefono || "");
     setCorreo(cli.correo || "");
     setDireccion(cli.direccion || "");
-    setDistrito(cli.distrito || cli.id_distrito || "");
     setEstado(cli.estado || "Sí");
 
     setCodigoOriginal(cli.codigo || cli.id_cliente || "");
@@ -436,7 +332,9 @@ function Cliente({
       mostrarMensaje("Seleccione un cliente para editar.", "error");
       return;
     }
-    setCodigoOriginal(clientes[indiceActual].codigo || clientes[indiceActual].id_cliente);
+    setCodigoOriginal(
+      clientes[indiceActual].codigo || clientes[indiceActual].id_cliente
+    );
     setErrores({});
     setModo("editar");
     setTimeout(() => codigoRef.current?.focus(), 100);
@@ -450,31 +348,38 @@ function Cliente({
       codigo: codigo.trim(),
       nombre: nombre.trim(),
       apellido: apellido.trim(),
-      fechaNacimiento,
-      fechaIngreso,
+      fechaNacimiento: fechaNacimiento || null,
+      fechaIngreso: fechaIngreso || hoyStr,
       telefono: telefono.trim(),
       correo: correo.trim(),
       direccion: direccion.trim(),
-      distrito,
       estado,
     };
 
     try {
-      const respuesta = await fetch(`http://localhost:5000/api/clientes/${codigoOriginal}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(clienteActualizado),
-      });
+      const respuesta = await fetch(
+        `${API_URL}/api/clientes/${encodeURIComponent(codigoOriginal)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(clienteActualizado),
+        }
+      );
 
       const datos = await respuesta.json().catch(() => ({}));
 
       if (!respuesta.ok) {
-        mostrarMensaje(datos.mensaje || datos.error || "Error al actualizar el cliente.", "error");
+        mostrarMensaje(
+          datos.mensaje || datos.error || "Error al actualizar el cliente.",
+          "error"
+        );
         return;
       }
 
       setClientes((prev) =>
-        prev.map((cli, index) => (index === indiceActual ? (datos.cliente || clienteActualizado) : cli))
+        prev.map((cli, index) =>
+          index === indiceActual ? datos.cliente || clienteActualizado : cli
+        )
       );
 
       setCodigoOriginal(clienteActualizado.codigo);
@@ -484,6 +389,56 @@ function Cliente({
     } catch (error) {
       console.error(error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    }
+  };
+
+  const alternarEstadoFila = async (e, cli, indiceOriginal) => {
+    e.stopPropagation();
+    if (formularioActivo) {
+      mostrarMensaje(
+        "Guarde o cancele la edición actual antes de cambiar el estado.",
+        "error"
+      );
+      return;
+    }
+
+    const codCli = cli.codigo || cli.id_cliente;
+    const nuevoEstado = cli.estado === "No" ? "Sí" : "No";
+
+    try {
+      const respuesta = await fetch(
+        `${API_URL}/api/clientes/${encodeURIComponent(codCli)}/estado`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estado: nuevoEstado }),
+        }
+      );
+
+      const datos = await respuesta.json().catch(() => ({}));
+      if (!respuesta.ok) {
+        mostrarMensaje(
+          datos.mensaje || "No se pudo cambiar el estado del cliente.",
+          "error"
+        );
+        return;
+      }
+
+      setClientes((prev) =>
+        prev.map((item, idx) =>
+          idx === indiceOriginal ? { ...item, estado: nuevoEstado } : item
+        )
+      );
+      if (indiceActual === indiceOriginal) {
+        setEstado(nuevoEstado);
+      }
+      mostrarMensaje(
+        `Cliente ${codCli} marcado como ${nuevoEstado === "Sí" ? "Activo" : "Inactivo"}.`,
+        "exito"
+      );
+    } catch (error) {
+      console.error(error);
+      mostrarMensaje("Error de conexión al cambiar estado.", "error");
     }
   };
 
@@ -507,7 +462,9 @@ function Cliente({
 
   const salir = () => {
     if (formularioActivo) {
-      const confirmar = window.confirm("Hay cambios sin guardar. ¿Desea salir?");
+      const confirmar = window.confirm(
+        "Hay cambios sin guardar. ¿Desea salir?"
+      );
       if (!confirmar) return;
     }
     if (onVolver) onVolver();
@@ -516,68 +473,53 @@ function Cliente({
   // =====================================================
   // LÓGICA DE FILTRADO Y NAVEGACIÓN
   // =====================================================
-
-  const obtenerNombreDistrito = (codigoDistrito) => {
-    const dist = distritos.find(
-      (d) => String(d.codigo).toUpperCase() === String(codigoDistrito).toUpperCase()
-    );
-    return dist ? `${dist.codigo} - ${dist.nombre}` : codigoDistrito;
-  };
-
   const clientesFiltrados = clientes
     .map((cli, indiceOriginal) => ({ cli, indiceOriginal }))
     .filter(({ cli }) => {
       const busqueda = busquedaTexto.trim().toLowerCase();
       const coincideBusqueda =
         busqueda === "" ||
-        String(cli.codigo || cli.id_cliente || "").toLowerCase().includes(busqueda) ||
+        String(cli.codigo || cli.id_cliente || "")
+          .toLowerCase()
+          .includes(busqueda) ||
         String(cli.nombre || "").toLowerCase().includes(busqueda) ||
-        String(cli.apellido || "").toLowerCase().includes(busqueda);
-
-      const coincideDistrito =
-        filtroDistrito === "TODOS" || String(cli.distrito || cli.id_distrito || "").toUpperCase() === filtroDistrito.toUpperCase();
+        String(cli.apellido || "").toLowerCase().includes(busqueda) ||
+        String(cli.telefono || "").toLowerCase().includes(busqueda);
 
       const coincideEstado =
-        filtroEstado === "TODOS" || String(cli.estado || "").toUpperCase() === filtroEstado.toUpperCase();
+        filtroEstado === "TODOS" ||
+        String(cli.estado || "").toUpperCase() === filtroEstado.toUpperCase();
 
-      return coincideBusqueda && coincideDistrito && coincideEstado;
+      return coincideBusqueda && coincideEstado;
     });
 
-  const indicesFiltrados = clientesFiltrados.map((item) => item.indiceOriginal);
+  const indicesFiltrados = clientesFiltrados.map(
+    (item) => item.indiceOriginal
+  );
   const posicionActualFiltrada = indicesFiltrados.indexOf(indiceActual);
 
-  const primero = () => clientesFiltrados.length > 0 && cargarCliente(clientesFiltrados[0].indiceOriginal);
-  const anterior = () => posicionActualFiltrada > 0 && cargarCliente(clientesFiltrados[posicionActualFiltrada - 1].indiceOriginal);
-  const siguiente = () => posicionActualFiltrada >= 0 && posicionActualFiltrada < clientesFiltrados.length - 1 && cargarCliente(clientesFiltrados[posicionActualFiltrada + 1].indiceOriginal);
-  const ultimo = () => clientesFiltrados.length > 0 && cargarCliente(clientesFiltrados[clientesFiltrados.length - 1].indiceOriginal);
+  const primero = () =>
+    clientesFiltrados.length > 0 &&
+    cargarCliente(clientesFiltrados[0].indiceOriginal);
+  const anterior = () =>
+    posicionActualFiltrada > 0 &&
+    cargarCliente(indicesFiltrados[posicionActualFiltrada - 1]);
+  const siguiente = () =>
+    posicionActualFiltrada >= 0 &&
+    posicionActualFiltrada < clientesFiltrados.length - 1 &&
+    cargarCliente(indicesFiltrados[posicionActualFiltrada + 1]);
+  const ultimo = () =>
+    clientesFiltrados.length > 0 &&
+    cargarCliente(
+      clientesFiltrados[clientesFiltrados.length - 1].indiceOriginal
+    );
 
   return (
-    <div className="cliente-container" onMouseDown={prevenirDesenfoque}>
-      {/* ENCABEZADO */}
-      <div className="form-header">
-        <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Sistema de Gestión Ciclo Librería</p>
-        </div>
-        <div>
-          <strong>MÓDULO</strong>
-          <p>Clientes y Proveedores - Clientes</p>
-        </div>
-        <div>
-          <strong>FECHA</strong>
-          <p>{fecha}</p>
-        </div>
-        <div>
-          <strong>HORA</strong>
-          <p>{hora}</p>
-        </div>
-      </div>
-
+    <div className="cliente-container">
       {/* FORMULARIO */}
       <div className="cliente-formulario">
         <h2>Gestión de Clientes</h2>
-        
-        {/* 🌟 MENSAJE DEL SISTEMA INTEGRADO */}
+
         {mensajeSistema.texto && (
           <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
             <span className="material-symbols-outlined">
@@ -589,46 +531,55 @@ function Cliente({
 
         <form onSubmit={modo === "editar" ? actualizar : guardar}>
           <div className="campos-grid">
-            
             {/* 1. CÉDULA / RUC */}
             <div className="campo">
-              <label htmlFor="cedula-cli">Cédula / RUC</label>
+              <label htmlFor="cedula-cli">Cédula / RUC *</label>
               <input
                 id="cedula-cli"
                 ref={codigoRef}
                 type="text"
                 value={codigo}
                 onChange={manejarCodigo}
-                onBlur={validarCodigoParaMover}
-                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, nombreRef)}
+                onBlur={validarCodigo}
+                onKeyDown={(e) => manejarTecla(e, nombreRef)}
                 placeholder="Ej: 1234567 o 80001234-5"
                 maxLength={20}
                 disabled={!formularioActivo}
                 className={errores.codigo ? "campo-error" : ""}
               />
-              {formularioActivo && errores.codigo && <small className="error">⚠ {errores.codigo}</small>}
-              {formularioActivo && <div className="contador">{codigo.length}/20</div>}
+              {formularioActivo && errores.codigo && (
+                <small className="error">⚠ {errores.codigo}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{codigo.length}/20</div>
+              )}
             </div>
 
             {/* 2. NOMBRE */}
             <div className="campo">
-              <label htmlFor="nombre-cli">Nombre</label>
+              <label htmlFor="nombre-cli">Nombre *</label>
               <input
                 id="nombre-cli"
                 ref={nombreRef}
                 type="text"
                 value={nombre}
-                onChange={(e) => { setNombre(e.target.value); setErrores((prev) => ({ ...prev, nombre: "" })); }}
-                onBlur={validarNombreParaMover}
-                onMouseDown={manejarIntentoNombre}
-                onKeyDown={(e) => manejarTecla(e, validarNombreParaMover, apellidoRef)}
+                onChange={(e) => {
+                  setNombre(e.target.value);
+                  setErrores((prev) => ({ ...prev, nombre: "" }));
+                }}
+                onBlur={validarNombre}
+                onKeyDown={(e) => manejarTecla(e, apellidoRef)}
                 placeholder="Nombre del cliente"
                 maxLength={100}
                 disabled={!formularioActivo}
                 className={errores.nombre ? "campo-error" : ""}
               />
-              {formularioActivo && errores.nombre && <small className="error">⚠ {errores.nombre}</small>}
-              {formularioActivo && <div className="contador">{nombre.length}/100</div>}
+              {formularioActivo && errores.nombre && (
+                <small className="error">⚠ {errores.nombre}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{nombre.length}/100</div>
+              )}
             </div>
 
             {/* 3. APELLIDO */}
@@ -639,36 +590,38 @@ function Cliente({
                 ref={apellidoRef}
                 type="text"
                 value={apellido}
-                onChange={(e) => { setApellido(e.target.value); setErrores((prev) => ({ ...prev, apellido: "" })); }}
-                onBlur={validarApellidoParaMover}
-                onMouseDown={manejarIntentoApellido}
-                onKeyDown={(e) => manejarTecla(e, validarApellidoParaMover, fechaNacimientoRef)}
+                onChange={(e) => setApellido(e.target.value)}
+                onKeyDown={(e) => manejarTecla(e, fechaNacimientoRef)}
                 placeholder="Apellido del cliente"
                 maxLength={100}
                 disabled={!formularioActivo}
-                className={errores.apellido ? "campo-error" : ""}
               />
-              {formularioActivo && errores.apellido && <small className="error">⚠ {errores.apellido}</small>}
-              {formularioActivo && <div className="contador">{apellido.length}/100</div>}
+              {formularioActivo && (
+                <div className="contador">{apellido.length}/100</div>
+              )}
             </div>
 
-            {/* 4. FECHA DE NACIMIENTO (Restringida a mínimo 5 años atrás) */}
+            {/* 4. FECHA DE NACIMIENTO */}
             <div className="campo">
               <label htmlFor="fnac-cli">Fecha de Nacimiento</label>
               <input
                 id="fnac-cli"
                 ref={fechaNacimientoRef}
                 type="date"
-                max={maxFechaNacimientoStr} 
+                max={maxFechaNacimientoStr}
                 value={fechaNacimiento}
-                onChange={(e) => { setFechaNacimiento(e.target.value); setErrores((prev) => ({ ...prev, fechaNacimiento: "" })); }}
-                onBlur={validarFechaNacimientoParaMover}
-                onMouseDown={manejarIntentoFechaNacimiento}
-                onKeyDown={(e) => manejarTecla(e, validarFechaNacimientoParaMover, fechaIngresoRef)}
+                onChange={(e) => {
+                  setFechaNacimiento(e.target.value);
+                  setErrores((prev) => ({ ...prev, fechaNacimiento: "" }));
+                }}
+                onBlur={validarFechaNacimiento}
+                onKeyDown={(e) => manejarTecla(e, fechaIngresoRef)}
                 disabled={!formularioActivo}
                 className={errores.fechaNacimiento ? "campo-error" : ""}
               />
-              {formularioActivo && errores.fechaNacimiento && <small className="error">⚠ {errores.fechaNacimiento}</small>}
+              {formularioActivo && errores.fechaNacimiento && (
+                <small className="error">⚠ {errores.fechaNacimiento}</small>
+              )}
             </div>
 
             {/* 5. FECHA DE INGRESO */}
@@ -680,14 +633,18 @@ function Cliente({
                 type="date"
                 max={hoyStr}
                 value={fechaIngreso}
-                onChange={(e) => { setFechaIngreso(e.target.value); setErrores((prev) => ({ ...prev, fechaIngreso: "" })); }}
-                onBlur={validarFechaIngresoParaMover}
-                onMouseDown={manejarIntentoFechaIngreso}
-                onKeyDown={(e) => manejarTecla(e, validarFechaIngresoParaMover, telefonoRef)}
+                onChange={(e) => {
+                  setFechaIngreso(e.target.value);
+                  setErrores((prev) => ({ ...prev, fechaIngreso: "" }));
+                }}
+                onBlur={validarFechaIngreso}
+                onKeyDown={(e) => manejarTecla(e, telefonoRef)}
                 disabled={!formularioActivo}
                 className={errores.fechaIngreso ? "campo-error" : ""}
               />
-              {formularioActivo && errores.fechaIngreso && <small className="error">⚠ {errores.fechaIngreso}</small>}
+              {formularioActivo && errores.fechaIngreso && (
+                <small className="error">⚠ {errores.fechaIngreso}</small>
+              )}
             </div>
 
             {/* 6. TELÉFONO */}
@@ -699,17 +656,15 @@ function Cliente({
                 type="text"
                 inputMode="tel"
                 value={telefono}
-                onChange={(e) => { setTelefono(e.target.value); setErrores((prev) => ({ ...prev, telefono: "" })); }}
-                onBlur={validarTelefonoParaMover}
-                onMouseDown={manejarIntentoTelefono}
-                onKeyDown={(e) => manejarTecla(e, validarTelefonoParaMover, correoRef)}
+                onChange={(e) => setTelefono(e.target.value)}
+                onKeyDown={(e) => manejarTecla(e, correoRef)}
                 placeholder="Ej: 0981123456"
                 maxLength={20}
                 disabled={!formularioActivo}
-                className={errores.telefono ? "campo-error" : ""}
               />
-              {formularioActivo && errores.telefono && <small className="error">⚠ {errores.telefono}</small>}
-              {formularioActivo && <div className="contador">{telefono.length}/20</div>}
+              {formularioActivo && (
+                <div className="contador">{telefono.length}/20</div>
+              )}
             </div>
 
             {/* 7. CORREO */}
@@ -720,17 +675,23 @@ function Cliente({
                 ref={correoRef}
                 type="email"
                 value={correo}
-                onChange={(e) => { setCorreo(e.target.value); setErrores((prev) => ({ ...prev, correo: "" })); }}
-                onBlur={validarCorreoParaMover}
-                onMouseDown={manejarIntentoCorreo}
-                onKeyDown={(e) => manejarTecla(e, validarCorreoParaMover, direccionRef)}
+                onChange={(e) => {
+                  setCorreo(e.target.value);
+                  setErrores((prev) => ({ ...prev, correo: "" }));
+                }}
+                onBlur={validarCorreo}
+                onKeyDown={(e) => manejarTecla(e, direccionRef)}
                 placeholder="cliente@correo.com"
                 maxLength={100}
                 disabled={!formularioActivo}
                 className={errores.correo ? "campo-error" : ""}
               />
-              {formularioActivo && errores.correo && <small className="error">⚠ {errores.correo}</small>}
-              {formularioActivo && <div className="contador">{correo.length}/100</div>}
+              {formularioActivo && errores.correo && (
+                <small className="error">⚠ {errores.correo}</small>
+              )}
+              {formularioActivo && (
+                <div className="contador">{correo.length}/100</div>
+              )}
             </div>
 
             {/* 8. DIRECCIÓN */}
@@ -741,61 +702,30 @@ function Cliente({
                 ref={direccionRef}
                 type="text"
                 value={direccion}
-                onChange={(e) => { setDireccion(e.target.value); setErrores((prev) => ({ ...prev, direccion: "" })); }}
-                onBlur={validarDireccionParaMover}
-                onMouseDown={manejarIntentoDireccion}
-                onKeyDown={(e) => manejarTecla(e, validarDireccionParaMover, distritoRef)}
+                onChange={(e) => setDireccion(e.target.value)}
+                onKeyDown={(e) => manejarTecla(e, estadoRef)}
                 placeholder="Dirección del cliente"
                 maxLength={150}
                 disabled={!formularioActivo}
-                className={errores.direccion ? "campo-error" : ""}
               />
-              {formularioActivo && errores.direccion && <small className="error">⚠ {errores.direccion}</small>}
-              {formularioActivo && <div className="contador">{direccion.length}/150</div>}
+              {formularioActivo && (
+                <div className="contador">{direccion.length}/150</div>
+              )}
             </div>
 
-            {/* 9. DISTRITO */}
-            <div className="campo">
-              <label htmlFor="distrito-cli">Distrito</label>
-              <select
-                id="distrito-cli"
-                ref={distritoRef}
-                value={distrito}
-                onChange={(e) => { setDistrito(e.target.value); setErrores((prev) => ({ ...prev, distrito: "" })); }}
-                onBlur={validarDistritoParaMover}
-                onMouseDown={manejarIntentoDistrito}
-                onKeyDown={(e) => manejarTecla(e, validarDistritoParaMover, estadoRef)}
-                disabled={!formularioActivo}
-                className={errores.distrito ? "campo-error" : ""}
-              >
-                <option value="">{distritos.length === 0 ? "No hay distritos registrados" : "Seleccione un distrito"}</option>
-                {distritos.map((dist) => (
-                  <option key={dist.codigo} value={dist.codigo}>
-                    {dist.codigo} - {dist.nombre}
-                  </option>
-                ))}
-              </select>
-              {formularioActivo && errores.distrito && <small className="error">⚠ {errores.distrito}</small>}
-            </div>
-
-            {/* 10. ESTADO */}
+            {/* 9. ESTADO */}
             <div className="campo">
               <label htmlFor="estado-cli">Estado</label>
               <select
                 id="estado-cli"
                 ref={estadoRef}
                 value={estado}
-                onChange={(e) => { setEstado(e.target.value); setErrores((prev) => ({ ...prev, estado: "" })); }}
-                onBlur={validarEstadoParaMover}
-                onMouseDown={manejarIntentoEstado}
-                onKeyDown={(e) => manejarTecla(e, validarEstadoParaMover, null)}
+                onChange={(e) => setEstado(e.target.value)}
                 disabled={!formularioActivo}
-                className={errores.estado ? "campo-error" : ""}
               >
                 <option value="Sí">Sí (Activo)</option>
                 <option value="No">No (Inactivo)</option>
               </select>
-              {formularioActivo && errores.estado && <small className="error">⚠ {errores.estado}</small>}
             </div>
           </div>
         </form>
@@ -806,10 +736,18 @@ function Cliente({
         <button type="button" onClick={nuevo} disabled={formularioActivo}>
           <span className="material-symbols-outlined">add_circle</span> Nuevo
         </button>
-        <button type="button" onClick={modo === "editar" ? actualizar : guardar} disabled={!formularioActivo}>
+        <button
+          type="button"
+          onClick={modo === "editar" ? actualizar : guardar}
+          disabled={!formularioActivo}
+        >
           <span className="material-symbols-outlined">save</span> Guardar
         </button>
-        <button type="button" onClick={editar} disabled={indiceActual === -1 || formularioActivo}>
+        <button
+          type="button"
+          onClick={editar}
+          disabled={indiceActual === -1 || formularioActivo}
+        >
           <span className="material-symbols-outlined">edit</span> Editar
         </button>
         <button type="button" onClick={deshacer} disabled={!formularioActivo}>
@@ -827,8 +765,10 @@ function Cliente({
       <div className="cliente-listado">
         <div className="listado-header">
           <div>
-            <h2>Clientes Registrados</h2>
-            <p className="descripcion-listado">Seleccione un registro para consultar sus datos.</p>
+            <h2>Clientes Registrados ({clientesFiltrados.length})</h2>
+            <p className="descripcion-listado">
+              Seleccione un registro para consultar o editar sus datos.
+            </p>
           </div>
         </div>
 
@@ -840,27 +780,19 @@ function Cliente({
               <input
                 type="text"
                 value={busquedaTexto}
-                placeholder="Cédula/RUC, nombre o apellido"
+                placeholder="Cédula/RUC, nombre, apellido o teléfono"
                 onChange={(e) => setBusquedaTexto(e.target.value)}
               />
             </div>
             <div className="filtro-grupo">
-              <label>Distrito</label>
-              <select value={filtroDistrito} onChange={(e) => setFiltroDistrito(e.target.value)}>
-                <option value="TODOS">Todos los distritos</option>
-                {distritos.map((d) => (
-                  <option key={d.codigo} value={d.codigo}>
-                    {d.codigo} - {d.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="filtro-grupo">
               <label>Estado</label>
-              <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
+              <select
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+              >
                 <option value="TODOS">Todos</option>
-                <option value="Sí">Sí</option>
-                <option value="No">No</option>
+                <option value="Sí">Sí (Activo)</option>
+                <option value="No">No (Inactivo)</option>
               </select>
             </div>
             <div className="filtro-acciones">
@@ -875,7 +807,9 @@ function Cliente({
         {clientes.length === 0 ? (
           <div className="lista-vacia">
             <p>No hay clientes registrados.</p>
-            <small>Presione "Nuevo" para registrar el primer cliente.</small>
+            <small>
+              Presione "Nuevo" para registrar el primer cliente.
+            </small>
           </div>
         ) : clientesFiltrados.length === 0 ? (
           <div className="lista-vacia">
@@ -895,8 +829,8 @@ function Cliente({
                   <th>Teléfono</th>
                   <th>Correo</th>
                   <th>Dirección</th>
-                  <th>Distrito</th>
                   <th>Estado</th>
+                  <th>Acción</th>
                 </tr>
               </thead>
               <tbody>
@@ -904,19 +838,42 @@ function Cliente({
                   <tr
                     key={cli.codigo || cli.id_cliente || index}
                     onClick={() => cargarCliente(indiceOriginal)}
-                    className={indiceActual === indiceOriginal ? "fila-seleccionada" : ""}
+                    className={
+                      indiceActual === indiceOriginal ? "fila-seleccionada" : ""
+                    }
                   >
                     <td>{index + 1}</td>
                     <td>{cli.codigo || cli.id_cliente}</td>
                     <td>{cli.nombre}</td>
                     <td>{cli.apellido || "-"}</td>
-                    <td>{cli.fechaNacimiento ? cli.fechaNacimiento.split("T")[0] : cli.fecha_nacimiento ? cli.fecha_nacimiento.split("T")[0] : "-"}</td>
-                    <td>{cli.fechaIngreso ? cli.fechaIngreso.split("T")[0] : cli.fecha_ingreso ? cli.fecha_ingreso.split("T")[0] : "-"}</td>
-                    <td>{cli.telefono}</td>
-                    <td>{cli.correo}</td>
-                    <td>{cli.direccion}</td>
-                    <td>{obtenerNombreDistrito(cli.distrito || cli.id_distrito)}</td>
-                    <td>{cli.estado}</td>
+                    <td>
+                      {cli.fechaNacimiento
+                        ? String(cli.fechaNacimiento).split("T")[0]
+                        : cli.fecha_nacimiento
+                        ? String(cli.fecha_nacimiento).split("T")[0]
+                        : "-"}
+                    </td>
+                    <td>
+                      {cli.fechaIngreso
+                        ? String(cli.fechaIngreso).split("T")[0]
+                        : cli.fecha_ingreso
+                        ? String(cli.fecha_ingreso).split("T")[0]
+                        : "-"}
+                    </td>
+                    <td>{cli.telefono || "-"}</td>
+                    <td>{cli.correo || "-"}</td>
+                    <td>{cli.direccion || "-"}</td>
+                    <td>{cli.estado || "Sí"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={(e) =>
+                          alternarEstadoFila(e, cli, indiceOriginal)
+                        }
+                      >
+                        {cli.estado === "No" ? "Activar" : "Desactivar"}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -926,16 +883,42 @@ function Cliente({
 
         {/* NAVEGACIÓN */}
         <div className="botones-navegacion">
-          <button type="button" onClick={primero} disabled={clientesFiltrados.length === 0 || posicionActualFiltrada === 0}>
+          <button
+            type="button"
+            onClick={primero}
+            disabled={
+              clientesFiltrados.length === 0 || posicionActualFiltrada === 0
+            }
+          >
             <span className="material-symbols-outlined">first_page</span> Primero
           </button>
-          <button type="button" onClick={anterior} disabled={posicionActualFiltrada <= 0}>
-            <span className="material-symbols-outlined">navigate_before</span> Anterior
+          <button
+            type="button"
+            onClick={anterior}
+            disabled={posicionActualFiltrada <= 0}
+          >
+            <span className="material-symbols-outlined">navigate_before</span>{" "}
+            Anterior
           </button>
-          <button type="button" onClick={siguiente} disabled={posicionActualFiltrada === -1 || posicionActualFiltrada >= clientesFiltrados.length - 1}>
-            Siguiente <span className="material-symbols-outlined">navigate_next</span>
+          <button
+            type="button"
+            onClick={siguiente}
+            disabled={
+              posicionActualFiltrada === -1 ||
+              posicionActualFiltrada >= clientesFiltrados.length - 1
+            }
+          >
+            Siguiente{" "}
+            <span className="material-symbols-outlined">navigate_next</span>
           </button>
-          <button type="button" onClick={ultimo} disabled={clientesFiltrados.length === 0 || posicionActualFiltrada === clientesFiltrados.length - 1}>
+          <button
+            type="button"
+            onClick={ultimo}
+            disabled={
+              clientesFiltrados.length === 0 ||
+              posicionActualFiltrada === clientesFiltrados.length - 1
+            }
+          >
             Último <span className="material-symbols-outlined">last_page</span>
           </button>
         </div>

@@ -6,19 +6,17 @@ const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 function VentaCaja({
   clientes = [],
   setClientes,
-  distritos = [],
-  empleados = [],
+  usuarios = [],
   productos = [],
   setProductos,
-  pedidosCliente = [],
-  onRecargarPedidos,
+  recargarProductos,
+  recargarVentas,
   onVolver,
 }) {
   // =====================================================
   // ESTADOS DEL FORMULARIO DE VENTA Y COMPROBANTE
   // =====================================================
   const [ventas, setVentas] = useState([]);
-  const [pedidosLocales, setPedidosLocales] = useState(pedidosCliente);
   const [clientesLocales, setClientesLocales] = useState(clientes);
   const [modo, setModo] = useState("consulta"); // "consulta" | "nuevo"
   const [indiceSeleccionado, setIndiceSeleccionado] = useState(-1);
@@ -26,9 +24,8 @@ function VentaCaja({
 
   const [busquedaCliente, setBusquedaCliente] = useState("");
   const [codigo, setCodigo] = useState("");
-  const [pedidoClienteSeleccionado, setPedidoClienteSeleccionado] = useState("");
   const [cliente, setCliente] = useState("");
-  const [empleado, setEmpleado] = useState("");
+  const [usuario, setUsuario] = useState("");
   const [tipoComprobante, setTipoComprobante] = useState("TICKET");
   const [numeroComprobante, setNumeroComprobante] = useState("");
   const [formaPago, setFormaPago] = useState("EFECTIVO");
@@ -52,7 +49,6 @@ function VentaCaja({
     telefono: "",
     correo: "",
     direccion: "",
-    distrito: "",
     estado: "Sí",
   });
 
@@ -63,20 +59,8 @@ function VentaCaja({
     setClientesLocales(clientes);
   }, [clientes]);
 
-  useEffect(() => {
-    setPedidosLocales(pedidosCliente);
-  }, [pedidosCliente]);
-
   const listaClientes =
     typeof setClientes === "function" ? clientes : clientesLocales;
-
-  const listaPedidosCliente =
-    pedidosCliente.length > 0 ? pedidosCliente : pedidosLocales;
-
-  const pedidosPendientes = listaPedidosCliente.filter((p) => {
-    const est = String(p.estado || "").toUpperCase();
-    return est === "REGISTRADO" || est === "PARCIAL";
-  });
 
   const mostrarMensaje = useCallback((texto, tipo = "exito") => {
     setMensajeSistema({ texto, tipo });
@@ -89,9 +73,8 @@ function VentaCaja({
   // REFERENCIAS Y CONTROL DE FOCO
   // =====================================================
   const codigoRef = useRef(null);
-  const pedidoClienteRef = useRef(null);
   const clienteRef = useRef(null);
-  const empleadoRef = useRef(null);
+  const usuarioRef = useRef(null);
   const tipoComprobanteRef = useRef(null);
   const numComprobanteRef = useRef(null);
   const formaPagoRef = useRef(null);
@@ -102,12 +85,6 @@ function VentaCaja({
   const formularioActivo = modo === "nuevo";
 
   const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
-  const [hora] = useState(
-    new Date().toLocaleTimeString("es-PY", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  );
 
   const enfocarSinChoque = (ref) => {
     bloqueandoFocoRef.current = true;
@@ -122,127 +99,34 @@ function VentaCaja({
   // =====================================================
   // CARGA INICIAL DESDE EL SERVIDOR
   // =====================================================
-  const recargarPedidosInterno = useCallback(async () => {
-    if (typeof onRecargarPedidos === "function") {
-      await onRecargarPedidos();
-      return;
-    }
-    try {
-      const resPed = await fetch(`${API_URL}/api/pedidos-cliente`);
-      if (resPed.ok) {
-        setPedidosLocales(await resPed.json());
-      }
-    } catch (error) {
-      console.error("Error al recargar pedidos de cliente:", error);
-    }
-  }, [onRecargarPedidos]);
-
   const refrescarDatos = useCallback(async () => {
     try {
       const resVentas = await fetch(`${API_URL}/api/ventas`);
       if (resVentas.ok) {
-        setVentas(await resVentas.json());
+        const datosVentas = await resVentas.json();
+        const lista = Array.isArray(datosVentas) ? datosVentas : [];
+        setVentas(lista);
+        if (typeof recargarVentas === "function") {
+          await recargarVentas();
+        }
       }
 
-      if (typeof setProductos === "function") {
+      if (typeof recargarProductos === "function") {
+        await recargarProductos();
+      } else if (typeof setProductos === "function") {
         const resProds = await fetch(`${API_URL}/api/productos`);
         if (resProds.ok) {
           setProductos(await resProds.json());
         }
       }
-
-      await recargarPedidosInterno();
     } catch (error) {
       console.error("Error al cargar datos de ventas:", error);
     }
-  }, [setProductos, recargarPedidosInterno]);
+  }, [setProductos, recargarProductos, recargarVentas]);
 
   useEffect(() => {
     refrescarDatos();
   }, [refrescarDatos]);
-
-  // =====================================================
-  // VINCULAR PEDIDO DE CLIENTE A LA VENTA
-  // =====================================================
-  const recalcularTotal = (lista) => {
-    const suma = lista.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
-    setTotalVenta(Number(suma.toFixed(2)));
-  };
-
-  const manejarSeleccionPedidoCliente = (codPedidoElegido) => {
-    setPedidoClienteSeleccionado(codPedidoElegido);
-    setErrores((prev) => ({ ...prev, cliente: "", empleado: "" }));
-
-    if (!codPedidoElegido) {
-      setDetalles([]);
-      recalcularTotal([]);
-      return;
-    }
-
-    const ped = listaPedidosCliente.find(
-      (p) => String(p.codigo || "").toUpperCase() === String(codPedidoElegido).toUpperCase()
-    );
-    if (!ped) return;
-
-    if (ped.cliente) {
-      setCliente(ped.cliente);
-      setBusquedaCliente("");
-    }
-    if (ped.empleado) {
-      setEmpleado(ped.empleado);
-    }
-
-    const itemsPedido = Array.isArray(ped.detalles) ? ped.detalles : [];
-    const detallesCargados = [];
-    let huboAjusteStock = false;
-
-    for (let i = 0; i < itemsPedido.length; i++) {
-      const item = itemsPedido[i];
-      const prodObj = productos.find(
-        (p) => String(p.codigo) === String(item.producto)
-      );
-      const stockDisp = Number(prodObj?.stock ?? 0);
-      const cantSolicitada = Number(item.cantidad || 0);
-
-      if (!prodObj || prodObj.estado === "No" || stockDisp <= 0) {
-        huboAjusteStock = true;
-        continue;
-      }
-
-      const cantTomada = Math.min(cantSolicitada, stockDisp);
-      if (cantTomada < cantSolicitada) {
-        huboAjusteStock = true;
-      }
-
-      const precioUnit = Number(
-        prodObj.precio ?? prodObj.precioVenta ?? item.precioUnitario ?? 0
-      );
-
-      detallesCargados.push({
-        idDetalle: `${ped.codigo}-${item.producto}-${i}`,
-        producto: prodObj.codigo,
-        nombreProducto: prodObj.nombre || item.nombreProducto || prodObj.codigo,
-        cantidad: cantTomada,
-        precioUnitario: precioUnit,
-        subtotal: Number((cantTomada * precioUnit).toFixed(2)),
-      });
-    }
-
-    setDetalles(detallesCargados);
-    recalcularTotal(detallesCargados);
-
-    if (huboAjusteStock) {
-      mostrarMensaje(
-        `Pedido ${ped.codigo} cargado: algunas cantidades se ajustaron al stock disponible.`,
-        "error"
-      );
-    } else if (detallesCargados.length > 0) {
-      mostrarMensaje(
-        `Pedido ${ped.codigo} vinculado con ${detallesCargados.length} producto(s).`,
-        "exito"
-      );
-    }
-  };
 
   // =====================================================
   // BÚSQUEDA DE CLIENTES POR NOMBRE O CI / CÓDIGO
@@ -264,8 +148,6 @@ function VentaCaja({
   // MODAL NUEVO CLIENTE RÁPIDO
   // =====================================================
   const abrirModalNuevoCliente = () => {
-    const distritoPorDefecto =
-      distritos.length > 0 ? distritos[0].codigo ?? distritos[0].id_distrito ?? "" : "";
     setErrorModalCliente("");
     setNuevoCliente({
       codigo: "",
@@ -276,7 +158,6 @@ function VentaCaja({
       telefono: "",
       correo: "",
       direccion: "",
-      distrito: distritoPorDefecto,
       estado: "Sí",
     });
     setModalClienteAbierto(true);
@@ -306,7 +187,6 @@ function VentaCaja({
       telefono: nuevoCliente.telefono.trim() || "000000",
       correo: nuevoCliente.correo.trim() || "sin-correo@ciclo.local",
       direccion: nuevoCliente.direccion.trim() || "Potrero Guazú",
-      distrito: nuevoCliente.distrito || "DST001",
       estado: nuevoCliente.estado || "Sí",
     };
 
@@ -329,7 +209,9 @@ function VentaCaja({
 
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorModalCliente(datos.mensaje || "No se pudo registrar el cliente.");
+        setErrorModalCliente(
+          datos.mensaje || "No se pudo registrar el cliente."
+        );
         return;
       }
 
@@ -345,7 +227,9 @@ function VentaCaja({
       setErrores((prev) => ({ ...prev, cliente: "" }));
       setModalClienteAbierto(false);
       mostrarMensaje(
-        `Cliente "${cliCreado.nombre} ${cliCreado.apellido || ""}" registrado y seleccionado.`
+        `Cliente "${cliCreado.nombre} ${
+          cliCreado.apellido || ""
+        }" registrado y seleccionado.`
       );
     } catch (error) {
       console.error("Error al registrar cliente rápido:", error);
@@ -358,6 +242,14 @@ function VentaCaja({
   // =====================================================
   // VALIDACIONES Y CÁLCULOS DE VENTA
   // =====================================================
+  const recalcularTotal = (lista) => {
+    const suma = lista.reduce(
+      (acc, item) => acc + Number(item.subtotal || 0),
+      0
+    );
+    setTotalVenta(Number(suma.toFixed(2)));
+  };
+
   const codigoExiste = (valor) => {
     return ventas.some(
       (v) =>
@@ -402,7 +294,10 @@ function VentaCaja({
     if (!validarCodigoParaMover()) return false;
 
     if (!cliente) {
-      setErrores((prev) => ({ ...prev, cliente: "Debe seleccionar un cliente." }));
+      setErrores((prev) => ({
+        ...prev,
+        cliente: "Debe seleccionar un cliente.",
+      }));
       enfocarSinChoque(clienteRef);
       return false;
     }
@@ -411,23 +306,9 @@ function VentaCaja({
     return true;
   };
 
-  const validarEmpleadoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarClienteParaMover()) return false;
-
-    if (!empleado) {
-      setErrores((prev) => ({ ...prev, empleado: "Debe seleccionar un empleado." }));
-      enfocarSinChoque(empleadoRef);
-      return false;
-    }
-
-    setErrores((prev) => ({ ...prev, empleado: "" }));
-    return true;
-  };
-
   const validarComprobanteParaMover = () => {
     if (!formularioActivo) return true;
-    if (!validarEmpleadoParaMover()) return false;
+    if (!validarClienteParaMover()) return false;
 
     if (!numeroComprobante.trim()) {
       setErrores((prev) => ({
@@ -466,7 +347,6 @@ function VentaCaja({
     const activo = document.activeElement;
     if (activo === codigoRef.current) validarCodigoParaMover();
     else if (activo === clienteRef.current) validarClienteParaMover();
-    else if (activo === empleadoRef.current) validarEmpleadoParaMover();
     else if (activo === numComprobanteRef.current) validarComprobanteParaMover();
     else if (activo === formaPagoRef.current) validarFormaPagoParaMover();
   };
@@ -579,10 +459,9 @@ function VentaCaja({
   // =====================================================
   const limpiarFormulario = () => {
     setCodigo("");
-    setPedidoClienteSeleccionado("");
     setCliente("");
     setBusquedaCliente("");
-    setEmpleado("");
+    setUsuario("");
     setTipoComprobante("TICKET");
     setNumeroComprobante("");
     setFormaPago("EFECTIVO");
@@ -598,7 +477,6 @@ function VentaCaja({
   const nuevaVenta = () => {
     limpiarFormulario();
     setModo("nuevo");
-    recargarPedidosInterno();
 
     setTimeout(() => {
       codigoRef.current?.focus();
@@ -607,16 +485,18 @@ function VentaCaja({
 
   const cargarVenta = (indice) => {
     if (formularioActivo) {
-      mostrarMensaje("Guarde o deshaga la venta actual antes de consultar otra.", "error");
+      mostrarMensaje(
+        "Guarde o deshaga la venta actual antes de consultar otra.",
+        "error"
+      );
       return;
     }
     if (indice < 0 || indice >= ventas.length) return;
 
     const v = ventas[indice];
     setCodigo(v.codigo || "");
-    setPedidoClienteSeleccionado(v.pedidoCliente || "");
     setCliente(v.cliente || "");
-    setEmpleado(v.empleado || "");
+    setUsuario(v.idUsuario ?? v.id_usuario ?? "");
     setTipoComprobante(v.tipoComprobante || "TICKET");
     setNumeroComprobante(v.numeroComprobante || "");
     setFormaPago(v.formaPago || "EFECTIVO");
@@ -645,7 +525,6 @@ function VentaCaja({
 
     if (!validarCodigoParaMover()) return;
     if (!validarClienteParaMover()) return;
-    if (!validarEmpleadoParaMover()) return;
     if (!validarComprobanteParaMover()) return;
     if (!validarFormaPagoParaMover()) return;
 
@@ -658,8 +537,7 @@ function VentaCaja({
     const payload = {
       codigo: codigo.trim().toUpperCase(),
       cliente,
-      empleado,
-      pedidoCliente: pedidoClienteSeleccionado || null,
+      idUsuario: usuario ? String(usuario).trim() : null,
       tipoComprobante,
       numeroComprobante: numeroComprobante.trim().toUpperCase(),
       formaPago,
@@ -679,17 +557,16 @@ function VentaCaja({
 
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        mostrarMensaje(datos.mensaje || "Error al registrar la venta.", "error");
+        mostrarMensaje(
+          datos.mensaje || "Error al registrar la venta.",
+          "error"
+        );
         return;
       }
 
-      const avisoEstadoPedido = datos.estadoPedido
-        ? ` · Pedido ${payload.pedidoCliente}: ${datos.estadoPedido}`
-        : "";
-
       mostrarMensaje(
-        (datos.mensaje || "Venta registrada y comprobante emitido correctamente.") +
-          avisoEstadoPedido,
+        datos.mensaje ||
+          "Venta registrada y comprobante emitido correctamente.",
         "exito"
       );
       limpiarFormulario();
@@ -703,7 +580,10 @@ function VentaCaja({
 
   const anularVenta = async () => {
     if (indiceSeleccionado === -1) {
-      mostrarMensaje("Seleccione una venta de la lista para anular.", "error");
+      mostrarMensaje(
+        "Seleccione una venta de la lista para anular.",
+        "error"
+      );
       return;
     }
 
@@ -715,7 +595,9 @@ function VentaCaja({
 
     try {
       const res = await fetch(
-        `${API_URL}/api/ventas/${encodeURIComponent(ventaActual.codigo)}/anular`,
+        `${API_URL}/api/ventas/${encodeURIComponent(
+          ventaActual.codigo
+        )}/anular`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -724,11 +606,17 @@ function VentaCaja({
 
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        mostrarMensaje(datos.mensaje || "No se pudo anular la venta.", "error");
+        mostrarMensaje(
+          datos.mensaje || "No se pudo anular la venta.",
+          "error"
+        );
         return;
       }
 
-      mostrarMensaje(datos.mensaje || "Venta anulada y stock reintegrado.", "exito");
+      mostrarMensaje(
+        datos.mensaje || "Venta anulada y stock reintegrado.",
+        "exito"
+      );
       setEstado("ANULADA");
       await refrescarDatos();
     } catch (error) {
@@ -738,7 +626,8 @@ function VentaCaja({
   };
 
   const primero = () => ventas.length > 0 && cargarVenta(0);
-  const anterior = () => indiceSeleccionado > 0 && cargarVenta(indiceSeleccionado - 1);
+  const anterior = () =>
+    indiceSeleccionado > 0 && cargarVenta(indiceSeleccionado - 1);
   const siguiente = () =>
     indiceSeleccionado >= 0 &&
     indiceSeleccionado < ventas.length - 1 &&
@@ -761,11 +650,17 @@ function VentaCaja({
       indiceSeleccionado >= 0 ? ventas[indiceSeleccionado] : ventas[0] || null;
 
     if (!objetivo) {
-      mostrarMensaje("No hay ninguna venta registrada para imprimir.", "error");
+      mostrarMensaje(
+        "No hay ninguna venta registrada para imprimir.",
+        "error"
+      );
       return;
     }
 
-    imprimirComprobanteVenta(objetivo, indiceSeleccionado >= 0 ? indiceSeleccionado : 0);
+    imprimirComprobanteVenta(
+      objetivo,
+      indiceSeleccionado >= 0 ? indiceSeleccionado : 0
+    );
   };
 
   const salir = () => {
@@ -801,34 +696,25 @@ function VentaCaja({
     };
   };
 
+  const obtenerNombreUsuarioVenta = (v) => {
+    if (v?.nombreUsuario) return v.nombreUsuario;
+    const idUsr = v?.idUsuario ?? v?.id_usuario ?? "";
+    if (!idUsr) return "-";
+    const encontrado = usuarios.find(
+      (u) => String(u.idUsuario ?? u.codigo ?? "") === String(idUsr)
+    );
+    return encontrado ? encontrado.nombre || encontrado.usuario || idUsr : idUsr;
+  };
+
   const esFacturaImpresion =
-    String(ventaParaImprimir?.tipoComprobante || "").toUpperCase() === "FACTURA";
+    String(ventaParaImprimir?.tipoComprobante || "").toUpperCase() ===
+    "FACTURA";
 
   const totalFacturaNum = Number(ventaParaImprimir?.totalVenta || 0);
   const iva10Factura = Math.round(totalFacturaNum / 11);
 
   return (
     <div className="venta-caja-container" onMouseDown={prevenirDesenfoque}>
-      {/* ENCABEZADO */}
-      <div className="form-header">
-        <div>
-          <strong>DATOS DE LA EMPRESA</strong>
-          <p>SGCL - Librería Ciclo</p>
-        </div>
-        <div>
-          <strong>MÓDULO</strong>
-          <p>Ventas y Comprobantes</p>
-        </div>
-        <div>
-          <strong>FECHA</strong>
-          <p>{fecha}</p>
-        </div>
-        <div>
-          <strong>HORA</strong>
-          <p>{hora}</p>
-        </div>
-      </div>
-
       {/* FORMULARIO DE VENTA Y COMPROBANTE */}
       <div className="venta-formulario">
         <h2>Registro de Ventas y Comprobantes</h2>
@@ -846,7 +732,7 @@ function VentaCaja({
           <div className="form-grid">
             {/* CÓDIGO DE VENTA */}
             <div className="form-group">
-              <label htmlFor="codigo-venta">Código de Venta</label>
+              <label htmlFor="codigo-venta">Código de Venta *</label>
               <input
                 id="codigo-venta"
                 ref={codigoRef}
@@ -858,41 +744,22 @@ function VentaCaja({
                 onChange={manejarCodigo}
                 onBlur={validarCodigoParaMover}
                 onKeyDown={(e) =>
-                  manejarTecla(e, validarCodigoParaMover, pedidoClienteRef)
+                  manejarTecla(e, validarCodigoParaMover, clienteRef)
                 }
                 className={errores.codigo ? "campo-error" : ""}
               />
               {formularioActivo && errores.codigo && (
                 <small className="error">⚠ {errores.codigo}</small>
               )}
-              {formularioActivo && <small className="contador">{codigo.length}/10</small>}
-            </div>
-
-            {/* PEDIDO DE CLIENTE ASOCIADO (OPCIONAL) */}
-            <div className="form-group">
-              <label htmlFor="pedido-cliente-venta">Pedido de Cliente (Opcional)</label>
-              <select
-                id="pedido-cliente-venta"
-                ref={pedidoClienteRef}
-                value={pedidoClienteSeleccionado}
-                disabled={!formularioActivo}
-                onChange={(e) => manejarSeleccionPedidoCliente(e.target.value)}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarCodigoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, () => true, clienteRef)}
-              >
-                <option value="">Venta directa (sin pedido previo)</option>
-                {pedidosPendientes.map((p) => (
-                  <option key={p.codigo} value={p.codigo}>
-                    {p.codigo} - {p.nombreCliente || p.cliente} [{p.estado}]
-                  </option>
-                ))}
-              </select>
+              {formularioActivo && (
+                <small className="contador">{codigo.length}/10</small>
+              )}
             </div>
 
             {/* CLIENTE CON BUSCADOR POR NOMBRE O CI + ATAJO NUEVO CLIENTE */}
             <div className="form-group cliente-campo-avanzado">
               <div className="cliente-label-fila">
-                <label htmlFor="cliente-venta">Cliente</label>
+                <label htmlFor="cliente-venta">Cliente *</label>
                 {formularioActivo && (
                   <button
                     type="button"
@@ -918,7 +785,9 @@ function VentaCaja({
                       const t = texto.trim().toLowerCase();
                       const coincidencia = listaClientes.filter((c) => {
                         const cod = String(c.codigo || "").toLowerCase();
-                        const nom = `${c.nombre || ""} ${c.apellido || ""}`.toLowerCase();
+                        const nom = `${c.nombre || ""} ${
+                          c.apellido || ""
+                        }`.toLowerCase();
                         return cod.includes(t) || nom.includes(t);
                       });
                       if (coincidencia.length === 1) {
@@ -940,8 +809,12 @@ function VentaCaja({
                   setErrores((prev) => ({ ...prev, cliente: "" }));
                 }}
                 onBlur={validarClienteParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarCodigoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarClienteParaMover, empleadoRef)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarCodigoParaMover)
+                }
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarClienteParaMover, usuarioRef)
+                }
                 className={errores.cliente ? "campo-error" : ""}
               >
                 <option value="">
@@ -960,35 +833,31 @@ function VentaCaja({
               )}
             </div>
 
-            {/* EMPLEADO */}
+            {/* USUARIO RESPONSABLE (OPCIONAL) */}
             <div className="form-group">
-              <label htmlFor="empleado-venta">Empleado / Vendedor</label>
+              <label htmlFor="usuario-venta">Atendido por</label>
               <select
-                id="empleado-venta"
-                ref={empleadoRef}
-                value={empleado}
+                id="usuario-venta"
+                ref={usuarioRef}
+                value={usuario}
                 disabled={!formularioActivo}
-                onChange={(e) => {
-                  setEmpleado(e.target.value);
-                  setErrores((prev) => ({ ...prev, empleado: "" }));
-                }}
-                onBlur={validarEmpleadoParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarClienteParaMover)}
+                onChange={(e) => setUsuario(e.target.value)}
                 onKeyDown={(e) =>
-                  manejarTecla(e, validarEmpleadoParaMover, tipoComprobanteRef)
+                  manejarTecla(e, () => true, tipoComprobanteRef)
                 }
-                className={errores.empleado ? "campo-error" : ""}
               >
-                <option value="">Seleccione un empleado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.codigo} value={emp.codigo}>
-                    {emp.codigo} - {emp.nombre} {emp.apellido || ""}
-                  </option>
-                ))}
+                <option value="">Sin asignar</option>
+                {usuarios
+                  .filter((u) => u.estado !== "No")
+                  .map((u) => {
+                    const idVal = u.idUsuario ?? u.codigo;
+                    return (
+                      <option key={idVal} value={idVal}>
+                        {u.nombre} {u.rol ? `(${u.rol})` : ""}
+                      </option>
+                    );
+                  })}
               </select>
-              {formularioActivo && errores.empleado && (
-                <small className="error">⚠ {errores.empleado}</small>
-              )}
             </div>
 
             {/* TIPO DE COMPROBANTE */}
@@ -1000,8 +869,12 @@ function VentaCaja({
                 value={tipoComprobante}
                 disabled={!formularioActivo}
                 onChange={(e) => setTipoComprobante(e.target.value)}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarEmpleadoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, () => true, numComprobanteRef)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarClienteParaMover)
+                }
+                onKeyDown={(e) =>
+                  manejarTecla(e, () => true, numComprobanteRef)
+                }
               >
                 <option value="TICKET">TICKET</option>
                 <option value="FACTURA">FACTURA</option>
@@ -1010,7 +883,9 @@ function VentaCaja({
 
             {/* NÚMERO DE COMPROBANTE */}
             <div className="form-group">
-              <label htmlFor="numero-comprobante">Número de Comprobante</label>
+              <label htmlFor="numero-comprobante">
+                Número de Comprobante *
+              </label>
               <input
                 id="numero-comprobante"
                 ref={numComprobanteRef}
@@ -1024,8 +899,12 @@ function VentaCaja({
                   setErrores((prev) => ({ ...prev, numeroComprobante: "" }));
                 }}
                 onBlur={validarComprobanteParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarEmpleadoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarComprobanteParaMover, formaPagoRef)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarClienteParaMover)
+                }
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarComprobanteParaMover, formaPagoRef)
+                }
                 className={errores.numeroComprobante ? "campo-error" : ""}
               />
               {formularioActivo && errores.numeroComprobante && (
@@ -1035,7 +914,7 @@ function VentaCaja({
 
             {/* FORMA DE PAGO */}
             <div className="form-group">
-              <label htmlFor="forma-pago">Forma de Pago</label>
+              <label htmlFor="forma-pago">Forma de Pago *</label>
               <select
                 id="forma-pago"
                 ref={formaPagoRef}
@@ -1046,8 +925,12 @@ function VentaCaja({
                   setErrores((prev) => ({ ...prev, formaPago: "" }));
                 }}
                 onBlur={validarFormaPagoParaMover}
-                onMouseDown={(e) => manejarIntentoCambio(e, validarComprobanteParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarFormaPagoParaMover, productoRef)}
+                onMouseDown={(e) =>
+                  manejarIntentoCambio(e, validarComprobanteParaMover)
+                }
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarFormaPagoParaMover, productoRef)
+                }
                 className={errores.formaPago ? "campo-error" : ""}
               >
                 <option value="EFECTIVO">EFECTIVO</option>
@@ -1061,7 +944,11 @@ function VentaCaja({
             {/* TOTAL Y ESTADO */}
             <div className="form-group">
               <label>Total de Venta (Gs.) · Estado: {estado}</label>
-              <input type="text" value={`${formatoGs(totalVenta)} Gs.`} disabled />
+              <input
+                type="text"
+                value={`${formatoGs(totalVenta)} Gs.`}
+                disabled
+              />
             </div>
           </div>
 
@@ -1081,19 +968,22 @@ function VentaCaja({
                     setProductoDetalle(e.target.value);
                     setErrores((prev) => ({ ...prev, producto: "" }));
                   }}
-                  onMouseDown={(e) => manejarIntentoCambio(e, validarFormaPagoParaMover)}
+                  onMouseDown={(e) =>
+                    manejarIntentoCambio(e, validarFormaPagoParaMover)
+                  }
                   onKeyDown={(e) => manejarTecla(e, () => true, cantidadRef)}
                   className={errores.producto ? "campo-error" : ""}
                 >
                   <option value="">Seleccione un producto</option>
                   {productos
-                    .filter((p) => p.estado === "Sí")
+                    .filter((p) => p.estado !== "No")
                     .map((p) => {
                       const precio = p.precio ?? p.precioVenta ?? 0;
                       const stock = p.stock ?? 0;
                       return (
                         <option key={p.codigo} value={p.codigo}>
-                          {p.codigo} - {p.nombre} ({formatoGs(precio)} Gs. · Stock: {stock})
+                          {p.codigo} - {p.nombre} ({formatoGs(precio)} Gs. ·
+                          Stock: {stock})
                         </option>
                       );
                     })}
@@ -1137,13 +1027,18 @@ function VentaCaja({
                   onClick={agregarDetalle}
                   disabled={!formularioActivo}
                 >
-                  <span className="material-symbols-outlined">add_shopping_cart</span> Agregar
+                  <span className="material-symbols-outlined">
+                    add_shopping_cart
+                  </span>{" "}
+                  Agregar
                 </button>
               </div>
             </div>
 
             {detalles.length === 0 ? (
-              <p className="sin-detalles">No hay productos agregados a la venta.</p>
+              <p className="sin-detalles">
+                No hay productos agregados a la venta.
+              </p>
             ) : (
               <div className="tabla-detalle">
                 <table>
@@ -1202,19 +1097,26 @@ function VentaCaja({
           onClick={anterior}
           disabled={indiceSeleccionado <= 0}
         >
-          <span className="material-symbols-outlined">navigate_before</span> Anterior
+          <span className="material-symbols-outlined">navigate_before</span>{" "}
+          Anterior
         </button>
         <button
           type="button"
           onClick={siguiente}
-          disabled={indiceSeleccionado === -1 || indiceSeleccionado >= ventas.length - 1}
+          disabled={
+            indiceSeleccionado === -1 ||
+            indiceSeleccionado >= ventas.length - 1
+          }
         >
-          Siguiente <span className="material-symbols-outlined">navigate_next</span>
+          Siguiente{" "}
+          <span className="material-symbols-outlined">navigate_next</span>
         </button>
         <button
           type="button"
           onClick={ultimo}
-          disabled={ventas.length === 0 || indiceSeleccionado === ventas.length - 1}
+          disabled={
+            ventas.length === 0 || indiceSeleccionado === ventas.length - 1
+          }
         >
           Último <span className="material-symbols-outlined">last_page</span>
         </button>
@@ -1223,10 +1125,12 @@ function VentaCaja({
       {/* OPERACIONES */}
       <div className="botones-operacion">
         <button type="button" onClick={nuevaVenta} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">point_of_sale</span> Nueva Venta
+          <span className="material-symbols-outlined">point_of_sale</span> Nueva
+          Venta
         </button>
         <button type="button" onClick={guardarVenta} disabled={!formularioActivo}>
-          <span className="material-symbols-outlined">save</span> Confirmar Venta
+          <span className="material-symbols-outlined">save</span> Confirmar
+          Venta
         </button>
         <button type="button" onClick={deshacer} disabled={!formularioActivo}>
           <span className="material-symbols-outlined">undo</span> Deshacer
@@ -1265,7 +1169,7 @@ function VentaCaja({
                   <th>Código</th>
                   <th>Fecha</th>
                   <th>Cliente</th>
-                  <th>Pedido</th>
+                  <th>Atendido por</th>
                   <th>Comprobante</th>
                   <th>Pago</th>
                   <th>Total (Gs.)</th>
@@ -1277,14 +1181,16 @@ function VentaCaja({
                 {ventas.map((v, index) => (
                   <tr
                     key={v.codigo || index}
-                    className={indiceSeleccionado === index ? "fila-seleccionada" : ""}
+                    className={
+                      indiceSeleccionado === index ? "fila-seleccionada" : ""
+                    }
                     onClick={() => cargarVenta(index)}
                   >
                     <td>{index + 1}</td>
                     <td>{v.codigo}</td>
                     <td>{v.fechaVenta || "-"}</td>
                     <td>{v.nombreCliente || v.cliente}</td>
-                    <td>{v.pedidoCliente || "-"}</td>
+                    <td>{obtenerNombreUsuarioVenta(v)}</td>
                     <td>
                       {v.tipoComprobante
                         ? `${v.tipoComprobante} ${v.numeroComprobante || ""}`
@@ -1293,7 +1199,11 @@ function VentaCaja({
                     <td>{v.formaPago || "EFECTIVO"}</td>
                     <td>{formatoGs(v.totalVenta)}</td>
                     <td>
-                      <span className={`estado-venta ${String(v.estado || "").toLowerCase()}`}>
+                      <span
+                        className={`estado-venta ${String(
+                          v.estado || ""
+                        ).toLowerCase()}`}
+                      >
                         {v.estado}
                       </span>
                     </td>
@@ -1304,7 +1214,8 @@ function VentaCaja({
                         onClick={() => imprimirComprobanteVenta(v, index)}
                         title="Imprimir comprobante"
                       >
-                        <span className="material-symbols-outlined">print</span> Imprimir
+                        <span className="material-symbols-outlined">print</span>{" "}
+                        Imprimir
                       </button>
                     </td>
                   </tr>
@@ -1315,10 +1226,158 @@ function VentaCaja({
         )}
 
         {/* VISTA PREVIA / COMPROBANTE PARA IMPRESIÓN (TICKET O FACTURA) */}
-        {ventaParaImprimir && (() => {
-          const datosCli = obtenerDatosClienteFactura(ventaParaImprimir);
+        {ventaParaImprimir &&
+          (() => {
+            const datosCli = obtenerDatosClienteFactura(ventaParaImprimir);
 
-          if (esFacturaImpresion) {
+            if (esFacturaImpresion) {
+              return (
+                <div className="comprobante-impresion-wrapper">
+                  <div className="ticket-acciones-no-print">
+                    <button
+                      type="button"
+                      className="btn-caja-abrir"
+                      onClick={() => window.print()}
+                    >
+                      <span className="material-symbols-outlined">print</span>{" "}
+                      Imprimir Factura
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secundario"
+                      onClick={() => setVentaParaImprimir(null)}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+
+                  <div className="factura-hoja">
+                    <div className="factura-top-grid">
+                      <div className="factura-emisor">
+                        <div className="factura-marca">Librería Ciclo</div>
+                        <div className="factura-de">
+                          De: <strong>Francisco Isoler Ocampos López</strong>
+                        </div>
+                        <div className="factura-rubros">
+                          Comercio al por menor de libros, periódicos y
+                          artículos de papelería · Calzados, prendas de vestir y
+                          mercaderías · Servicios de impresión.
+                        </div>
+                        <div className="factura-contacto">
+                          Tel.: (021) 228 921 · Cía. Potrero Guazu - Caazapá -
+                          Paraguay
+                        </div>
+                      </div>
+
+                      <div className="factura-timbrado-box">
+                        <div>
+                          <strong>R.U.C.:</strong> 1.767.457 - 3
+                        </div>
+                        <div>
+                          <strong>TIMBRADO N°:</strong> 18961024
+                        </div>
+                        <div className="factura-titulo-doc">FACTURA</div>
+                        <div className="factura-vigencia">
+                          Vigencia: 02/07/2026 al 31/07/2027
+                        </div>
+                        <div className="factura-nro-doc">
+                          {ventaParaImprimir.numeroComprobante ||
+                            "001-001-0000251"}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="factura-cliente-box">
+                      <div className="factura-cliente-row">
+                        <div>
+                          <strong>Fecha de Emisión:</strong>{" "}
+                          {ventaParaImprimir.fechaVenta || fecha}
+                        </div>
+                        <div>
+                          <strong>Condición / Pago:</strong> Contado (
+                          {ventaParaImprimir.formaPago || "EFECTIVO"})
+                        </div>
+                      </div>
+                      <div className="factura-cliente-row">
+                        <div>
+                          <strong>Nombre o Razón Social:</strong>{" "}
+                          {datosCli.nombreRazon}
+                        </div>
+                        <div>
+                          <strong>R.U.C. / Cédula:</strong> {datosCli.ruc}
+                        </div>
+                      </div>
+                      <div className="factura-cliente-row">
+                        <div>
+                          <strong>Dirección:</strong> {datosCli.direccion}
+                        </div>
+                        <div>
+                          <strong>Venta N°:</strong> {ventaParaImprimir.codigo} ·{" "}
+                          <strong>Estado:</strong> {ventaParaImprimir.estado}
+                        </div>
+                      </div>
+                    </div>
+
+                    <table className="factura-tabla">
+                      <thead>
+                        <tr>
+                          <th className="col-cant">Cant.</th>
+                          <th className="col-desc">Descripción</th>
+                          <th className="col-precio">Precio Unitario</th>
+                          <th className="col-iva">EXENTAS</th>
+                          <th className="col-iva">IVA 5%</th>
+                          <th className="col-iva">IVA 10%</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(ventaParaImprimir.detalles || []).map((item, i) => (
+                          <tr key={item.idDetalle || i}>
+                            <td className="col-cant">{item.cantidad}</td>
+                            <td className="col-desc">
+                              {item.nombreProducto || item.producto}
+                            </td>
+                            <td className="col-precio">
+                              {formatoGs(item.precioUnitario)}
+                            </td>
+                            <td className="col-iva">0</td>
+                            <td className="col-iva">0</td>
+                            <td className="col-iva">
+                              {formatoGs(item.subtotal)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                    <div className="factura-totales-box">
+                      <div className="factura-subtotales-linea">
+                        <span>SUB-TOTALES:</span>
+                        <span>0</span>
+                        <span>0</span>
+                        <strong>{formatoGs(totalFacturaNum)}</strong>
+                      </div>
+
+                      <div className="factura-total-pagar">
+                        <span>TOTAL A PAGAR Gs.:</span>
+                        <strong>{formatoGs(totalFacturaNum)} Gs.</strong>
+                      </div>
+
+                      <div className="factura-iva-pie">
+                        <span>LIQUIDACIÓN DEL IVA: (5%) 0</span>
+                        <span>(10%) {formatoGs(iva10Factura)}</span>
+                        <strong>TOTAL IVA: {formatoGs(iva10Factura)} Gs.</strong>
+                      </div>
+                    </div>
+
+                    <div className="factura-pie-legal">
+                      Atendido por: {obtenerNombreUsuarioVenta(ventaParaImprimir)}{" "}
+                      · Imprenta Pyxel - Caazapá - Paraguay
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <div className="comprobante-impresion-wrapper">
                 <div className="ticket-acciones-no-print">
@@ -1327,7 +1386,8 @@ function VentaCaja({
                     className="btn-caja-abrir"
                     onClick={() => window.print()}
                   >
-                    <span className="material-symbols-outlined">print</span> Imprimir Factura
+                    <span className="material-symbols-outlined">print</span>{" "}
+                    Imprimir Ticket
                   </button>
                   <button
                     type="button"
@@ -1338,209 +1398,77 @@ function VentaCaja({
                   </button>
                 </div>
 
-                <div className="factura-hoja">
-                  <div className="factura-top-grid">
-                    <div className="factura-emisor">
-                      <div className="factura-marca">Librería Ciclo</div>
-                      <div className="factura-de">
-                        De: <strong>Francisco Isoler Ocampos López</strong>
-                      </div>
-                      <div className="factura-rubros">
-                        Comercio al por menor de libros, periódicos y artículos de papelería ·
-                        Calzados, prendas de vestir y mercaderías · Servicios de impresión.
-                      </div>
-                      <div className="factura-contacto">
-                        Tel.: (021) 228 921 · Cía. Potrero Guazu - Caazapá - Paraguay
-                      </div>
+                <div className="ticket-papel">
+                  <div className="ticket-cabecera-centrada">
+                    <div className="ticket-negocio">SGCL · LIBRERÍA CICLO</div>
+                    <div className="ticket-sucursal">
+                      Potrero Guazú - Caazapá
                     </div>
-
-                    <div className="factura-timbrado-box">
-                      <div><strong>R.U.C.:</strong> 1.767.457 - 3</div>
-                      <div><strong>TIMBRADO N°:</strong> 18961024</div>
-                      <div className="factura-titulo-doc">FACTURA</div>
-                      <div className="factura-vigencia">
-                        Vigencia: 02/07/2026 al 31/07/2027
-                      </div>
-                      <div className="factura-nro-doc">
-                        {ventaParaImprimir.numeroComprobante || "001-001-0000251"}
-                      </div>
+                    <div className="ticket-cliente-linea">
+                      Cliente: {datosCli.nombreRazon}
                     </div>
                   </div>
 
-                  <div className="factura-cliente-box">
-                    <div className="factura-cliente-row">
-                      <div>
-                        <strong>Fecha de Emisión:</strong>{" "}
-                        {ventaParaImprimir.fechaVenta || fecha}
+                  <div className="ticket-fila-doble ticket-espaciado-top">
+                    <span>
+                      {ventaParaImprimir.tipoComprobante || "Ticket"} N°{" "}
+                      {ventaParaImprimir.numeroComprobante ||
+                        ventaParaImprimir.codigo}
+                    </span>
+                    <span>{ventaParaImprimir.fechaVenta || ""}</span>
+                  </div>
+
+                  <div className="ticket-fila-doble">
+                    <span>Venta: {ventaParaImprimir.codigo}</span>
+                    <span>Pago: {ventaParaImprimir.formaPago || "EFECTIVO"}</span>
+                  </div>
+
+                  <div className="ticket-items">
+                    {(ventaParaImprimir.detalles || []).map((item, i) => (
+                      <div className="ticket-item-fila" key={item.idDetalle || i}>
+                        <span className="ticket-item-desc">
+                          {item.cantidad}x {item.nombreProducto || item.producto}
+                        </span>
+                        <span className="ticket-item-unit">
+                          a {formatoGs(item.precioUnitario)}
+                        </span>
+                        <span className="ticket-item-moneda">Gs.</span>
+                        <span className="ticket-item-sub">
+                          {formatoGs(item.subtotal)}
+                        </span>
                       </div>
-                      <div>
-                        <strong>Condición / Pago:</strong> Contado (
-                        {ventaParaImprimir.formaPago || "EFECTIVO"})
-                      </div>
-                    </div>
-                    <div className="factura-cliente-row">
-                      <div>
-                        <strong>Nombre o Razón Social:</strong> {datosCli.nombreRazon}
-                      </div>
-                      <div>
-                        <strong>R.U.C. / Cédula:</strong> {datosCli.ruc}
-                      </div>
-                    </div>
-                    <div className="factura-cliente-row">
-                      <div>
-                        <strong>Dirección:</strong> {datosCli.direccion}
-                      </div>
-                      <div>
-                        <strong>Venta N°:</strong> {ventaParaImprimir.codigo} ·{" "}
-                        <strong>Estado:</strong> {ventaParaImprimir.estado}
-                      </div>
+                    ))}
+                  </div>
+
+                  <div className="ticket-total-bloque">
+                    <div className="ticket-guiones-total">----------------</div>
+                    <div className="ticket-total-linea">
+                      <span className="ticket-total-label">Total :</span>
+                      <span className="ticket-total-moneda">Gs.</span>
+                      <span className="ticket-total-monto">
+                        {formatoGs(ventaParaImprimir.totalVenta)}
+                      </span>
                     </div>
                   </div>
 
-                  <table className="factura-tabla">
-                    <thead>
-                      <tr>
-                        <th className="col-cant">Cant.</th>
-                        <th className="col-desc">Descripción</th>
-                        <th className="col-precio">Precio Unitario</th>
-                        <th className="col-iva">EXENTAS</th>
-                        <th className="col-iva">IVA 5%</th>
-                        <th className="col-iva">IVA 10%</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(ventaParaImprimir.detalles || []).map((item, i) => (
-                        <tr key={item.idDetalle || i}>
-                          <td className="col-cant">{item.cantidad}</td>
-                          <td className="col-desc">
-                            {item.nombreProducto || item.producto}
-                          </td>
-                          <td className="col-precio">
-                            {formatoGs(item.precioUnitario)}
-                          </td>
-                          <td className="col-iva">0</td>
-                          <td className="col-iva">0</td>
-                          <td className="col-iva">{formatoGs(item.subtotal)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-
-                  <div className="factura-totales-box">
-                    <div className="factura-subtotales-linea">
-                      <span>SUB-TOTALES:</span>
-                      <span>0</span>
-                      <span>0</span>
-                      <strong>{formatoGs(totalFacturaNum)}</strong>
+                  <div className="ticket-pie-info">
+                    <div>
+                      Atendido por: {obtenerNombreUsuarioVenta(ventaParaImprimir)}
                     </div>
-
-                    <div className="factura-total-pagar">
-                      <span>TOTAL A PAGAR Gs.:</span>
-                      <strong>{formatoGs(totalFacturaNum)} Gs.</strong>
+                    <div className="ticket-datos-pie">
+                      <div>
+                        Comprobante:{" "}
+                        {ventaParaImprimir.idComprobante ||
+                          ventaParaImprimir.codigo}{" "}
+                        · {ventaParaImprimir.estado}
+                      </div>
+                      <div>¡Gracias por su compra!</div>
                     </div>
-
-                    <div className="factura-iva-pie">
-                      <span>LIQUIDACIÓN DEL IVA: (5%) 0</span>
-                      <span>(10%) {formatoGs(iva10Factura)}</span>
-                      <strong>TOTAL IVA: {formatoGs(iva10Factura)} Gs.</strong>
-                    </div>
-                  </div>
-
-                  <div className="factura-pie-legal">
-                    Atendido por:{" "}
-                    {ventaParaImprimir.nombreEmpleado || ventaParaImprimir.empleado} ·
-                    Imprenta Pyxel - Caazapá - Paraguay
                   </div>
                 </div>
               </div>
             );
-          }
-
-          return (
-            <div className="comprobante-impresion-wrapper">
-              <div className="ticket-acciones-no-print">
-                <button
-                  type="button"
-                  className="btn-caja-abrir"
-                  onClick={() => window.print()}
-                >
-                  <span className="material-symbols-outlined">print</span> Imprimir Ticket
-                </button>
-                <button
-                  type="button"
-                  className="btn-secundario"
-                  onClick={() => setVentaParaImprimir(null)}
-                >
-                  Cerrar
-                </button>
-              </div>
-
-              <div className="ticket-papel">
-                <div className="ticket-cabecera-centrada">
-                  <div className="ticket-negocio">SGCL · LIBRERÍA CICLO</div>
-                  <div className="ticket-sucursal">Potrero Guazú - Caazapá</div>
-                  <div className="ticket-cliente-linea">
-                    Cliente: {datosCli.nombreRazon}
-                  </div>
-                </div>
-
-                <div className="ticket-fila-doble ticket-espaciado-top">
-                  <span>
-                    {ventaParaImprimir.tipoComprobante || "Ticket"} N°{" "}
-                    {ventaParaImprimir.numeroComprobante || ventaParaImprimir.codigo}
-                  </span>
-                  <span>{ventaParaImprimir.fechaVenta || ""}</span>
-                </div>
-
-                <div className="ticket-fila-doble">
-                  <span>Venta: {ventaParaImprimir.codigo}</span>
-                  <span>Pago: {ventaParaImprimir.formaPago || "EFECTIVO"}</span>
-                </div>
-
-                <div className="ticket-items">
-                  {(ventaParaImprimir.detalles || []).map((item, i) => (
-                    <div className="ticket-item-fila" key={item.idDetalle || i}>
-                      <span className="ticket-item-desc">
-                        {item.cantidad}x {item.nombreProducto || item.producto}
-                      </span>
-                      <span className="ticket-item-unit">
-                        a {formatoGs(item.precioUnitario)}
-                      </span>
-                      <span className="ticket-item-moneda">Gs.</span>
-                      <span className="ticket-item-sub">{formatoGs(item.subtotal)}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="ticket-total-bloque">
-                  <div className="ticket-guiones-total">----------------</div>
-                  <div className="ticket-total-linea">
-                    <span className="ticket-total-label">Total :</span>
-                    <span className="ticket-total-moneda">Gs.</span>
-                    <span className="ticket-total-monto">
-                      {formatoGs(ventaParaImprimir.totalVenta)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="ticket-pie-info">
-                  <div>
-                    Atendido por:{" "}
-                    {ventaParaImprimir.nombreEmpleado || ventaParaImprimir.empleado}
-                  </div>
-                  <div className="ticket-datos-pie">
-                    <div>
-                      Comprobante:{" "}
-                      {ventaParaImprimir.idComprobante || ventaParaImprimir.codigo} ·{" "}
-                      {ventaParaImprimir.estado}
-                    </div>
-                    <div>¡Gracias por su compra!</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+          })()}
       </div>
 
       {/* MODAL ACCESO RÁPIDO: NUEVO CLIENTE */}
@@ -1629,26 +1557,6 @@ function VentaCaja({
                     }
                     placeholder="Ej: cliente@correo.com"
                   />
-                </div>
-
-                <div className="vc-campo">
-                  <label>Distrito</label>
-                  <select
-                    value={nuevoCliente.distrito}
-                    onChange={(e) =>
-                      handleCambioNuevoCliente("distrito", e.target.value)
-                    }
-                  >
-                    <option value="">Seleccione distrito</option>
-                    {distritos.map((d) => (
-                      <option
-                        key={d.codigo ?? d.id_distrito}
-                        value={d.codigo ?? d.id_distrito}
-                      >
-                        {d.nombre ?? d.nombre_distrito}
-                      </option>
-                    ))}
-                  </select>
                 </div>
 
                 <div className="vc-campo vc-campo-full">
