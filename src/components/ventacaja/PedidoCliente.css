@@ -1,0 +1,356 @@
+/* =========================================================
+   CONTENEDOR Y CABECERA DEL MÓDULO
+   ========================================================= */
+.modulo-contenedor {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto 18px;
+  padding: 16px 20px;
+  background-color: #ffffff;
+  border: 1px solid #d7e2d2;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: #333333;
+  box-sizing: border-box;
+}
+
+.modulo-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background-color: #c5e0b3;
+  border: 1px solid #9fbd91;
+  border-radius: 8px;
+}
+
+.modulo-cabecera h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #22331d;
+}
+
+.modulo-subtitulo {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: #30462a;
+}
+
+/* =========================================================
+   BARRA DE ACCIONES Y BOTONES
+   ========================================================= */
+.barra-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn-accion {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border: 1px solid #9fbd91;
+  border-radius: 5px;
+  background-color: #ffffff;
+  color: #30462a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.btn-accion .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.btn-accion:hover:not(:disabled) {
+  background-color: #eef6e8;
+  transform: translateY(-1px);
+}
+
+.btn-accion.primario {
+  background-color: #30462a;
+  border-color: #30462a;
+  color: #ffffff;
+}
+
+.btn-accion.primario:hover:not(:disabled) {
+  background-color: #3f5b37;
+}
+
+.btn-accion.peligro {
+  background-color: #f8d7da;
+  border-color: #f1aeb5;
+  color: #842029;
+}
+
+.btn-accion.peligro:hover:not(:disabled) {
+  background-color: #f1c2c6;
+}
+
+.btn-accion:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* =========================================================
+   ALERTA DEL SISTEMA
+   ========================================================= */
+.alerta-sistema {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  margin-bottom: 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.alerta-sistema.exito {
+  background-color: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7dfbe;
+}
+
+.alerta-sistema.error {
+  background-color: #fce8e6;
+  color: #c5221f;
+  border: 1px solid #f5c2be;
+}
+
+.alerta-sistema.info {
+  background-color: #eef6e8;
+  color: #30462a;
+  border: 1px solid #a9c99a;
+}
+
+/* =========================================================
+   FORMULARIO EN GRILLA (2 COLUMNAS)
+   ========================================================= */
+.formulario-card {
+  padding: 16px 18px;
+  border: 1px solid #dddddd;
+  border-radius: 8px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.grilla-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+
+.campo-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.campo-ancho-doble {
+  grid-column: span 2;
+}
+
+.campo-grupo label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #30462a;
+}
+
+.campo-grupo input,
+.campo-grupo select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid #bbbbbb;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 13px;
+  background-color: #ffffff;
+  color: #333333;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.campo-grupo input:focus,
+.campo-grupo select:focus {
+  outline: none;
+  border-color: #8eb67c;
+  box-shadow: 0 0 0 2px rgba(197, 224, 179, 0.35);
+}
+
+.campo-grupo input:disabled,
+.campo-grupo select:disabled {
+  background-color: #f3f5f2;
+  color: #6f766d;
+  border-color: #dcdcdc;
+  cursor: not-allowed;
+}
+
+.campo-error {
+  border: 1px solid #d9534f !important;
+  background-color: #fff5f5 !important;
+}
+
+.texto-error {
+  color: #d9534f;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* =========================================================
+   SECCIÓN DETALLE DE PRODUCTOS
+   ========================================================= */
+.seccion-detalle {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid #d8e5d2;
+  border-radius: 8px;
+  background-color: #f7faf5;
+}
+
+.seccion-detalle h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: #30462a;
+  border-bottom: 2px solid #c5e0b3;
+  padding-bottom: 5px;
+}
+
+.fila-agregar-detalle {
+  display: grid;
+  grid-template-columns: 2.2fr 0.9fr 1.1fr auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+
+.alineacion-boton {
+  justify-content: flex-end;
+}
+
+/* =========================================================
+   TABLAS Y LISTADO
+   ========================================================= */
+.panel-listado {
+  margin-top: 18px;
+  padding: 14px 18px;
+  border: 1px solid #dddddd;
+  border-radius: 8px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.panel-listado h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  color: #30462a;
+}
+
+.tabla-contenedor {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.tabla-datos {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: #ffffff;
+  font-size: 12.5px;
+}
+
+.tabla-datos th {
+  background-color: #c5e0b3;
+  color: #30462a;
+  border: 1px solid #9fbd91;
+  padding: 8px 10px;
+  text-align: left;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tabla-datos td {
+  border: 1px solid #d8d8d8;
+  padding: 7px 10px;
+  color: #333333;
+}
+
+.tabla-datos tbody tr {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.tabla-datos tbody tr:hover {
+  background-color: #f3f9ef;
+}
+
+.tabla-datos tfoot td {
+  background-color: #f7faf5;
+  border-top: 2px solid #9fbd91;
+  color: #30462a;
+}
+
+.fila-vacia {
+  text-align: center !important;
+  color: #777777 !important;
+  font-style: italic;
+}
+
+.fila-seleccionada {
+  background-color: #e3f1d8 !important;
+  font-weight: 600;
+}
+
+.badge-estado {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background-color: #eef6e8;
+  border: 1px solid #a9c99a;
+  color: #30462a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* =========================================================
+   IMPRESIÓN Y RESPONSIVE
+   ========================================================= */
+@media print {
+  .no-print,
+  .formulario-card,
+  .fila-agregar-detalle {
+    display: none !important;
+  }
+
+  .modulo-contenedor,
+  .panel-listado {
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+}
+
+@media (max-width: 850px) {
+  .fila-agregar-detalle {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .grilla-campos,
+  .fila-agregar-detalle {
+    grid-template-columns: 1fr;
+  }
+
+  .campo-ancho-doble {
+    grid-column: span 1;
+  }
+}

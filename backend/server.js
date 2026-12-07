@@ -1267,7 +1267,7 @@ app.put("/api/empresas/:codigoOriginal", async (req, res) => {
         // Verificar existencia de distrito (Usando nombre de tabla en singular: Distrito)
         const [distritoExiste] = await db.query(`
             SELECT id_distrito
-            FROM Distrito
+            FROM Distritos
             WHERE id_distrito = ?
         `, [distrito]);
 
@@ -5563,346 +5563,553 @@ app.put("/api/compras/:codigo/estado", async (req, res) => {
 });
 
 // ======================================================
-// CAJA Y MOVIMIENTOS DE CAJA
+// PEDIDOS DE CLIENTE Y DETALLE DE PEDIDO DE CLIENTE
 // ======================================================
 
-// GET: Obtener cajas registradas con resumen de movimientos
-app.get("/api/caja", async (req, res) => {
+function obtenerHoyLocalISO() {
+  const ahora = new Date();
+  const y = ahora.getFullYear();
+  const m = String(ahora.getMonth() + 1).padStart(2, "0");
+  const d = String(ahora.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function esFechaCalendarioValida(anio, mes, dia) {
+  const y = Number(anio);
+  const m = Number(mes);
+  const d = Number(dia);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) {
+    return false;
+  }
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const fecha = new Date(y, m - 1, d);
+  return (
+    fecha.getFullYear() === y &&
+    fecha.getMonth() === m - 1 &&
+    fecha.getDate() === d
+  );
+}
+
+function resolverFechaPedidoSQL(fechaInput) {
+  if (fechaInput === undefined || fechaInput === null || String(fechaInput).trim() === "") {
+    return { fechaSQL: null };
+  }
+
+  const texto = String(fechaInput).trim();
+  let anio, mes, dia;
+
+  const isoMatch = texto.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const latMatch = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+
+  if (isoMatch) {
+    anio = isoMatch[1];
+    mes = isoMatch[2];
+    dia = isoMatch[3];
+  } else if (latMatch) {
+    dia = latMatch[1];
+    mes = latMatch[2];
+    anio = latMatch[3];
+  } else {
+    return {
+      error: "La fecha del pedido no tiene un formato válido (use YYYY-MM-DD).",
+    };
+  }
+
+  if (!esFechaCalendarioValida(anio, mes, dia)) {
+    return { error: "La fecha del pedido ingresada no existe en el calendario." };
+  }
+
+  const fechaISO = `${anio}-${mes}-${dia}`;
+  const hoyISO = obtenerHoyLocalISO();
+
+  if (fechaISO > hoyISO) {
+    return {
+      error: `La fecha del pedido (${fechaISO}) no puede ser una fecha futura (máximo hoy: ${hoyISO}).`,
+    };
+  }
+
+  return { fechaSQL: `${fechaISO} 00:00:00` };
+}
+
+// GET: Obtener todos los pedidos de clientes con sus detalles
+app.get("/api/pedidos-cliente", async (req, res) => {
   try {
-    const [cajas] = await db.query(`
+    const [pedidos] = await db.query(`
       SELECT
-        c.id_caja AS codigo,
-        DATE_FORMAT(c.fecha_apertura, '%d/%m/%Y %H:%i:%s') AS fechaApertura,
-        DATE_FORMAT(c.fecha_cierre, '%d/%m/%Y %H:%i:%s') AS fechaCierre,
-        c.saldo_inicial AS saldoInicial,
-        c.saldo_final AS saldoFinal,
-        c.id_empleado AS empleado,
+        pc.id_pedido_cliente AS codigo,
+        DATE_FORMAT(pc.fecha_pedido, '%Y-%m-%d') AS fechaPedidoISO,
+        DATE_FORMAT(pc.fecha_pedido, '%d/%m/%Y %H:%i:%s') AS fechaPedido,
+        pc.id_cliente AS cliente,
+        CONCAT(cl.nombre, ' ', COALESCE(cl.apellido, '')) AS nombreCliente,
+        pc.id_empleado AS empleado,
         CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
-        c.estado,
-        COALESCE(SUM(CASE WHEN UPPER(mc.tipo_movimiento) = 'INGRESO' THEN mc.monto ELSE 0 END), 0) AS totalIngresos,
-        COALESCE(SUM(CASE WHEN UPPER(mc.tipo_movimiento) = 'EGRESO' THEN mc.monto ELSE 0 END), 0) AS totalEgresos
-      FROM caja c
-      INNER JOIN empleados e ON e.id_empleado = c.id_empleado
-      LEFT JOIN movimiento_caja mc ON mc.id_caja = c.id_caja
-      GROUP BY
-        c.id_caja,
-        c.fecha_apertura,
-        c.fecha_cierre,
-        c.saldo_inicial,
-        c.saldo_final,
-        c.id_empleado,
-        e.nombre,
-        e.apellido,
-        c.estado
-      ORDER BY c.fecha_apertura DESC
+        pc.estado AS estado,
+        COALESCE(pc.observacion, '') AS observacion
+      FROM pedido_cliente pc
+      INNER JOIN cliente cl ON cl.id_cliente = pc.id_cliente
+      INNER JOIN empleados e ON e.id_empleado = pc.id_empleado
+      ORDER BY pc.fecha_pedido DESC, pc.id_pedido_cliente DESC
     `);
 
-    res.json(
-      cajas.map((c) => {
-        const saldoInicial = Number(c.saldoInicial || 0);
-        const totalIngresos = Number(c.totalIngresos || 0);
-        const totalEgresos = Number(c.totalEgresos || 0);
-        const saldoCalculado = saldoInicial + totalIngresos - totalEgresos;
+    const pedidosCompletos = [];
 
-        return {
-          ...c,
-          saldoInicial,
-          saldoFinal: c.saldoFinal !== null ? Number(c.saldoFinal) : null,
-          totalIngresos,
-          totalEgresos,
-          saldoCalculado,
-        };
-      })
-    );
+    for (const pc of pedidos) {
+      const [detalles] = await db.query(
+        `
+        SELECT
+          dpc.id_detalle_pedido_cliente AS idDetalle,
+          dpc.id_pedido_cliente AS codigoPedido,
+          dpc.id_producto AS producto,
+          p.nombre_producto AS nombreProducto,
+          dpc.cantidad AS cantidad,
+          COALESCE(p.precio_venta, 0) AS precioUnitario,
+          (dpc.cantidad * COALESCE(p.precio_venta, 0)) AS subtotal
+        FROM detalle_pedido_cliente dpc
+        INNER JOIN productos p ON p.id_producto = dpc.id_producto
+        WHERE dpc.id_pedido_cliente = ?
+        ORDER BY dpc.id_detalle_pedido_cliente
+        `,
+        [pc.codigo]
+      );
+
+      const detallesFormateados = detalles.map((d) => ({
+        ...d,
+        cantidad: Number(d.cantidad || 0),
+        precioUnitario: Number(d.precioUnitario || 0),
+        subtotal: Number(d.subtotal || 0),
+      }));
+
+      pedidosCompletos.push({
+        ...pc,
+        totalPedido: detallesFormateados.reduce(
+          (acc, d) => acc + Number(d.subtotal || 0),
+          0
+        ),
+        detalles: detallesFormateados,
+      });
+    }
+
+    res.json(pedidosCompletos);
   } catch (error) {
-    console.error("Error al obtener cajas:", error);
-    res.status(500).json({ mensaje: "Error al obtener las cajas.", error: error.message });
+    console.error("Error al obtener pedidos de cliente:", error);
+    res.status(500).json({
+      mensaje: "Error al obtener los pedidos de clientes.",
+      error: error.message,
+    });
   }
 });
 
-// POST: Abrir una nueva caja
-app.post("/api/caja/abrir", async (req, res) => {
+// POST: Registrar pedido de cliente + detalle
+app.post("/api/pedidos-cliente", async (req, res) => {
   const connection = await db.getConnection();
 
   try {
-    const { codigo, empleado, saldoInicial } = req.body;
+    const {
+      codigo,
+      cliente,
+      empleado,
+      estado,
+      observacion,
+      fechaPedido,
+      detalles,
+    } = req.body;
 
-    if (!codigo || !empleado || saldoInicial === undefined || saldoInicial === null) {
-      return res.status(400).json({ mensaje: "Código de caja, empleado y saldo inicial son obligatorios." });
+    if (!codigo || !cliente || !empleado) {
+      return res.status(400).json({
+        mensaje: "Código de pedido, cliente y empleado son obligatorios.",
+      });
     }
 
-    const codigoLimpio = String(codigo).trim().toUpperCase();
-    if (codigoLimpio.length < 1 || codigoLimpio.length > 10) {
-      return res.status(400).json({ mensaje: "El código de caja debe tener entre 1 y 10 caracteres." });
+    const codPedido = String(codigo).trim().toUpperCase();
+    if (codPedido.length < 1 || codPedido.length > 10) {
+      return res.status(400).json({
+        mensaje: "El código del pedido debe tener entre 1 y 10 caracteres.",
+      });
     }
 
-    const montoInicial = Number(saldoInicial);
-    if (isNaN(montoInicial) || montoInicial < 0) {
-      return res.status(400).json({ mensaje: "El saldo inicial debe ser un número mayor o igual a 0." });
+    if (!Array.isArray(detalles) || detalles.length === 0) {
+      return res.status(400).json({
+        mensaje: "El pedido debe incluir al menos un producto.",
+      });
+    }
+
+    const validacionFecha = resolverFechaPedidoSQL(fechaPedido);
+    if (validacionFecha.error) {
+      return res.status(400).json({ mensaje: validacionFecha.error });
     }
 
     await connection.beginTransaction();
 
-    // 1. Verificar que no exista otra caja ABIERTA
-    const [cajaAbierta] = await connection.query(
-      `SELECT id_caja FROM caja WHERE estado = 'ABIERTA' LIMIT 1`
+    const [existe] = await connection.query(
+      `SELECT id_pedido_cliente FROM pedido_cliente WHERE id_pedido_cliente = ?`,
+      [codPedido]
     );
-
-    if (cajaAbierta.length > 0) {
+    if (existe.length > 0) {
       await connection.rollback();
       return res.status(409).json({
-        mensaje: `Ya existe una caja abierta (${cajaAbierta[0].id_caja}). Ciérrela antes de abrir otra.`,
+        mensaje: `El código de pedido "${codPedido}" ya está registrado.`,
       });
     }
 
-    // 2. Verificar código duplicado
-    const [duplicada] = await connection.query(
-      `SELECT id_caja FROM caja WHERE id_caja = ?`,
-      [codigoLimpio]
-    );
+    const detallesValidados = [];
+    for (const item of detalles) {
+      const idProd = String(item.producto || "").trim();
+      const cant = Number(item.cantidad || 0);
 
-    if (duplicada.length > 0) {
-      await connection.rollback();
-      return res.status(409).json({ mensaje: `El código de caja "${codigoLimpio}" ya existe.` });
+      if (!idProd || !Number.isInteger(cant) || cant <= 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          mensaje: `Cantidad inválida para el producto ${idProd || "desconocido"}.`,
+        });
+      }
+
+      const [prodRows] = await connection.query(
+        `SELECT id_producto, nombre_producto, COALESCE(precio_venta, 0) AS precio_venta
+         FROM productos
+         WHERE id_producto = ?`,
+        [idProd]
+      );
+      if (prodRows.length === 0) {
+        await connection.rollback();
+        return res.status(404).json({
+          mensaje: `El producto "${idProd}" no existe.`,
+        });
+      }
+
+      const precioUnit =
+        item.precioUnitario !== undefined &&
+        item.precioUnitario !== "" &&
+        Number(item.precioUnitario) >= 0
+          ? Number(item.precioUnitario)
+          : Number(prodRows[0].precio_venta || 0);
+      const subtotal = Number((cant * precioUnit).toFixed(2));
+
+      detallesValidados.push({
+        producto: idProd,
+        nombreProducto: prodRows[0].nombre_producto,
+        cantidad: cant,
+        precioUnitario: precioUnit,
+        subtotal,
+      });
     }
 
-    // 3. Verificar empleado
-    const [empRows] = await connection.query(
-      `SELECT id_empleado FROM empleados WHERE id_empleado = ?`,
-      [String(empleado).trim()]
-    );
+    const estadoFinal = String(estado || "REGISTRADO")
+      .trim()
+      .toUpperCase()
+      .slice(0, 30);
 
-    if (empRows.length === 0) {
-      await connection.rollback();
-      return res.status(404).json({ mensaje: "El empleado responsable no existe." });
+    const sqlInsertPedido = validacionFecha.fechaSQL
+      ? `INSERT INTO pedido_cliente (
+           id_pedido_cliente,
+           fecha_pedido,
+           id_cliente,
+           id_empleado,
+           estado,
+           observacion
+         ) VALUES (?, ?, ?, ?, ?, ?)`
+      : `INSERT INTO pedido_cliente (
+           id_pedido_cliente,
+           fecha_pedido,
+           id_cliente,
+           id_empleado,
+           estado,
+           observacion
+         ) VALUES (?, NOW(), ?, ?, ?, ?)`;
+
+    const paramsInsertPedido = validacionFecha.fechaSQL
+      ? [
+          codPedido,
+          validacionFecha.fechaSQL,
+          String(cliente).trim(),
+          String(empleado).trim(),
+          estadoFinal,
+          observacion ? String(observacion).trim().slice(0, 150) : null,
+        ]
+      : [
+          codPedido,
+          String(cliente).trim(),
+          String(empleado).trim(),
+          estadoFinal,
+          observacion ? String(observacion).trim().slice(0, 150) : null,
+        ];
+
+    await connection.query(sqlInsertPedido, paramsInsertPedido);
+
+    let idxDet = 1;
+    for (const det of detallesValidados) {
+      const idDet = `${codPedido}${String(idxDet).padStart(5, "0")}`.slice(0, 15);
+      await connection.query(
+        `INSERT INTO detalle_pedido_cliente (
+          id_detalle_pedido_cliente,
+          id_pedido_cliente,
+          id_producto,
+          cantidad
+        ) VALUES (?, ?, ?, ?)`,
+        [idDet, codPedido, det.producto, det.cantidad]
+      );
+      idxDet++;
     }
-
-    // 4. Insertar apertura de caja
-    await connection.query(
-      `INSERT INTO caja (
-        id_caja,
-        fecha_apertura,
-        fecha_cierre,
-        saldo_inicial,
-        saldo_final,
-        id_empleado,
-        estado
-      ) VALUES (?, NOW(), NULL, ?, NULL, ?, 'ABIERTA')`,
-      [codigoLimpio, montoInicial, String(empleado).trim()]
-    );
 
     await connection.commit();
 
-    const [nuevaCaja] = await connection.query(
-      `SELECT
-        c.id_caja AS codigo,
-        DATE_FORMAT(c.fecha_apertura, '%d/%m/%Y %H:%i:%s') AS fechaApertura,
-        NULL AS fechaCierre,
-        c.saldo_inicial AS saldoInicial,
-        NULL AS saldoFinal,
-        c.id_empleado AS empleado,
-        c.estado
-      FROM caja c
-      WHERE c.id_caja = ?`,
-      [codigoLimpio]
+    const [pedidoCreado] = await db.query(
+      `
+      SELECT
+        pc.id_pedido_cliente AS codigo,
+        DATE_FORMAT(pc.fecha_pedido, '%Y-%m-%d') AS fechaPedidoISO,
+        DATE_FORMAT(pc.fecha_pedido, '%d/%m/%Y %H:%i:%s') AS fechaPedido,
+        pc.id_cliente AS cliente,
+        CONCAT(cl.nombre, ' ', COALESCE(cl.apellido, '')) AS nombreCliente,
+        pc.id_empleado AS empleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
+        pc.estado AS estado,
+        COALESCE(pc.observacion, '') AS observacion
+      FROM pedido_cliente pc
+      INNER JOIN cliente cl ON cl.id_cliente = pc.id_cliente
+      INNER JOIN empleados e ON e.id_empleado = pc.id_empleado
+      WHERE pc.id_pedido_cliente = ?
+      `,
+      [codPedido]
     );
 
     res.status(201).json({
-      mensaje: "Caja abierta correctamente.",
-      caja: {
-        ...nuevaCaja[0],
-        saldoInicial: Number(nuevaCaja[0].saldoInicial || 0),
-        saldoFinal: null,
-        totalIngresos: 0,
-        totalEgresos: 0,
-        saldoCalculado: montoInicial,
+      mensaje: "Pedido de cliente registrado correctamente.",
+      pedido: {
+        ...(pedidoCreado[0] || {
+          codigo: codPedido,
+          cliente: String(cliente).trim(),
+          empleado: String(empleado).trim(),
+          estado: estadoFinal,
+          observacion: observacion ? String(observacion).trim() : "",
+        }),
+        totalPedido: detallesValidados.reduce((acc, d) => acc + d.subtotal, 0),
+        detalles: detallesValidados,
       },
     });
   } catch (error) {
     await connection.rollback();
-    console.error("Error al abrir caja:", error);
-    res.status(500).json({ mensaje: "Error al abrir la caja.", error: error.message });
+    if (
+      error.code === "ER_NO_REFERENCED_ROW_2" ||
+      error.code === "ER_NO_REFERENCED_ROW"
+    ) {
+      return res.status(400).json({
+        mensaje: "El cliente o empleado seleccionado no existe.",
+      });
+    }
+    console.error("Error al registrar pedido de cliente:", error);
+    res.status(500).json({
+      mensaje: "Error al registrar el pedido de cliente.",
+      error: error.message,
+    });
   } finally {
     connection.release();
   }
 });
 
-// PUT: Cerrar una caja abierta
-app.put("/api/caja/:idCaja/cerrar", async (req, res) => {
+// PUT: Modificar pedido de cliente + detalle
+app.put("/api/pedidos-cliente/:codigo", async (req, res) => {
   const connection = await db.getConnection();
 
   try {
-    const idCaja = String(req.params.idCaja).trim().toUpperCase();
-    const { saldoFinal } = req.body;
+    const codOriginal = String(req.params.codigo).trim().toUpperCase();
+    const {
+      codigo,
+      cliente,
+      empleado,
+      estado,
+      observacion,
+      fechaPedido,
+      detalles,
+    } = req.body;
+
+    if (
+      !codigo ||
+      !cliente ||
+      !empleado ||
+      !estado ||
+      !Array.isArray(detalles) ||
+      detalles.length === 0
+    ) {
+      return res.status(400).json({
+        mensaje: "Complete todos los datos obligatorios del pedido.",
+      });
+    }
+
+    const codNuevo = String(codigo).trim().toUpperCase();
+    if (codNuevo.length < 1 || codNuevo.length > 10) {
+      return res.status(400).json({
+        mensaje: "El código del pedido debe tener entre 1 y 10 caracteres.",
+      });
+    }
+
+    const validacionFecha = resolverFechaPedidoSQL(fechaPedido);
+    if (validacionFecha.error) {
+      return res.status(400).json({ mensaje: validacionFecha.error });
+    }
 
     await connection.beginTransaction();
 
-    const [cajas] = await connection.query(
-      `SELECT id_caja, saldo_inicial, estado FROM caja WHERE id_caja = ? FOR UPDATE`,
-      [idCaja]
+    const [existe] = await connection.query(
+      `SELECT id_pedido_cliente FROM pedido_cliente WHERE id_pedido_cliente = ?`,
+      [codOriginal]
     );
-
-    if (cajas.length === 0) {
+    if (existe.length === 0) {
       await connection.rollback();
-      return res.status(404).json({ mensaje: "La caja especificada no existe." });
+      return res.status(404).json({ mensaje: "El pedido de cliente no existe." });
     }
 
-    if (cajas[0].estado !== "ABIERTA") {
-      await connection.rollback();
-      return res.status(400).json({ mensaje: "La caja ya se encuentra cerrada." });
+    if (codNuevo !== codOriginal) {
+      const [duplicado] = await connection.query(
+        `SELECT id_pedido_cliente FROM pedido_cliente WHERE id_pedido_cliente = ?`,
+        [codNuevo]
+      );
+      if (duplicado.length > 0) {
+        await connection.rollback();
+        return res.status(409).json({
+          mensaje: `El código "${codNuevo}" ya está en uso.`,
+        });
+      }
     }
 
-    const [totales] = await connection.query(
-      `SELECT
-        COALESCE(SUM(CASE WHEN UPPER(tipo_movimiento) = 'INGRESO' THEN monto ELSE 0 END), 0) AS ingresos,
-        COALESCE(SUM(CASE WHEN UPPER(tipo_movimiento) = 'EGRESO' THEN monto ELSE 0 END), 0) AS egresos
-       FROM movimiento_caja
-       WHERE id_caja = ?`,
-      [idCaja]
-    );
+    const detallesValidados = [];
+    for (const item of detalles) {
+      const idProd = String(item.producto || "").trim();
+      const cant = Number(item.cantidad || 0);
+      if (!idProd || !Number.isInteger(cant) || cant <= 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          mensaje: `Cantidad inválida para el producto ${idProd || "desconocido"}.`,
+        });
+      }
 
-    const saldoInicial = Number(cajas[0].saldo_inicial || 0);
-    const totalIngresos = Number(totales[0].ingresos || 0);
-    const totalEgresos = Number(totales[0].egresos || 0);
-    const saldoEsperado = saldoInicial + totalIngresos - totalEgresos;
+      const [prodRows] = await connection.query(
+        `SELECT id_producto, nombre_producto, COALESCE(precio_venta, 0) AS precio_venta
+         FROM productos
+         WHERE id_producto = ?`,
+        [idProd]
+      );
+      if (prodRows.length === 0) {
+        await connection.rollback();
+        return res
+          .status(404)
+          .json({ mensaje: `El producto "${idProd}" no existe.` });
+      }
 
-    const montoCierre =
-      saldoFinal !== undefined && saldoFinal !== null && saldoFinal !== ""
-        ? Number(saldoFinal)
-        : saldoEsperado;
+      const precioUnit =
+        item.precioUnitario !== undefined &&
+        item.precioUnitario !== "" &&
+        Number(item.precioUnitario) >= 0
+          ? Number(item.precioUnitario)
+          : Number(prodRows[0].precio_venta || 0);
+      const subtotal = Number((cant * precioUnit).toFixed(2));
 
-    if (isNaN(montoCierre) || montoCierre < 0) {
-      await connection.rollback();
-      return res.status(400).json({ mensaje: "El saldo final de cierre no es válido." });
+      detallesValidados.push({
+        producto: idProd,
+        nombreProducto: prodRows[0].nombre_producto,
+        cantidad: cant,
+        precioUnitario: precioUnit,
+        subtotal,
+      });
     }
+
+    const estadoFinal = String(estado).trim().toUpperCase().slice(0, 30);
+
+    const setFechaSQL = validacionFecha.fechaSQL ? ", fecha_pedido = ?" : "";
+    const paramsUpdate = [
+      codNuevo,
+      String(cliente).trim(),
+      String(empleado).trim(),
+      estadoFinal,
+      observacion ? String(observacion).trim().slice(0, 150) : null,
+    ];
+    if (validacionFecha.fechaSQL) {
+      paramsUpdate.push(validacionFecha.fechaSQL);
+    }
+    paramsUpdate.push(codOriginal);
 
     await connection.query(
-      `UPDATE caja
-       SET fecha_cierre = NOW(),
-           saldo_final = ?,
-           estado = 'CERRADA'
-       WHERE id_caja = ?`,
-      [montoCierre, idCaja]
+      `UPDATE pedido_cliente
+       SET id_pedido_cliente = ?,
+           id_cliente = ?,
+           id_empleado = ?,
+           estado = ?,
+           observacion = ?${setFechaSQL}
+       WHERE id_pedido_cliente = ?`,
+      paramsUpdate
     );
 
+    await connection.query(
+      `DELETE FROM detalle_pedido_cliente WHERE id_pedido_cliente = ?`,
+      [codNuevo]
+    );
+
+    let idxDet = 1;
+    for (const det of detallesValidados) {
+      const idDet = `${codNuevo}${String(idxDet).padStart(5, "0")}`.slice(0, 15);
+      await connection.query(
+        `INSERT INTO detalle_pedido_cliente (
+          id_detalle_pedido_cliente,
+          id_pedido_cliente,
+          id_producto,
+          cantidad
+        ) VALUES (?, ?, ?, ?)`,
+        [idDet, codNuevo, det.producto, det.cantidad]
+      );
+      idxDet++;
+    }
+
     await connection.commit();
+
+    const [pedidoActualizado] = await db.query(
+      `
+      SELECT
+        pc.id_pedido_cliente AS codigo,
+        DATE_FORMAT(pc.fecha_pedido, '%Y-%m-%d') AS fechaPedidoISO,
+        DATE_FORMAT(pc.fecha_pedido, '%d/%m/%Y %H:%i:%s') AS fechaPedido,
+        pc.id_cliente AS cliente,
+        CONCAT(cl.nombre, ' ', COALESCE(cl.apellido, '')) AS nombreCliente,
+        pc.id_empleado AS empleado,
+        CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
+        pc.estado AS estado,
+        COALESCE(pc.observacion, '') AS observacion
+      FROM pedido_cliente pc
+      INNER JOIN cliente cl ON cl.id_cliente = pc.id_cliente
+      INNER JOIN empleados e ON e.id_empleado = pc.id_empleado
+      WHERE pc.id_pedido_cliente = ?
+      `,
+      [codNuevo]
+    );
 
     res.json({
-      mensaje: "Caja cerrada correctamente.",
-      caja: {
-        codigo: idCaja,
-        saldoInicial,
-        totalIngresos,
-        totalEgresos,
-        saldoEsperado,
-        saldoFinal: montoCierre,
-        diferencia: montoCierre - saldoEsperado,
-        estado: "CERRADA",
+      mensaje: "Pedido de cliente actualizado correctamente.",
+      pedido: {
+        ...(pedidoActualizado[0] || {
+          codigo: codNuevo,
+          cliente: String(cliente).trim(),
+          empleado: String(empleado).trim(),
+          estado: estadoFinal,
+          observacion: observacion ? String(observacion).trim() : "",
+        }),
+        totalPedido: detallesValidados.reduce((acc, d) => acc + d.subtotal, 0),
+        detalles: detallesValidados,
       },
     });
   } catch (error) {
     await connection.rollback();
-    console.error("Error al cerrar caja:", error);
-    res.status(500).json({ mensaje: "Error al cerrar la caja.", error: error.message });
-  } finally {
-    connection.release();
-  }
-});
-
-// GET: Obtener movimientos de caja
-app.get("/api/movimientos-caja", async (req, res) => {
-  try {
-    const [filas] = await db.query(`
-      SELECT
-        mc.id_movimiento AS codigo,
-        mc.id_caja AS caja,
-        mc.tipo_movimiento AS tipoMovimiento,
-        mc.descripcion,
-        mc.monto,
-        DATE_FORMAT(mc.fecha_movimiento, '%d/%m/%Y %H:%i:%s') AS fechaMovimiento,
-        mc.id_venta AS venta,
-        mc.id_compra AS compra
-      FROM movimiento_caja mc
-      ORDER BY mc.fecha_movimiento DESC, mc.id_movimiento DESC
-    `);
-
-    res.json(
-      filas.map((m) => ({
-        ...m,
-        monto: Number(m.monto || 0),
-      }))
-    );
-  } catch (error) {
-    console.error("Error al obtener movimientos de caja:", error);
-    res.status(500).json({ mensaje: "Error al obtener movimientos de caja.", error: error.message });
-  }
-});
-
-// POST: Registrar ingreso o egreso manual en caja abierta
-app.post("/api/movimientos-caja", async (req, res) => {
-  const connection = await db.getConnection();
-
-  try {
-    const { codigo, caja, tipoMovimiento, descripcion, monto } = req.body;
-    const tipo = String(tipoMovimiento || "").trim().toUpperCase();
-    const montoNum = Number(monto);
-
-    if (!codigo || !caja || !["INGRESO", "EGRESO"].includes(tipo) || !descripcion || isNaN(montoNum) || montoNum <= 0) {
-      return res.status(400).json({
-        mensaje: "Complete código, caja abierta, tipo (INGRESO/EGRESO), descripción y monto mayor a 0.",
+    if (
+      error.code === "ER_ROW_IS_REFERENCED_2" ||
+      error.code === "ER_ROW_IS_REFERENCED"
+    ) {
+      return res.status(409).json({
+        mensaje:
+          "No se puede modificar el código del pedido porque ya tiene ventas asociadas.",
       });
     }
-
-    const codMov = String(codigo).trim().toUpperCase().slice(0, 15);
-    const codCaja = String(caja).trim().toUpperCase().slice(0, 10);
-
-    await connection.beginTransaction();
-
-    const [cajaRows] = await connection.query(
-      `SELECT id_caja, estado FROM caja WHERE id_caja = ?`,
-      [codCaja]
-    );
-
-    if (cajaRows.length === 0 || cajaRows[0].estado !== "ABIERTA") {
-      await connection.rollback();
-      return res.status(400).json({ mensaje: "La caja seleccionada no existe o no está ABIERTA." });
-    }
-
-    await connection.query(
-      `INSERT INTO movimiento_caja (
-        id_movimiento,
-        id_caja,
-        tipo_movimiento,
-        descripcion,
-        monto,
-        fecha_movimiento,
-        id_venta,
-        id_compra
-      ) VALUES (?, ?, ?, ?, ?, NOW(), NULL, NULL)`,
-      [codMov, codCaja, tipo, String(descripcion).trim().slice(0, 150), montoNum]
-    );
-
-    await connection.commit();
-
-    res.status(201).json({
-      mensaje: "Movimiento de caja registrado correctamente.",
-      movimiento: {
-        codigo: codMov,
-        caja: codCaja,
-        tipoMovimiento: tipo,
-        descripcion: String(descripcion).trim().slice(0, 150),
-        monto: montoNum,
-        venta: null,
-        compra: null,
-      },
+    console.error("Error al actualizar pedido de cliente:", error);
+    res.status(500).json({
+      mensaje: "Error al actualizar el pedido de cliente.",
+      error: error.message,
     });
-  } catch (error) {
-    await connection.rollback();
-    if (error.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ mensaje: "El código de movimiento ya existe." });
-    }
-    console.error("Error al registrar movimiento de caja:", error);
-    res.status(500).json({ mensaje: "Error al registrar el movimiento de caja.", error: error.message });
   } finally {
     connection.release();
   }
@@ -5912,6 +6119,72 @@ app.post("/api/movimientos-caja", async (req, res) => {
 // VENTAS, DETALLE DE VENTA Y COMPROBANTES
 // ======================================================
 
+// Recalcula el estado de un pedido_cliente según ventas activas (no anuladas)
+async function actualizarEstadoPedidoCliente(connection, idPedidoCliente) {
+  const codPedido = String(idPedidoCliente || "").trim().toUpperCase();
+  if (!codPedido) return null;
+
+  const [pedidoRows] = await connection.query(
+    `SELECT id_pedido_cliente, estado FROM pedido_cliente WHERE id_pedido_cliente = ? FOR UPDATE`,
+    [codPedido]
+  );
+  if (pedidoRows.length === 0) return null;
+
+  const [itemsPedidos] = await connection.query(
+    `SELECT id_producto, SUM(cantidad) AS cantidadPedida
+     FROM detalle_pedido_cliente
+     WHERE id_pedido_cliente = ?
+     GROUP BY id_producto`,
+    [codPedido]
+  );
+
+  const [itemsVendidos] = await connection.query(
+    `SELECT dv.id_producto, SUM(dv.cantidad) AS cantidadVendida
+     FROM detalle_venta dv
+     INNER JOIN ventas v ON v.id_venta = dv.id_venta
+     WHERE v.id_pedido_cliente = ?
+       AND COALESCE(v.estado, 'COMPLETADA') <> 'ANULADA'
+     GROUP BY dv.id_producto`,
+    [codPedido]
+  );
+
+  const mapaVendido = new Map(
+    itemsVendidos.map((row) => [
+      String(row.id_producto),
+      Number(row.cantidadVendida || 0),
+    ])
+  );
+
+  let totalCubierto = 0;
+  let todoCubierto = itemsPedidos.length > 0;
+
+  for (const item of itemsPedidos) {
+    const pedida = Number(item.cantidadPedida || 0);
+    const vendida = mapaVendido.get(String(item.id_producto)) || 0;
+    totalCubierto += Math.min(pedida, vendida);
+    if (vendida < pedida) {
+      todoCubierto = false;
+    }
+  }
+
+  let nuevoEstado = "REGISTRADO";
+  if (totalCubierto <= 0) {
+    nuevoEstado =
+      pedidoRows[0].estado === "CANCELADO" ? "CANCELADO" : "REGISTRADO";
+  } else if (todoCubierto) {
+    nuevoEstado = "ATENDIDO";
+  } else {
+    nuevoEstado = "PARCIAL";
+  }
+
+  await connection.query(
+    `UPDATE pedido_cliente SET estado = ? WHERE id_pedido_cliente = ?`,
+    [nuevoEstado, codPedido]
+  );
+
+  return nuevoEstado;
+}
+
 // GET: Obtener ventas con sus detalles y comprobante
 app.get("/api/ventas", async (req, res) => {
   try {
@@ -5920,10 +6193,13 @@ app.get("/api/ventas", async (req, res) => {
         v.id_venta AS codigo,
         DATE_FORMAT(v.fecha_venta, '%d/%m/%Y %H:%i:%s') AS fechaVenta,
         v.id_cliente AS cliente,
+        v.id_cliente AS rucCliente,
         CONCAT(cl.nombre, ' ', COALESCE(cl.apellido, '')) AS nombreCliente,
+        COALESCE(cl.direccion, '') AS direccionCliente,
         v.id_empleado AS empleado,
         CONCAT(e.nombre, ' ', COALESCE(e.apellido, '')) AS nombreEmpleado,
         v.id_pedido_cliente AS pedidoCliente,
+        COALESCE(v.forma_pago, 'EFECTIVO') AS formaPago,
         v.total_venta AS totalVenta,
         v.estado,
         cp.id_comprobante AS idComprobante,
@@ -5973,11 +6249,13 @@ app.get("/api/ventas", async (req, res) => {
     res.json(ventasCompletas);
   } catch (error) {
     console.error("Error al obtener ventas:", error);
-    res.status(500).json({ mensaje: "Error al obtener las ventas.", error: error.message });
+    res
+      .status(500)
+      .json({ mensaje: "Error al obtener las ventas.", error: error.message });
   }
 });
 
-// POST: Registrar venta + detalle + comprobante + movimiento de caja + descontar stock
+// POST: Registrar venta + detalle + comprobante + descontar stock + actualizar pedido_cliente
 app.post("/api/ventas", async (req, res) => {
   const connection = await db.getConnection();
 
@@ -5987,24 +6265,40 @@ app.post("/api/ventas", async (req, res) => {
       cliente,
       empleado,
       pedidoCliente,
-      caja,
       tipoComprobante,
       numeroComprobante,
+      formaPago,
       detalles,
     } = req.body;
 
     if (!codigo || !cliente || !empleado) {
-      return res.status(400).json({ mensaje: "Código de venta, cliente y empleado son obligatorios." });
+      return res.status(400).json({
+        mensaje: "Código de venta, cliente y empleado son obligatorios.",
+      });
     }
 
     const codVenta = String(codigo).trim().toUpperCase();
     if (codVenta.length < 1 || codVenta.length > 10) {
-      return res.status(400).json({ mensaje: "El código de venta debe tener entre 1 y 10 caracteres." });
+      return res.status(400).json({
+        mensaje: "El código de venta debe tener entre 1 y 10 caracteres.",
+      });
     }
 
     if (!Array.isArray(detalles) || detalles.length === 0) {
-      return res.status(400).json({ mensaje: "La venta debe tener al menos un producto." });
+      return res.status(400).json({
+        mensaje: "La venta debe tener al menos un producto.",
+      });
     }
+
+    const formaPagoLimpia = ["EFECTIVO", "TRANSFERENCIA"].includes(
+      String(formaPago || "EFECTIVO")
+        .trim()
+        .toUpperCase()
+    )
+      ? String(formaPago || "EFECTIVO")
+          .trim()
+          .toUpperCase()
+      : "EFECTIVO";
 
     await connection.beginTransaction();
 
@@ -6016,29 +6310,33 @@ app.post("/api/ventas", async (req, res) => {
 
     if (ventaExistente.length > 0) {
       await connection.rollback();
-      return res.status(409).json({ mensaje: `El código de venta "${codVenta}" ya está registrado.` });
-    }
-
-    // 2. Verificar caja abierta (usa la enviada o la única/actual abierta)
-    let cajaActiva;
-    if (caja) {
-      const [cRows] = await connection.query(
-        `SELECT id_caja, estado FROM caja WHERE id_caja = ? FOR UPDATE`,
-        [String(caja).trim().toUpperCase()]
-      );
-      cajaActiva = cRows[0];
-    } else {
-      const [cRows] = await connection.query(
-        `SELECT id_caja, estado FROM caja WHERE estado = 'ABIERTA' ORDER BY fecha_apertura DESC LIMIT 1 FOR UPDATE`
-      );
-      cajaActiva = cRows[0];
-    }
-
-    if (!cajaActiva || cajaActiva.estado !== "ABIERTA") {
-      await connection.rollback();
-      return res.status(400).json({
-        mensaje: "No hay una caja ABIERTA para registrar el ingreso de la venta.",
+      return res.status(409).json({
+        mensaje: `El código de venta "${codVenta}" ya está registrado.`,
       });
+    }
+
+    // 2. Si viene pedidoCliente, verificar existencia y que no esté CANCELADO
+    const codPedido = pedidoCliente
+      ? String(pedidoCliente).trim().toUpperCase()
+      : null;
+
+    if (codPedido) {
+      const [pedRows] = await connection.query(
+        `SELECT id_pedido_cliente, estado FROM pedido_cliente WHERE id_pedido_cliente = ? FOR UPDATE`,
+        [codPedido]
+      );
+      if (pedRows.length === 0) {
+        await connection.rollback();
+        return res.status(404).json({
+          mensaje: `El pedido de cliente "${codPedido}" no existe.`,
+        });
+      }
+      if (String(pedRows[0].estado || "").toUpperCase() === "CANCELADO") {
+        await connection.rollback();
+        return res.status(400).json({
+          mensaje: `El pedido de cliente "${codPedido}" está CANCELADO.`,
+        });
+      }
     }
 
     // 3. Validar productos y stock suficiente
@@ -6066,13 +6364,17 @@ app.post("/api/ventas", async (req, res) => {
 
       if (prodRows.length === 0) {
         await connection.rollback();
-        return res.status(404).json({ mensaje: `El producto "${idProd}" no existe.` });
+        return res
+          .status(404)
+          .json({ mensaje: `El producto "${idProd}" no existe.` });
       }
 
       const prod = prodRows[0];
       if (prod.estado === "No") {
         await connection.rollback();
-        return res.status(400).json({ mensaje: `El producto "${prod.nombre_producto}" está inactivo.` });
+        return res.status(400).json({
+          mensaje: `El producto "${prod.nombre_producto}" está inactivo.`,
+        });
       }
 
       const stockActual = Number(prod.stock || 0);
@@ -6115,14 +6417,16 @@ app.post("/api/ventas", async (req, res) => {
         id_cliente,
         id_empleado,
         id_pedido_cliente,
+        forma_pago,
         total_venta,
         estado
-      ) VALUES (?, NOW(), ?, ?, ?, ?, 'COMPLETADA')`,
+      ) VALUES (?, NOW(), ?, ?, ?, ?, ?, 'COMPLETADA')`,
       [
         codVenta,
         String(cliente).trim(),
         String(empleado).trim(),
-        pedidoCliente ? String(pedidoCliente).trim() : null,
+        codPedido,
+        formaPagoLimpia,
         totalCalculado,
       ]
     );
@@ -6141,7 +6445,14 @@ app.post("/api/ventas", async (req, res) => {
           precio_unitario,
           subtotal
         ) VALUES (?, ?, ?, ?, ?, ?)`,
-        [idDet, codVenta, det.producto, det.cantidad, det.precioUnitario, det.subtotal]
+        [
+          idDet,
+          codVenta,
+          det.producto,
+          det.cantidad,
+          det.precioUnitario,
+          det.subtotal,
+        ]
       );
 
       await connection.query(
@@ -6155,7 +6466,10 @@ app.post("/api/ventas", async (req, res) => {
     }
 
     // 6. Registrar comprobante (Ticket o Factura)
-    const tipoComp = String(tipoComprobante || "TICKET").trim().toUpperCase().slice(0, 50);
+    const tipoComp = String(tipoComprobante || "TICKET")
+      .trim()
+      .toUpperCase()
+      .slice(0, 50);
     const numComp = String(numeroComprobante || `T-${codVenta}`)
       .trim()
       .toUpperCase()
@@ -6174,40 +6488,28 @@ app.post("/api/ventas", async (req, res) => {
       [idComp, codVenta, tipoComp, numComp, totalCalculado]
     );
 
-    // 7. Registrar ingreso en movimiento_caja
-    const idMov = `MOV${codVenta}`.slice(0, 15);
-    await connection.query(
-      `INSERT INTO movimiento_caja (
-        id_movimiento,
-        id_caja,
-        tipo_movimiento,
-        descripcion,
-        monto,
-        fecha_movimiento,
-        id_venta,
-        id_compra
-      ) VALUES (?, ?, 'INGRESO', ?, ?, NOW(), ?, NULL)`,
-      [
-        idMov,
-        cajaActiva.id_caja,
-        `Venta ${codVenta} (${tipoComp} ${numComp})`,
-        totalCalculado,
-        codVenta,
-      ]
-    );
+    // 7. Actualizar estado del pedido_cliente si aplica (ATENDIDO / PARCIAL)
+    let estadoPedidoActualizado = null;
+    if (codPedido) {
+      estadoPedidoActualizado = await actualizarEstadoPedidoCliente(
+        connection,
+        codPedido
+      );
+    }
 
     await connection.commit();
 
     res.status(201).json({
-      mensaje: "Venta registrada, comprobante emitido, caja actualizada y stock descontado.",
+      mensaje: "Venta registrada, comprobante emitido y stock descontado.",
+      estadoPedido: estadoPedidoActualizado,
       venta: {
         codigo: codVenta,
         cliente: String(cliente).trim(),
         empleado: String(empleado).trim(),
-        pedidoCliente: pedidoCliente ? String(pedidoCliente).trim() : null,
+        pedidoCliente: codPedido,
+        formaPago: formaPagoLimpia,
         totalVenta: totalCalculado,
         estado: "COMPLETADA",
-        caja: cajaActiva.id_caja,
         idComprobante: idComp,
         tipoComprobante: tipoComp,
         numeroComprobante: numComp,
@@ -6218,17 +6520,20 @@ app.post("/api/ventas", async (req, res) => {
     await connection.rollback();
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje: "Ya existe un registro duplicado para la venta, comprobante o movimiento de caja.",
+        mensaje:
+          "Ya existe un registro duplicado para la venta o el comprobante.",
       });
     }
     console.error("Error al registrar venta:", error);
-    res.status(500).json({ mensaje: "Error al registrar la venta.", error: error.message });
+    res
+      .status(500)
+      .json({ mensaje: "Error al registrar la venta.", error: error.message });
   } finally {
     connection.release();
   }
 });
 
-// PUT: Anular venta (reintegra stock y registra movimiento en caja si hay caja abierta)
+// PUT: Anular venta (reintegra stock y recalcula pedido_cliente si aplica)
 app.put("/api/ventas/:codigo/anular", async (req, res) => {
   const connection = await db.getConnection();
 
@@ -6238,7 +6543,10 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
     await connection.beginTransaction();
 
     const [ventas] = await connection.query(
-      `SELECT id_venta, total_venta, estado FROM ventas WHERE id_venta = ? FOR UPDATE`,
+      `SELECT id_venta, id_pedido_cliente, total_venta, estado
+       FROM ventas
+       WHERE id_venta = ?
+       FOR UPDATE`,
       [codVenta]
     );
 
@@ -6249,8 +6557,12 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
 
     if (ventas[0].estado === "ANULADA") {
       await connection.rollback();
-      return res.status(400).json({ mensaje: "La venta ya se encuentra ANULADA." });
+      return res
+        .status(400)
+        .json({ mensaje: "La venta ya se encuentra ANULADA." });
     }
+
+    const codPedido = ventas[0].id_pedido_cliente;
 
     const [detalles] = await connection.query(
       `SELECT id_producto, cantidad FROM detalle_venta WHERE id_venta = ?`,
@@ -6271,31 +6583,12 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
       [codVenta]
     );
 
-    // 3. Si hay una caja ABIERTA, registrar egreso de anulación
-    const [cajaAbierta] = await connection.query(
-      `SELECT id_caja FROM caja WHERE estado = 'ABIERTA' ORDER BY fecha_apertura DESC LIMIT 1`
-    );
-
-    if (cajaAbierta.length > 0) {
-      const idMovAnul = `ANU${codVenta}`.slice(0, 15);
-      await connection.query(
-        `INSERT INTO movimiento_caja (
-          id_movimiento,
-          id_caja,
-          tipo_movimiento,
-          descripcion,
-          monto,
-          fecha_movimiento,
-          id_venta,
-          id_compra
-        ) VALUES (?, ?, 'EGRESO', ?, ?, NOW(), ?, NULL)`,
-        [
-          idMovAnul,
-          cajaAbierta[0].id_caja,
-          `Anulación de venta ${codVenta}`,
-          Number(ventas[0].total_venta || 0),
-          codVenta,
-        ]
+    // 3. Recalcular estado de pedido_cliente si tenía uno vinculado
+    let estadoPedidoActualizado = null;
+    if (codPedido) {
+      estadoPedidoActualizado = await actualizarEstadoPedidoCliente(
+        connection,
+        codPedido
       );
     }
 
@@ -6304,15 +6597,19 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
     res.json({
       mensaje: "Venta anulada correctamente y stock reintegrado.",
       estado: "ANULADA",
+      estadoPedido: estadoPedidoActualizado,
     });
   } catch (error) {
     await connection.rollback();
     console.error("Error al anular venta:", error);
-    res.status(500).json({ mensaje: "Error al anular la venta.", error: error.message });
+    res
+      .status(500)
+      .json({ mensaje: "Error al anular la venta.", error: error.message });
   } finally {
     connection.release();
   }
 });
+
 
 
 // mandarina, inicia servidor

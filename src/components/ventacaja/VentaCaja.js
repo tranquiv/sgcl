@@ -1,43 +1,37 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import "./VentaCaja.css";
 
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
 function VentaCaja({
   clientes = [],
+  setClientes,
+  distritos = [],
   empleados = [],
   productos = [],
   setProductos,
+  pedidosCliente = [],
+  onRecargarPedidos,
   onVolver,
 }) {
-  // =====================================================
-  // ESTADOS DE CAJA Y MOVIMIENTOS
-  // =====================================================
-  const [cajas, setCajas] = useState([]);
-  const [movimientosCaja, setMovimientosCaja] = useState([]);
-  const [codigoCajaApertura, setCodigoCajaApertura] = useState("");
-  const [empleadoCajaApertura, setEmpleadoCajaApertura] = useState("");
-  const [saldoInicialInput, setSaldoInicialInput] = useState("");
-  const [saldoFinalCierreInput, setSaldoFinalCierreInput] = useState("");
-
-  // Movimiento manual opcional
-  const [mostrarMovManual, setMostrarMovManual] = useState(false);
-  const [codMovManual, setCodMovManual] = useState("");
-  const [tipoMovManual, setTipoMovManual] = useState("INGRESO");
-  const [descMovManual, setDescMovManual] = useState("");
-  const [montoMovManual, setMontoMovManual] = useState("");
-
   // =====================================================
   // ESTADOS DEL FORMULARIO DE VENTA Y COMPROBANTE
   // =====================================================
   const [ventas, setVentas] = useState([]);
+  const [pedidosLocales, setPedidosLocales] = useState(pedidosCliente);
+  const [clientesLocales, setClientesLocales] = useState(clientes);
   const [modo, setModo] = useState("consulta"); // "consulta" | "nuevo"
   const [indiceSeleccionado, setIndiceSeleccionado] = useState(-1);
   const [ventaParaImprimir, setVentaParaImprimir] = useState(null);
 
+  const [busquedaCliente, setBusquedaCliente] = useState("");
   const [codigo, setCodigo] = useState("");
+  const [pedidoClienteSeleccionado, setPedidoClienteSeleccionado] = useState("");
   const [cliente, setCliente] = useState("");
   const [empleado, setEmpleado] = useState("");
   const [tipoComprobante, setTipoComprobante] = useState("TICKET");
   const [numeroComprobante, setNumeroComprobante] = useState("");
+  const [formaPago, setFormaPago] = useState("EFECTIVO");
   const [estado, setEstado] = useState("COMPLETADA");
   const [totalVenta, setTotalVenta] = useState(0);
 
@@ -45,8 +39,44 @@ function VentaCaja({
   const [productoDetalle, setProductoDetalle] = useState("");
   const [cantidadDetalle, setCantidadDetalle] = useState("");
 
+  // ESTADOS MODAL NUEVO CLIENTE
+  const [modalClienteAbierto, setModalClienteAbierto] = useState(false);
+  const [guardandoCliente, setGuardandoCliente] = useState(false);
+  const [errorModalCliente, setErrorModalCliente] = useState("");
+  const [nuevoCliente, setNuevoCliente] = useState({
+    codigo: "",
+    nombre: "",
+    apellido: "",
+    fechaNacimiento: "1995-01-01",
+    fechaIngreso: new Date().toISOString().split("T")[0],
+    telefono: "",
+    correo: "",
+    direccion: "",
+    distrito: "",
+    estado: "Sí",
+  });
+
   const [errores, setErrores] = useState({});
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
+
+  useEffect(() => {
+    setClientesLocales(clientes);
+  }, [clientes]);
+
+  useEffect(() => {
+    setPedidosLocales(pedidosCliente);
+  }, [pedidosCliente]);
+
+  const listaClientes =
+    typeof setClientes === "function" ? clientes : clientesLocales;
+
+  const listaPedidosCliente =
+    pedidosCliente.length > 0 ? pedidosCliente : pedidosLocales;
+
+  const pedidosPendientes = listaPedidosCliente.filter((p) => {
+    const est = String(p.estado || "").toUpperCase();
+    return est === "REGISTRADO" || est === "PARCIAL";
+  });
 
   const mostrarMensaje = useCallback((texto, tipo = "exito") => {
     setMensajeSistema({ texto, tipo });
@@ -59,9 +89,12 @@ function VentaCaja({
   // REFERENCIAS Y CONTROL DE FOCO
   // =====================================================
   const codigoRef = useRef(null);
+  const pedidoClienteRef = useRef(null);
   const clienteRef = useRef(null);
   const empleadoRef = useRef(null);
+  const tipoComprobanteRef = useRef(null);
   const numComprobanteRef = useRef(null);
+  const formaPagoRef = useRef(null);
   const productoRef = useRef(null);
   const cantidadRef = useRef(null);
   const bloqueandoFocoRef = useRef(false);
@@ -76,10 +109,6 @@ function VentaCaja({
     })
   );
 
-  // Caja abierta actual (si existe)
-  const cajaAbierta =
-    cajas.find((c) => String(c.estado || "").toUpperCase() === "ABIERTA") || null;
-
   const enfocarSinChoque = (ref) => {
     bloqueandoFocoRef.current = true;
     setTimeout(() => {
@@ -93,177 +122,236 @@ function VentaCaja({
   // =====================================================
   // CARGA INICIAL DESDE EL SERVIDOR
   // =====================================================
+  const recargarPedidosInterno = useCallback(async () => {
+    if (typeof onRecargarPedidos === "function") {
+      await onRecargarPedidos();
+      return;
+    }
+    try {
+      const resPed = await fetch(`${API_URL}/api/pedidos-cliente`);
+      if (resPed.ok) {
+        setPedidosLocales(await resPed.json());
+      }
+    } catch (error) {
+      console.error("Error al recargar pedidos de cliente:", error);
+    }
+  }, [onRecargarPedidos]);
+
   const refrescarDatos = useCallback(async () => {
     try {
-      const [resCajas, resMovs, resVentas] = await Promise.all([
-        fetch("http://localhost:5000/api/caja"),
-        fetch("http://localhost:5000/api/movimientos-caja"),
-        fetch("http://localhost:5000/api/ventas"),
-      ]);
-
-      if (resCajas.ok) {
-        setCajas(await resCajas.json());
-      }
-      if (resMovs.ok) {
-        setMovimientosCaja(await resMovs.json());
-      }
+      const resVentas = await fetch(`${API_URL}/api/ventas`);
       if (resVentas.ok) {
         setVentas(await resVentas.json());
       }
 
       if (typeof setProductos === "function") {
-        const resProds = await fetch("http://localhost:5000/api/productos");
+        const resProds = await fetch(`${API_URL}/api/productos`);
         if (resProds.ok) {
           setProductos(await resProds.json());
         }
       }
+
+      await recargarPedidosInterno();
     } catch (error) {
-      console.error("Error al cargar datos de ventas y caja:", error);
+      console.error("Error al cargar datos de ventas:", error);
     }
-  }, [setProductos]);
+  }, [setProductos, recargarPedidosInterno]);
 
   useEffect(() => {
     refrescarDatos();
   }, [refrescarDatos]);
 
   // =====================================================
-  // OPERACIONES DE CAJA (ABRIR / CERRAR / MOVIMIENTO)
+  // VINCULAR PEDIDO DE CLIENTE A LA VENTA
   // =====================================================
-  const abrirCaja = async (e) => {
-    e.preventDefault();
-
-    if (cajaAbierta) {
-      mostrarMensaje(`Ya existe una caja abierta (${cajaAbierta.codigo}).`, "error");
-      return;
-    }
-
-    const cod = codigoCajaApertura.trim().toUpperCase();
-    const monto = Number(saldoInicialInput);
-
-    if (!cod || cod.length > 10) {
-      mostrarMensaje("Ingrese un código de caja válido (máx. 10 caracteres).", "error");
-      return;
-    }
-    if (!empleadoCajaApertura) {
-      mostrarMensaje("Seleccione un empleado responsable para abrir la caja.", "error");
-      return;
-    }
-    if (saldoInicialInput === "" || isNaN(monto) || monto < 0) {
-      mostrarMensaje("Ingrese un saldo inicial válido (0 o mayor).", "error");
-      return;
-    }
-
-    try {
-      const res = await fetch("http://localhost:5000/api/caja/abrir", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          codigo: cod,
-          empleado: empleadoCajaApertura,
-          saldoInicial: monto,
-        }),
-      });
-
-      const datos = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        mostrarMensaje(datos.mensaje || "No se pudo abrir la caja.", "error");
-        return;
-      }
-
-      setCodigoCajaApertura("");
-      setEmpleadoCajaApertura("");
-      setSaldoInicialInput("");
-      mostrarMensaje(`Caja ${cod} abierta correctamente.`, "exito");
-      await refrescarDatos();
-    } catch (error) {
-      console.error("Error al abrir caja:", error);
-      mostrarMensaje("Error de conexión al abrir la caja.", "error");
-    }
+  const recalcularTotal = (lista) => {
+    const suma = lista.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+    setTotalVenta(Number(suma.toFixed(2)));
   };
 
-  const cerrarCaja = async () => {
-    if (!cajaAbierta) {
-      mostrarMensaje("No hay ninguna caja abierta para cerrar.", "error");
+  const manejarSeleccionPedidoCliente = (codPedidoElegido) => {
+    setPedidoClienteSeleccionado(codPedidoElegido);
+    setErrores((prev) => ({ ...prev, cliente: "", empleado: "" }));
+
+    if (!codPedidoElegido) {
+      setDetalles([]);
+      recalcularTotal([]);
       return;
     }
 
-    const bodyPayload = {};
-    if (saldoFinalCierreInput !== "") {
-      const montoCierre = Number(saldoFinalCierreInput);
-      if (isNaN(montoCierre) || montoCierre < 0) {
-        mostrarMensaje("El saldo final de cierre debe ser un número mayor o igual a 0.", "error");
-        return;
-      }
-      bodyPayload.saldoFinal = montoCierre;
+    const ped = listaPedidosCliente.find(
+      (p) => String(p.codigo || "").toUpperCase() === String(codPedidoElegido).toUpperCase()
+    );
+    if (!ped) return;
+
+    if (ped.cliente) {
+      setCliente(ped.cliente);
+      setBusquedaCliente("");
+    }
+    if (ped.empleado) {
+      setEmpleado(ped.empleado);
     }
 
-    try {
-      const res = await fetch(
-        `http://localhost:5000/api/caja/${encodeURIComponent(cajaAbierta.codigo)}/cerrar`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
-        }
+    const itemsPedido = Array.isArray(ped.detalles) ? ped.detalles : [];
+    const detallesCargados = [];
+    let huboAjusteStock = false;
+
+    for (let i = 0; i < itemsPedido.length; i++) {
+      const item = itemsPedido[i];
+      const prodObj = productos.find(
+        (p) => String(p.codigo) === String(item.producto)
+      );
+      const stockDisp = Number(prodObj?.stock ?? 0);
+      const cantSolicitada = Number(item.cantidad || 0);
+
+      if (!prodObj || prodObj.estado === "No" || stockDisp <= 0) {
+        huboAjusteStock = true;
+        continue;
+      }
+
+      const cantTomada = Math.min(cantSolicitada, stockDisp);
+      if (cantTomada < cantSolicitada) {
+        huboAjusteStock = true;
+      }
+
+      const precioUnit = Number(
+        prodObj.precio ?? prodObj.precioVenta ?? item.precioUnitario ?? 0
       );
 
-      const datos = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        mostrarMensaje(datos.mensaje || "No se pudo cerrar la caja.", "error");
-        return;
-      }
+      detallesCargados.push({
+        idDetalle: `${ped.codigo}-${item.producto}-${i}`,
+        producto: prodObj.codigo,
+        nombreProducto: prodObj.nombre || item.nombreProducto || prodObj.codigo,
+        cantidad: cantTomada,
+        precioUnitario: precioUnit,
+        subtotal: Number((cantTomada * precioUnit).toFixed(2)),
+      });
+    }
 
-      setSaldoFinalCierreInput("");
-      mostrarMensaje(`Caja ${cajaAbierta.codigo} cerrada correctamente.`, "exito");
-      await refrescarDatos();
-    } catch (error) {
-      console.error("Error al cerrar caja:", error);
-      mostrarMensaje("Error de conexión al cerrar la caja.", "error");
+    setDetalles(detallesCargados);
+    recalcularTotal(detallesCargados);
+
+    if (huboAjusteStock) {
+      mostrarMensaje(
+        `Pedido ${ped.codigo} cargado: algunas cantidades se ajustaron al stock disponible.`,
+        "error"
+      );
+    } else if (detallesCargados.length > 0) {
+      mostrarMensaje(
+        `Pedido ${ped.codigo} vinculado con ${detallesCargados.length} producto(s).`,
+        "exito"
+      );
     }
   };
 
-  const registrarMovimientoManual = async (e) => {
+  // =====================================================
+  // BÚSQUEDA DE CLIENTES POR NOMBRE O CI / CÓDIGO
+  // =====================================================
+  const clientesFiltrados = listaClientes.filter((c) => {
+    if (!busquedaCliente.trim()) return true;
+    const termino = busquedaCliente.trim().toLowerCase();
+    const codigoCli = String(c.codigo || "").toLowerCase();
+    const nombreCli = `${c.nombre || ""} ${c.apellido || ""}`.toLowerCase();
+    const rucCli = String(c.ruc || "").toLowerCase();
+    return (
+      codigoCli.includes(termino) ||
+      nombreCli.includes(termino) ||
+      rucCli.includes(termino)
+    );
+  });
+
+  // =====================================================
+  // MODAL NUEVO CLIENTE RÁPIDO
+  // =====================================================
+  const abrirModalNuevoCliente = () => {
+    const distritoPorDefecto =
+      distritos.length > 0 ? distritos[0].codigo ?? distritos[0].id_distrito ?? "" : "";
+    setErrorModalCliente("");
+    setNuevoCliente({
+      codigo: "",
+      nombre: "",
+      apellido: "",
+      fechaNacimiento: "1995-01-01",
+      fechaIngreso: new Date().toISOString().split("T")[0],
+      telefono: "",
+      correo: "",
+      direccion: "",
+      distrito: distritoPorDefecto,
+      estado: "Sí",
+    });
+    setModalClienteAbierto(true);
+  };
+
+  const cerrarModalCliente = () => {
+    if (guardandoCliente) return;
+    setModalClienteAbierto(false);
+    setErrorModalCliente("");
+  };
+
+  const handleCambioNuevoCliente = (campo, valor) => {
+    setNuevoCliente((prev) => ({ ...prev, [campo]: valor }));
+    if (errorModalCliente) setErrorModalCliente("");
+  };
+
+  const guardarNuevoClienteRapido = async (e) => {
     e.preventDefault();
 
-    if (!cajaAbierta) {
-      mostrarMensaje("Debe haber una caja ABIERTA para registrar movimientos.", "error");
+    const payloadCliente = {
+      codigo: nuevoCliente.codigo.trim(),
+      nombre: nuevoCliente.nombre.trim(),
+      apellido: nuevoCliente.apellido.trim() || "-",
+      fechaNacimiento: nuevoCliente.fechaNacimiento || "1995-01-01",
+      fechaIngreso:
+        nuevoCliente.fechaIngreso || new Date().toISOString().split("T")[0],
+      telefono: nuevoCliente.telefono.trim() || "000000",
+      correo: nuevoCliente.correo.trim() || "sin-correo@ciclo.local",
+      direccion: nuevoCliente.direccion.trim() || "Potrero Guazú",
+      distrito: nuevoCliente.distrito || "DST001",
+      estado: nuevoCliente.estado || "Sí",
+    };
+
+    if (!payloadCliente.codigo) {
+      setErrorModalCliente("Ingrese la Cédula / RUC / Código del cliente.");
       return;
     }
-
-    const montoNum = Number(montoMovManual);
-    if (!codMovManual.trim() || !descMovManual.trim() || isNaN(montoNum) || montoNum <= 0) {
-      mostrarMensaje("Complete código, descripción y monto mayor a 0.", "error");
+    if (!payloadCliente.nombre) {
+      setErrorModalCliente("Ingrese el nombre del cliente.");
       return;
     }
 
     try {
-      const res = await fetch("http://localhost:5000/api/movimientos-caja", {
+      setGuardandoCliente(true);
+      const res = await fetch(`${API_URL}/api/clientes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          codigo: codMovManual.trim().toUpperCase(),
-          caja: cajaAbierta.codigo,
-          tipoMovimiento: tipoMovManual,
-          descripcion: descMovManual.trim(),
-          monto: montoNum,
-        }),
+        body: JSON.stringify(payloadCliente),
       });
 
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        mostrarMensaje(datos.mensaje || "No se pudo registrar el movimiento.", "error");
+        setErrorModalCliente(datos.mensaje || "No se pudo registrar el cliente.");
         return;
       }
 
-      setCodMovManual("");
-      setDescMovManual("");
-      setMontoMovManual("");
-      setMostrarMovManual(false);
-      mostrarMensaje("Movimiento de caja registrado correctamente.", "exito");
-      await refrescarDatos();
+      const cliCreado = datos.cliente || payloadCliente;
+      if (typeof setClientes === "function") {
+        setClientes((prev) => [...prev, cliCreado]);
+      } else {
+        setClientesLocales((prev) => [...prev, cliCreado]);
+      }
+
+      setCliente(cliCreado.codigo);
+      setBusquedaCliente("");
+      setErrores((prev) => ({ ...prev, cliente: "" }));
+      setModalClienteAbierto(false);
+      mostrarMensaje(
+        `Cliente "${cliCreado.nombre} ${cliCreado.apellido || ""}" registrado y seleccionado.`
+      );
     } catch (error) {
-      console.error("Error al registrar movimiento:", error);
-      mostrarMensaje("Error de conexión al registrar movimiento.", "error");
+      console.error("Error al registrar cliente rápido:", error);
+      setErrorModalCliente("Error de conexión con el servidor.");
+    } finally {
+      setGuardandoCliente(false);
     }
   };
 
@@ -279,7 +367,10 @@ function VentaCaja({
   };
 
   const manejarCodigo = (e) => {
-    const valor = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+    const valor = e.target.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10);
     setCodigo(valor);
     setErrores((prev) => ({ ...prev, codigo: "" }));
   };
@@ -351,6 +442,23 @@ function VentaCaja({
     return true;
   };
 
+  const validarFormaPagoParaMover = () => {
+    if (!formularioActivo) return true;
+    if (!validarComprobanteParaMover()) return false;
+
+    if (!formaPago) {
+      setErrores((prev) => ({
+        ...prev,
+        formaPago: "Debe seleccionar una forma de pago.",
+      }));
+      enfocarSinChoque(formaPagoRef);
+      return false;
+    }
+
+    setErrores((prev) => ({ ...prev, formaPago: "" }));
+    return true;
+  };
+
   const prevenirDesenfoque = (e) => {
     if (!formularioActivo || bloqueandoFocoRef.current) return;
     if (e.target.closest("button, input, select, textarea")) return;
@@ -360,6 +468,7 @@ function VentaCaja({
     else if (activo === clienteRef.current) validarClienteParaMover();
     else if (activo === empleadoRef.current) validarEmpleadoParaMover();
     else if (activo === numComprobanteRef.current) validarComprobanteParaMover();
+    else if (activo === formaPagoRef.current) validarFormaPagoParaMover();
   };
 
   const manejarIntentoCambio = (e, validadorPrevio) => {
@@ -383,11 +492,6 @@ function VentaCaja({
         setTimeout(() => siguienteRef?.current?.focus(), 0);
       }
     }
-  };
-
-  const recalcularTotal = (lista) => {
-    const suma = lista.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
-    setTotalVenta(Number(suma.toFixed(2)));
   };
 
   const agregarDetalle = () => {
@@ -475,10 +579,13 @@ function VentaCaja({
   // =====================================================
   const limpiarFormulario = () => {
     setCodigo("");
+    setPedidoClienteSeleccionado("");
     setCliente("");
-    setEmpleado(cajaAbierta?.empleado || "");
+    setBusquedaCliente("");
+    setEmpleado("");
     setTipoComprobante("TICKET");
     setNumeroComprobante("");
+    setFormaPago("EFECTIVO");
     setEstado("COMPLETADA");
     setTotalVenta(0);
     setDetalles([]);
@@ -489,14 +596,9 @@ function VentaCaja({
   };
 
   const nuevaVenta = () => {
-    if (!cajaAbierta) {
-      mostrarMensaje("Debe abrir una caja antes de registrar una nueva venta.", "error");
-      return;
-    }
-
     limpiarFormulario();
-    setEmpleado(cajaAbierta.empleado || "");
     setModo("nuevo");
+    recargarPedidosInterno();
 
     setTimeout(() => {
       codigoRef.current?.focus();
@@ -512,10 +614,12 @@ function VentaCaja({
 
     const v = ventas[indice];
     setCodigo(v.codigo || "");
+    setPedidoClienteSeleccionado(v.pedidoCliente || "");
     setCliente(v.cliente || "");
     setEmpleado(v.empleado || "");
     setTipoComprobante(v.tipoComprobante || "TICKET");
     setNumeroComprobante(v.numeroComprobante || "");
+    setFormaPago(v.formaPago || "EFECTIVO");
     setEstado(v.estado || "COMPLETADA");
     setTotalVenta(Number(v.totalVenta || 0));
     setDetalles(v.detalles || []);
@@ -539,15 +643,11 @@ function VentaCaja({
   const guardarVenta = async (e) => {
     if (e) e.preventDefault();
 
-    if (!cajaAbierta) {
-      mostrarMensaje("No hay una caja ABIERTA para registrar la venta.", "error");
-      return;
-    }
-
     if (!validarCodigoParaMover()) return;
     if (!validarClienteParaMover()) return;
     if (!validarEmpleadoParaMover()) return;
     if (!validarComprobanteParaMover()) return;
+    if (!validarFormaPagoParaMover()) return;
 
     if (detalles.length === 0) {
       mostrarMensaje("Debe agregar al menos un producto a la venta.", "error");
@@ -559,9 +659,10 @@ function VentaCaja({
       codigo: codigo.trim().toUpperCase(),
       cliente,
       empleado,
-      caja: cajaAbierta.codigo,
+      pedidoCliente: pedidoClienteSeleccionado || null,
       tipoComprobante,
       numeroComprobante: numeroComprobante.trim().toUpperCase(),
+      formaPago,
       detalles: detalles.map((d) => ({
         producto: d.producto,
         cantidad: Number(d.cantidad),
@@ -570,7 +671,7 @@ function VentaCaja({
     };
 
     try {
-      const res = await fetch("http://localhost:5000/api/ventas", {
+      const res = await fetch(`${API_URL}/api/ventas`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -582,8 +683,13 @@ function VentaCaja({
         return;
       }
 
+      const avisoEstadoPedido = datos.estadoPedido
+        ? ` · Pedido ${payload.pedidoCliente}: ${datos.estadoPedido}`
+        : "";
+
       mostrarMensaje(
-        datos.mensaje || "Venta registrada, comprobante emitido y caja actualizada.",
+        (datos.mensaje || "Venta registrada y comprobante emitido correctamente.") +
+          avisoEstadoPedido,
         "exito"
       );
       limpiarFormulario();
@@ -609,7 +715,7 @@ function VentaCaja({
 
     try {
       const res = await fetch(
-        `http://localhost:5000/api/ventas/${encodeURIComponent(ventaActual.codigo)}/anular`,
+        `${API_URL}/api/ventas/${encodeURIComponent(ventaActual.codigo)}/anular`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -647,7 +753,7 @@ function VentaCaja({
     setVentaParaImprimir(ventaObj);
     setTimeout(() => {
       window.print();
-    }, 120);
+    }, 140);
   };
 
   const imprimir = () => {
@@ -678,6 +784,29 @@ function VentaCaja({
       maximumFractionDigits: 2,
     });
 
+  const obtenerDatosClienteFactura = (v) => {
+    const encontrado = listaClientes.find(
+      (c) => String(c.codigo) === String(v?.cliente || "")
+    );
+    const nombreCompleto =
+      v?.nombreCliente ||
+      (encontrado
+        ? `${encontrado.nombre || ""} ${encontrado.apellido || ""}`.trim()
+        : v?.cliente || "-");
+
+    return {
+      nombreRazon: nombreCompleto,
+      ruc: v?.rucCliente || encontrado?.codigo || v?.cliente || "-",
+      direccion: v?.direccionCliente || encontrado?.direccion || "-",
+    };
+  };
+
+  const esFacturaImpresion =
+    String(ventaParaImprimir?.tipoComprobante || "").toUpperCase() === "FACTURA";
+
+  const totalFacturaNum = Number(ventaParaImprimir?.totalVenta || 0);
+  const iva10Factura = Math.round(totalFacturaNum / 11);
+
   return (
     <div className="venta-caja-container" onMouseDown={prevenirDesenfoque}>
       {/* ENCABEZADO */}
@@ -688,7 +817,7 @@ function VentaCaja({
         </div>
         <div>
           <strong>MÓDULO</strong>
-          <p>Ventas y Caja</p>
+          <p>Ventas y Comprobantes</p>
         </div>
         <div>
           <strong>FECHA</strong>
@@ -698,176 +827,6 @@ function VentaCaja({
           <strong>HORA</strong>
           <p>{hora}</p>
         </div>
-      </div>
-
-      {/* PANEL DE CONTROL DE CAJA */}
-      <div className="caja-panel">
-        <div className="caja-cabecera">
-          <div>
-            <h3>Control de Caja</h3>
-            <p className="caja-subtitulo">
-              {cajaAbierta
-                ? `Caja activa: ${cajaAbierta.codigo} · Apertura: ${cajaAbierta.fechaApertura}`
-                : "No hay ninguna caja abierta actualmente. Abra una caja para operar ventas."}
-            </p>
-          </div>
-          <span className={`estado-caja ${cajaAbierta ? "abierta" : "cerrada"}`}>
-            {cajaAbierta ? "ABIERTA" : "CERRADA"}
-          </span>
-        </div>
-
-        <div className="caja-resumen-grid">
-          <div className="caja-kpi">
-            <span>Saldo Inicial</span>
-            <strong>{formatoGs(cajaAbierta?.saldoInicial)} Gs.</strong>
-          </div>
-          <div className="caja-kpi ingreso">
-            <span>Total Ingresos</span>
-            <strong>+{formatoGs(cajaAbierta?.totalIngresos)} Gs.</strong>
-          </div>
-          <div className="caja-kpi egreso">
-            <span>Total Egresos</span>
-            <strong>-{formatoGs(cajaAbierta?.totalEgresos)} Gs.</strong>
-          </div>
-          <div className="caja-kpi destacado">
-            <span>Saldo Calculado</span>
-            <strong>{formatoGs(cajaAbierta?.saldoCalculado)} Gs.</strong>
-          </div>
-        </div>
-
-        {!cajaAbierta ? (
-          <form className="caja-acciones-form" onSubmit={abrirCaja}>
-            <div className="form-group">
-              <label htmlFor="cod-caja-abrir">Código de Caja</label>
-              <input
-                id="cod-caja-abrir"
-                type="text"
-                maxLength={10}
-                placeholder="Ej: CAJ001"
-                value={codigoCajaApertura}
-                onChange={(e) =>
-                  setCodigoCajaApertura(
-                    e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
-                  )
-                }
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="emp-caja-abrir">Cajero / Responsable</label>
-              <select
-                id="emp-caja-abrir"
-                value={empleadoCajaApertura}
-                onChange={(e) => setEmpleadoCajaApertura(e.target.value)}
-              >
-                <option value="">Seleccione empleado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.codigo} value={emp.codigo}>
-                    {emp.codigo} - {emp.nombre} {emp.apellido || ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="saldo-inicial-caja">Saldo Inicial (Gs.)</label>
-              <input
-                id="saldo-inicial-caja"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Ej: 100000"
-                value={saldoInicialInput}
-                onChange={(e) => setSaldoInicialInput(e.target.value)}
-              />
-            </div>
-
-            <button type="submit" className="btn-caja-abrir">
-              <span className="material-symbols-outlined">lock_open</span> Abrir Caja
-            </button>
-          </form>
-        ) : (
-          <div className="caja-cerrar-barra">
-            <div className="form-group">
-              <label htmlFor="saldo-final-cierre">
-                Monto Contado al Cierre (Opcional, por defecto: {formatoGs(cajaAbierta.saldoCalculado)} Gs.)
-              </label>
-              <input
-                id="saldo-final-cierre"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder={String(cajaAbierta.saldoCalculado ?? 0)}
-                value={saldoFinalCierreInput}
-                onChange={(e) => setSaldoFinalCierreInput(e.target.value)}
-              />
-            </div>
-
-            <button
-              type="button"
-              className="btn-secundario"
-              onClick={() => setMostrarMovManual((prev) => !prev)}
-            >
-              <span className="material-symbols-outlined">swap_horiz</span>{" "}
-              {mostrarMovManual ? "Ocultar Movimiento" : "Ingreso / Egreso Manual"}
-            </button>
-
-            <button type="button" className="btn-caja-cerrar" onClick={cerrarCaja}>
-              <span className="material-symbols-outlined">lock</span> Cerrar Caja
-            </button>
-          </div>
-        )}
-
-        {cajaAbierta && mostrarMovManual && (
-          <form className="mov-manual-form" onSubmit={registrarMovimientoManual}>
-            <div className="form-group">
-              <label>Cód. Mov.</label>
-              <input
-                type="text"
-                maxLength={15}
-                placeholder="Ej: MOV001"
-                value={codMovManual}
-                onChange={(e) =>
-                  setCodMovManual(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
-                }
-              />
-            </div>
-            <div className="form-group">
-              <label>Tipo</label>
-              <select
-                value={tipoMovManual}
-                onChange={(e) => setTipoMovManual(e.target.value)}
-              >
-                <option value="INGRESO">INGRESO</option>
-                <option value="EGRESO">EGRESO</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Descripción</label>
-              <input
-                type="text"
-                maxLength={150}
-                placeholder="Ej: Pago de servicio / Refuerzo"
-                value={descMovManual}
-                onChange={(e) => setDescMovManual(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Monto (Gs.)</label>
-              <input
-                type="number"
-                min="1"
-                step="0.01"
-                placeholder="Ej: 25000"
-                value={montoMovManual}
-                onChange={(e) => setMontoMovManual(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="btn-caja-abrir">
-              <span className="material-symbols-outlined">check</span> Registrar
-            </button>
-          </form>
-        )}
       </div>
 
       {/* FORMULARIO DE VENTA Y COMPROBANTE */}
@@ -898,7 +857,9 @@ function VentaCaja({
                 placeholder="Ej: VTA0000001"
                 onChange={manejarCodigo}
                 onBlur={validarCodigoParaMover}
-                onKeyDown={(e) => manejarTecla(e, validarCodigoParaMover, clienteRef)}
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarCodigoParaMover, pedidoClienteRef)
+                }
                 className={errores.codigo ? "campo-error" : ""}
               />
               {formularioActivo && errores.codigo && (
@@ -907,9 +868,68 @@ function VentaCaja({
               {formularioActivo && <small className="contador">{codigo.length}/10</small>}
             </div>
 
-            {/* CLIENTE */}
+            {/* PEDIDO DE CLIENTE ASOCIADO (OPCIONAL) */}
             <div className="form-group">
-              <label htmlFor="cliente-venta">Cliente</label>
+              <label htmlFor="pedido-cliente-venta">Pedido de Cliente (Opcional)</label>
+              <select
+                id="pedido-cliente-venta"
+                ref={pedidoClienteRef}
+                value={pedidoClienteSeleccionado}
+                disabled={!formularioActivo}
+                onChange={(e) => manejarSeleccionPedidoCliente(e.target.value)}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarCodigoParaMover)}
+                onKeyDown={(e) => manejarTecla(e, () => true, clienteRef)}
+              >
+                <option value="">Venta directa (sin pedido previo)</option>
+                {pedidosPendientes.map((p) => (
+                  <option key={p.codigo} value={p.codigo}>
+                    {p.codigo} - {p.nombreCliente || p.cliente} [{p.estado}]
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* CLIENTE CON BUSCADOR POR NOMBRE O CI + ATAJO NUEVO CLIENTE */}
+            <div className="form-group cliente-campo-avanzado">
+              <div className="cliente-label-fila">
+                <label htmlFor="cliente-venta">Cliente</label>
+                {formularioActivo && (
+                  <button
+                    type="button"
+                    className="btn-nuevo-cliente-mini"
+                    onClick={abrirModalNuevoCliente}
+                  >
+                    <span className="material-symbols-outlined">person_add</span>
+                    <span>Nuevo Cliente</span>
+                  </button>
+                )}
+              </div>
+
+              {formularioActivo && (
+                <input
+                  type="text"
+                  className="cliente-buscador-input"
+                  placeholder="Buscar cliente por nombre o CI / código..."
+                  value={busquedaCliente}
+                  onChange={(e) => {
+                    const texto = e.target.value;
+                    setBusquedaCliente(texto);
+                    if (texto.trim()) {
+                      const t = texto.trim().toLowerCase();
+                      const coincidencia = listaClientes.filter((c) => {
+                        const cod = String(c.codigo || "").toLowerCase();
+                        const nom = `${c.nombre || ""} ${c.apellido || ""}`.toLowerCase();
+                        return cod.includes(t) || nom.includes(t);
+                      });
+                      if (coincidencia.length === 1) {
+                        setCliente(coincidencia[0].codigo);
+                        setErrores((prev) => ({ ...prev, cliente: "" }));
+                      }
+                    }
+                  }}
+                />
+              )}
+
               <select
                 id="cliente-venta"
                 ref={clienteRef}
@@ -924,8 +944,12 @@ function VentaCaja({
                 onKeyDown={(e) => manejarTecla(e, validarClienteParaMover, empleadoRef)}
                 className={errores.cliente ? "campo-error" : ""}
               >
-                <option value="">Seleccione un cliente</option>
-                {clientes.map((c) => (
+                <option value="">
+                  {clientesFiltrados.length === 0
+                    ? "Sin coincidencias de cliente"
+                    : "Seleccione un cliente"}
+                </option>
+                {clientesFiltrados.map((c) => (
                   <option key={c.codigo} value={c.codigo}>
                     {c.codigo} - {c.nombre} {c.apellido || ""}
                   </option>
@@ -938,7 +962,7 @@ function VentaCaja({
 
             {/* EMPLEADO */}
             <div className="form-group">
-              <label htmlFor="empleado-venta">Empleado / Cajero</label>
+              <label htmlFor="empleado-venta">Empleado / Vendedor</label>
               <select
                 id="empleado-venta"
                 ref={empleadoRef}
@@ -950,7 +974,9 @@ function VentaCaja({
                 }}
                 onBlur={validarEmpleadoParaMover}
                 onMouseDown={(e) => manejarIntentoCambio(e, validarClienteParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarEmpleadoParaMover, numComprobanteRef)}
+                onKeyDown={(e) =>
+                  manejarTecla(e, validarEmpleadoParaMover, tipoComprobanteRef)
+                }
                 className={errores.empleado ? "campo-error" : ""}
               >
                 <option value="">Seleccione un empleado</option>
@@ -970,10 +996,12 @@ function VentaCaja({
               <label htmlFor="tipo-comprobante">Tipo de Comprobante</label>
               <select
                 id="tipo-comprobante"
+                ref={tipoComprobanteRef}
                 value={tipoComprobante}
                 disabled={!formularioActivo}
                 onChange={(e) => setTipoComprobante(e.target.value)}
                 onMouseDown={(e) => manejarIntentoCambio(e, validarEmpleadoParaMover)}
+                onKeyDown={(e) => manejarTecla(e, () => true, numComprobanteRef)}
               >
                 <option value="TICKET">TICKET</option>
                 <option value="FACTURA">FACTURA</option>
@@ -990,18 +1018,43 @@ function VentaCaja({
                 maxLength={50}
                 value={numeroComprobante}
                 disabled={!formularioActivo}
-                placeholder="Ej: 001-001-0000123"
+                placeholder="Ej: 001-001-0000251"
                 onChange={(e) => {
                   setNumeroComprobante(e.target.value.toUpperCase());
                   setErrores((prev) => ({ ...prev, numeroComprobante: "" }));
                 }}
                 onBlur={validarComprobanteParaMover}
                 onMouseDown={(e) => manejarIntentoCambio(e, validarEmpleadoParaMover)}
-                onKeyDown={(e) => manejarTecla(e, validarComprobanteParaMover, productoRef)}
+                onKeyDown={(e) => manejarTecla(e, validarComprobanteParaMover, formaPagoRef)}
                 className={errores.numeroComprobante ? "campo-error" : ""}
               />
               {formularioActivo && errores.numeroComprobante && (
                 <small className="error">⚠ {errores.numeroComprobante}</small>
+              )}
+            </div>
+
+            {/* FORMA DE PAGO */}
+            <div className="form-group">
+              <label htmlFor="forma-pago">Forma de Pago</label>
+              <select
+                id="forma-pago"
+                ref={formaPagoRef}
+                value={formaPago}
+                disabled={!formularioActivo}
+                onChange={(e) => {
+                  setFormaPago(e.target.value);
+                  setErrores((prev) => ({ ...prev, formaPago: "" }));
+                }}
+                onBlur={validarFormaPagoParaMover}
+                onMouseDown={(e) => manejarIntentoCambio(e, validarComprobanteParaMover)}
+                onKeyDown={(e) => manejarTecla(e, validarFormaPagoParaMover, productoRef)}
+                className={errores.formaPago ? "campo-error" : ""}
+              >
+                <option value="EFECTIVO">EFECTIVO</option>
+                <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+              </select>
+              {formularioActivo && errores.formaPago && (
+                <small className="error">⚠ {errores.formaPago}</small>
               )}
             </div>
 
@@ -1028,7 +1081,7 @@ function VentaCaja({
                     setProductoDetalle(e.target.value);
                     setErrores((prev) => ({ ...prev, producto: "" }));
                   }}
-                  onMouseDown={(e) => manejarIntentoCambio(e, validarComprobanteParaMover)}
+                  onMouseDown={(e) => manejarIntentoCambio(e, validarFormaPagoParaMover)}
                   onKeyDown={(e) => manejarTecla(e, () => true, cantidadRef)}
                   className={errores.producto ? "campo-error" : ""}
                 >
@@ -1169,11 +1222,7 @@ function VentaCaja({
 
       {/* OPERACIONES */}
       <div className="botones-operacion">
-        <button
-          type="button"
-          onClick={nuevaVenta}
-          disabled={formularioActivo || !cajaAbierta}
-        >
+        <button type="button" onClick={nuevaVenta} disabled={formularioActivo}>
           <span className="material-symbols-outlined">point_of_sale</span> Nueva Venta
         </button>
         <button type="button" onClick={guardarVenta} disabled={!formularioActivo}>
@@ -1216,7 +1265,9 @@ function VentaCaja({
                   <th>Código</th>
                   <th>Fecha</th>
                   <th>Cliente</th>
+                  <th>Pedido</th>
                   <th>Comprobante</th>
+                  <th>Pago</th>
                   <th>Total (Gs.)</th>
                   <th>Estado</th>
                   <th>Imprimir</th>
@@ -1233,11 +1284,13 @@ function VentaCaja({
                     <td>{v.codigo}</td>
                     <td>{v.fechaVenta || "-"}</td>
                     <td>{v.nombreCliente || v.cliente}</td>
+                    <td>{v.pedidoCliente || "-"}</td>
                     <td>
                       {v.tipoComprobante
                         ? `${v.tipoComprobante} ${v.numeroComprobante || ""}`
                         : "-"}
                     </td>
+                    <td>{v.formaPago || "EFECTIVO"}</td>
                     <td>{formatoGs(v.totalVenta)}</td>
                     <td>
                       <span className={`estado-venta ${String(v.estado || "").toLowerCase()}`}>
@@ -1261,125 +1314,380 @@ function VentaCaja({
           </div>
         )}
 
-        {/* VISTA PREVIA / TICKET DE PAPEL PARA IMPRESIÓN */}
-        {ventaParaImprimir && (
-          <div className="ticket-impresion-wrapper">
-            <div className="ticket-acciones-no-print">
-              <button
-                type="button"
-                className="btn-caja-abrir"
-                onClick={() => window.print()}
-              >
-                <span className="material-symbols-outlined">print</span> Imprimir Ticket
-              </button>
-              <button
-                type="button"
-                className="btn-secundario"
-                onClick={() => setVentaParaImprimir(null)}
-              >
-                Cerrar
-              </button>
-            </div>
+        {/* VISTA PREVIA / COMPROBANTE PARA IMPRESIÓN (TICKET O FACTURA) */}
+        {ventaParaImprimir && (() => {
+          const datosCli = obtenerDatosClienteFactura(ventaParaImprimir);
 
-            <div className="ticket-papel">
-              <div className="ticket-cabecera-centrada">
-                <div className="ticket-negocio">SGCL · LIBRERÍA CICLO</div>
-                <div className="ticket-sucursal">Potrero Guazú - Caazapá</div>
-                <div className="ticket-cliente-linea">
-                  Cliente: {ventaParaImprimir.nombreCliente || ventaParaImprimir.cliente}
+          if (esFacturaImpresion) {
+            return (
+              <div className="comprobante-impresion-wrapper">
+                <div className="ticket-acciones-no-print">
+                  <button
+                    type="button"
+                    className="btn-caja-abrir"
+                    onClick={() => window.print()}
+                  >
+                    <span className="material-symbols-outlined">print</span> Imprimir Factura
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secundario"
+                    onClick={() => setVentaParaImprimir(null)}
+                  >
+                    Cerrar
+                  </button>
+                </div>
+
+                <div className="factura-hoja">
+                  <div className="factura-top-grid">
+                    <div className="factura-emisor">
+                      <div className="factura-marca">Librería Ciclo</div>
+                      <div className="factura-de">
+                        De: <strong>Francisco Isoler Ocampos López</strong>
+                      </div>
+                      <div className="factura-rubros">
+                        Comercio al por menor de libros, periódicos y artículos de papelería ·
+                        Calzados, prendas de vestir y mercaderías · Servicios de impresión.
+                      </div>
+                      <div className="factura-contacto">
+                        Tel.: (021) 228 921 · Cía. Potrero Guazu - Caazapá - Paraguay
+                      </div>
+                    </div>
+
+                    <div className="factura-timbrado-box">
+                      <div><strong>R.U.C.:</strong> 1.767.457 - 3</div>
+                      <div><strong>TIMBRADO N°:</strong> 18961024</div>
+                      <div className="factura-titulo-doc">FACTURA</div>
+                      <div className="factura-vigencia">
+                        Vigencia: 02/07/2026 al 31/07/2027
+                      </div>
+                      <div className="factura-nro-doc">
+                        {ventaParaImprimir.numeroComprobante || "001-001-0000251"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="factura-cliente-box">
+                    <div className="factura-cliente-row">
+                      <div>
+                        <strong>Fecha de Emisión:</strong>{" "}
+                        {ventaParaImprimir.fechaVenta || fecha}
+                      </div>
+                      <div>
+                        <strong>Condición / Pago:</strong> Contado (
+                        {ventaParaImprimir.formaPago || "EFECTIVO"})
+                      </div>
+                    </div>
+                    <div className="factura-cliente-row">
+                      <div>
+                        <strong>Nombre o Razón Social:</strong> {datosCli.nombreRazon}
+                      </div>
+                      <div>
+                        <strong>R.U.C. / Cédula:</strong> {datosCli.ruc}
+                      </div>
+                    </div>
+                    <div className="factura-cliente-row">
+                      <div>
+                        <strong>Dirección:</strong> {datosCli.direccion}
+                      </div>
+                      <div>
+                        <strong>Venta N°:</strong> {ventaParaImprimir.codigo} ·{" "}
+                        <strong>Estado:</strong> {ventaParaImprimir.estado}
+                      </div>
+                    </div>
+                  </div>
+
+                  <table className="factura-tabla">
+                    <thead>
+                      <tr>
+                        <th className="col-cant">Cant.</th>
+                        <th className="col-desc">Descripción</th>
+                        <th className="col-precio">Precio Unitario</th>
+                        <th className="col-iva">EXENTAS</th>
+                        <th className="col-iva">IVA 5%</th>
+                        <th className="col-iva">IVA 10%</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(ventaParaImprimir.detalles || []).map((item, i) => (
+                        <tr key={item.idDetalle || i}>
+                          <td className="col-cant">{item.cantidad}</td>
+                          <td className="col-desc">
+                            {item.nombreProducto || item.producto}
+                          </td>
+                          <td className="col-precio">
+                            {formatoGs(item.precioUnitario)}
+                          </td>
+                          <td className="col-iva">0</td>
+                          <td className="col-iva">0</td>
+                          <td className="col-iva">{formatoGs(item.subtotal)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <div className="factura-totales-box">
+                    <div className="factura-subtotales-linea">
+                      <span>SUB-TOTALES:</span>
+                      <span>0</span>
+                      <span>0</span>
+                      <strong>{formatoGs(totalFacturaNum)}</strong>
+                    </div>
+
+                    <div className="factura-total-pagar">
+                      <span>TOTAL A PAGAR Gs.:</span>
+                      <strong>{formatoGs(totalFacturaNum)} Gs.</strong>
+                    </div>
+
+                    <div className="factura-iva-pie">
+                      <span>LIQUIDACIÓN DEL IVA: (5%) 0</span>
+                      <span>(10%) {formatoGs(iva10Factura)}</span>
+                      <strong>TOTAL IVA: {formatoGs(iva10Factura)} Gs.</strong>
+                    </div>
+                  </div>
+
+                  <div className="factura-pie-legal">
+                    Atendido por:{" "}
+                    {ventaParaImprimir.nombreEmpleado || ventaParaImprimir.empleado} ·
+                    Imprenta Pyxel - Caazapá - Paraguay
+                  </div>
                 </div>
               </div>
+            );
+          }
 
-              <div className="ticket-fila-doble ticket-espaciado-top">
-                <span>
-                  {ventaParaImprimir.tipoComprobante || "Ticket"} N°{" "}
-                  {ventaParaImprimir.numeroComprobante || ventaParaImprimir.codigo}
-                </span>
-                <span>{ventaParaImprimir.fechaVenta || ""}</span>
+          return (
+            <div className="comprobante-impresion-wrapper">
+              <div className="ticket-acciones-no-print">
+                <button
+                  type="button"
+                  className="btn-caja-abrir"
+                  onClick={() => window.print()}
+                >
+                  <span className="material-symbols-outlined">print</span> Imprimir Ticket
+                </button>
+                <button
+                  type="button"
+                  className="btn-secundario"
+                  onClick={() => setVentaParaImprimir(null)}
+                >
+                  Cerrar
+                </button>
               </div>
 
-              <div className="ticket-fila-doble">
-                <span>Venta: {ventaParaImprimir.codigo}</span>
-                <span>Estado: {ventaParaImprimir.estado}</span>
-              </div>
-
-              <div className="ticket-items">
-                {(ventaParaImprimir.detalles || []).map((item, i) => (
-                  <div className="ticket-item-fila" key={item.idDetalle || i}>
-                    <span className="ticket-item-desc">
-                      {item.cantidad}x {item.nombreProducto || item.producto}
-                    </span>
-                    <span className="ticket-item-unit">a {formatoGs(item.precioUnitario)}</span>
-                    <span className="ticket-item-moneda">Gs.</span>
-                    <span className="ticket-item-sub">{formatoGs(item.subtotal)}</span>
+              <div className="ticket-papel">
+                <div className="ticket-cabecera-centrada">
+                  <div className="ticket-negocio">SGCL · LIBRERÍA CICLO</div>
+                  <div className="ticket-sucursal">Potrero Guazú - Caazapá</div>
+                  <div className="ticket-cliente-linea">
+                    Cliente: {datosCli.nombreRazon}
                   </div>
-                ))}
-              </div>
+                </div>
 
-              <div className="ticket-total-bloque">
-                <div className="ticket-guiones-total">----------------</div>
-                <div className="ticket-total-linea">
-                  <span className="ticket-total-label">Total :</span>
-                  <span className="ticket-total-moneda">Gs.</span>
-                  <span className="ticket-total-monto">
-                    {formatoGs(ventaParaImprimir.totalVenta)}
+                <div className="ticket-fila-doble ticket-espaciado-top">
+                  <span>
+                    {ventaParaImprimir.tipoComprobante || "Ticket"} N°{" "}
+                    {ventaParaImprimir.numeroComprobante || ventaParaImprimir.codigo}
                   </span>
+                  <span>{ventaParaImprimir.fechaVenta || ""}</span>
                 </div>
-              </div>
 
-              <div className="ticket-pie-info">
-                <div>
-                  Atendido por:{" "}
-                  {ventaParaImprimir.nombreEmpleado || ventaParaImprimir.empleado}
+                <div className="ticket-fila-doble">
+                  <span>Venta: {ventaParaImprimir.codigo}</span>
+                  <span>Pago: {ventaParaImprimir.formaPago || "EFECTIVO"}</span>
                 </div>
-                <div className="ticket-datos-pie">
-                  <div>
-                    Comprobante: {ventaParaImprimir.idComprobante || ventaParaImprimir.codigo}
+
+                <div className="ticket-items">
+                  {(ventaParaImprimir.detalles || []).map((item, i) => (
+                    <div className="ticket-item-fila" key={item.idDetalle || i}>
+                      <span className="ticket-item-desc">
+                        {item.cantidad}x {item.nombreProducto || item.producto}
+                      </span>
+                      <span className="ticket-item-unit">
+                        a {formatoGs(item.precioUnitario)}
+                      </span>
+                      <span className="ticket-item-moneda">Gs.</span>
+                      <span className="ticket-item-sub">{formatoGs(item.subtotal)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="ticket-total-bloque">
+                  <div className="ticket-guiones-total">----------------</div>
+                  <div className="ticket-total-linea">
+                    <span className="ticket-total-label">Total :</span>
+                    <span className="ticket-total-moneda">Gs.</span>
+                    <span className="ticket-total-monto">
+                      {formatoGs(ventaParaImprimir.totalVenta)}
+                    </span>
                   </div>
-                  <div>¡Gracias por su compra!</div>
+                </div>
+
+                <div className="ticket-pie-info">
+                  <div>
+                    Atendido por:{" "}
+                    {ventaParaImprimir.nombreEmpleado || ventaParaImprimir.empleado}
+                  </div>
+                  <div className="ticket-datos-pie">
+                    <div>
+                      Comprobante:{" "}
+                      {ventaParaImprimir.idComprobante || ventaParaImprimir.codigo} ·{" "}
+                      {ventaParaImprimir.estado}
+                    </div>
+                    <div>¡Gracias por su compra!</div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
-
-        {/* ÚLTIMOS MOVIMIENTOS DE CAJA */}
-        <h3 className="subtitulo-movimientos">Últimos Movimientos de Caja</h3>
-        {movimientosCaja.length === 0 ? (
-          <p className="sin-registros">No hay movimientos de caja registrados.</p>
-        ) : (
-          <div className="tabla-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Caja</th>
-                  <th>Tipo</th>
-                  <th>Descripción</th>
-                  <th>Monto (Gs.)</th>
-                  <th>Fecha</th>
-                </tr>
-              </thead>
-              <tbody>
-                {movimientosCaja.slice(0, 15).map((m, idx) => (
-                  <tr key={m.codigo || idx}>
-                    <td>{m.codigo}</td>
-                    <td>{m.caja}</td>
-                    <td>
-                      <span className={`tipo-mov ${String(m.tipoMovimiento || "").toLowerCase()}`}>
-                        {m.tipoMovimiento}
-                      </span>
-                    </td>
-                    <td>{m.descripcion}</td>
-                    <td>{formatoGs(m.monto)}</td>
-                    <td>{m.fechaMovimiento || "-"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+          );
+        })()}
       </div>
+
+      {/* MODAL ACCESO RÁPIDO: NUEVO CLIENTE */}
+      {modalClienteAbierto && (
+        <div className="vc-modal-backdrop" onClick={cerrarModalCliente}>
+          <div className="vc-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="vc-modal-header">
+              <div>
+                <h3>Registrar Nuevo Cliente</h3>
+                <p>Alta rápida desde Ventas · Librería Ciclo</p>
+              </div>
+              <button
+                type="button"
+                className="vc-modal-close"
+                onClick={cerrarModalCliente}
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={guardarNuevoClienteRapido}>
+              {errorModalCliente && (
+                <div className="vc-modal-error">
+                  <span className="material-symbols-outlined">error</span>
+                  <span>{errorModalCliente}</span>
+                </div>
+              )}
+
+              <div className="vc-modal-grid">
+                <div className="vc-campo">
+                  <label>Cédula / RUC / Código *</label>
+                  <input
+                    type="text"
+                    value={nuevoCliente.codigo}
+                    onChange={(e) =>
+                      handleCambioNuevoCliente("codigo", e.target.value)
+                    }
+                    placeholder="Ej: 4123456"
+                  />
+                </div>
+
+                <div className="vc-campo">
+                  <label>Nombre *</label>
+                  <input
+                    type="text"
+                    value={nuevoCliente.nombre}
+                    onChange={(e) =>
+                      handleCambioNuevoCliente("nombre", e.target.value)
+                    }
+                    placeholder="Ej: Ana"
+                  />
+                </div>
+
+                <div className="vc-campo">
+                  <label>Apellido</label>
+                  <input
+                    type="text"
+                    value={nuevoCliente.apellido}
+                    onChange={(e) =>
+                      handleCambioNuevoCliente("apellido", e.target.value)
+                    }
+                    placeholder="Ej: Gómez"
+                  />
+                </div>
+
+                <div className="vc-campo">
+                  <label>Teléfono</label>
+                  <input
+                    type="text"
+                    value={nuevoCliente.telefono}
+                    onChange={(e) =>
+                      handleCambioNuevoCliente("telefono", e.target.value)
+                    }
+                    placeholder="Ej: 0981123456"
+                  />
+                </div>
+
+                <div className="vc-campo">
+                  <label>Correo</label>
+                  <input
+                    type="email"
+                    value={nuevoCliente.correo}
+                    onChange={(e) =>
+                      handleCambioNuevoCliente("correo", e.target.value)
+                    }
+                    placeholder="Ej: cliente@correo.com"
+                  />
+                </div>
+
+                <div className="vc-campo">
+                  <label>Distrito</label>
+                  <select
+                    value={nuevoCliente.distrito}
+                    onChange={(e) =>
+                      handleCambioNuevoCliente("distrito", e.target.value)
+                    }
+                  >
+                    <option value="">Seleccione distrito</option>
+                    {distritos.map((d) => (
+                      <option
+                        key={d.codigo ?? d.id_distrito}
+                        value={d.codigo ?? d.id_distrito}
+                      >
+                        {d.nombre ?? d.nombre_distrito}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="vc-campo vc-campo-full">
+                  <label>Dirección</label>
+                  <input
+                    type="text"
+                    value={nuevoCliente.direccion}
+                    onChange={(e) =>
+                      handleCambioNuevoCliente("direccion", e.target.value)
+                    }
+                    placeholder="Ej: Potrero Guazú - Caazapá"
+                  />
+                </div>
+              </div>
+
+              <div className="vc-modal-footer">
+                <button
+                  type="button"
+                  className="vc-btn-cancelar"
+                  onClick={cerrarModalCliente}
+                  disabled={guardandoCliente}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="vc-btn-guardar"
+                  disabled={guardandoCliente}
+                >
+                  <span className="material-symbols-outlined">save</span>
+                  <span>
+                    {guardandoCliente ? "Guardando..." : "Guardar Cliente"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
