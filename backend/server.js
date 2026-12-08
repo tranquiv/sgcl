@@ -36,8 +36,33 @@ app.get("/api/prueba-db", async (req, res) => {
 });
 
 // =====================================================
-// USUARIOS DE ACCESO (DUEÑO / CAJERO)
+// USUARIOS DE ACCESO (ADMIN / CAJERO)
 // =====================================================
+const normalizarRolUsuario = (valor) => {
+  const rolLimpio = String(valor || "").trim().toLowerCase();
+  if (rolLimpio === "admin" || rolLimpio === "dueno") return "admin";
+  return "cajero";
+};
+
+const esAdminActivo = (fila) => {
+  if (!fila) return false;
+  return (
+    normalizarRolUsuario(fila.rol) === "admin" &&
+    String(fila.estado || "Sí") !== "No"
+  );
+};
+
+const quedariaSinAdminActivo = async (idUsuarioExcluido) => {
+  const [filas] = await db.query(
+    `SELECT COUNT(*) AS total
+     FROM usuarios_acceso
+     WHERE id_usuario <> ?
+       AND LOWER(TRIM(rol)) IN ('admin', 'dueno')
+       AND estado <> 'No'`,
+    [idUsuarioExcluido]
+  );
+  return Number(filas[0]?.total || 0) === 0;
+};
 
 app.get("/api/usuarios", async (req, res) => {
   try {
@@ -60,6 +85,302 @@ app.get("/api/usuarios", async (req, res) => {
     });
   }
 });
+
+app.post("/api/usuarios", async (req, res) => {
+  try {
+    const idUsuario = String(
+      req.body.idUsuario || req.body.id_usuario || req.body.codigo || ""
+    )
+      .trim()
+      .toUpperCase();
+    const nombre = String(req.body.nombre || "").trim();
+    const usuario = String(req.body.usuario || "").trim().toLowerCase();
+    const password = String(
+      req.body.password || req.body.password_hash || req.body.contrasena || ""
+    ).trim();
+    const rol = normalizarRolUsuario(req.body.rol);
+    const estado = req.body.estado === "No" ? "No" : "Sí";
+
+    if (!idUsuario || !nombre || !usuario || !password) {
+      return res.status(400).json({
+        mensaje:
+          "ID de usuario, nombre, usuario y contraseña son obligatorios.",
+      });
+    }
+
+    if (idUsuario.length > 20 || usuario.length > 50 || nombre.length > 100) {
+      return res.status(400).json({
+        mensaje: "Uno o más campos exceden la longitud máxima permitida.",
+      });
+    }
+
+    const [idExistente] = await db.query(
+      "SELECT id_usuario FROM usuarios_acceso WHERE UPPER(id_usuario) = ? LIMIT 1",
+      [idUsuario]
+    );
+    if (idExistente.length > 0) {
+      return res.status(409).json({
+        mensaje: `El ID de usuario "${idUsuario}" ya existe.`,
+      });
+    }
+
+    const [userExistente] = await db.query(
+      "SELECT id_usuario FROM usuarios_acceso WHERE LOWER(usuario) = ? LIMIT 1",
+      [usuario]
+    );
+    if (userExistente.length > 0) {
+      return res.status(409).json({
+        mensaje: `El nombre de usuario "${usuario}" ya está registrado.`,
+      });
+    }
+
+    await db.query(
+      `INSERT INTO usuarios_acceso (id_usuario, nombre, usuario, password_hash, rol, estado)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [idUsuario, nombre, usuario, password, rol, estado]
+    );
+
+    res.status(201).json({
+      mensaje: "Usuario registrado correctamente.",
+      usuario: {
+        idUsuario,
+        nombre,
+        usuario,
+        rol,
+        estado,
+      },
+    });
+  } catch (error) {
+    console.error("Error al crear usuario:", error);
+    res.status(500).json({
+      mensaje: "Error al registrar el usuario.",
+      error: error.message,
+    });
+  }
+});
+
+app.put("/api/usuarios/:id", async (req, res) => {
+  try {
+    const idOriginal = String(req.params.id || "").trim();
+    const nuevoIdUsuario = String(
+      req.body.idUsuario || req.body.id_usuario || idOriginal
+    )
+      .trim()
+      .toUpperCase();
+    const nombre = String(req.body.nombre || "").trim();
+    const usuario = String(req.body.usuario || "").trim().toLowerCase();
+    const password = String(
+      req.body.password || req.body.password_hash || req.body.contrasena || ""
+    ).trim();
+    const rol = normalizarRolUsuario(req.body.rol);
+    const estado = req.body.estado === "No" ? "No" : "Sí";
+
+    if (!nuevoIdUsuario || !nombre || !usuario) {
+      return res.status(400).json({
+        mensaje: "ID de usuario, nombre y usuario son obligatorios.",
+      });
+    }
+
+    const [actualRows] = await db.query(
+      "SELECT id_usuario, rol, estado FROM usuarios_acceso WHERE id_usuario = ? LIMIT 1",
+      [idOriginal]
+    );
+    if (actualRows.length === 0) {
+      return res.status(404).json({
+        mensaje: "El usuario indicado no existe.",
+      });
+    }
+
+    const eraAdminActivo = esAdminActivo(actualRows[0]);
+    const seguiraSiendoAdminActivo = rol === "admin" && estado !== "No";
+
+    if (eraAdminActivo && !seguiraSiendoAdminActivo) {
+      const sinOtrosAdmins = await quedariaSinAdminActivo(idOriginal);
+      if (sinOtrosAdmins) {
+        return res.status(400).json({
+          mensaje:
+            "Debe quedar al menos un usuario administrador activo en el sistema.",
+        });
+      }
+    }
+
+    const [duplicadosUser] = await db.query(
+      "SELECT id_usuario FROM usuarios_acceso WHERE LOWER(usuario) = ? AND id_usuario <> ? LIMIT 1",
+      [usuario, idOriginal]
+    );
+    if (duplicadosUser.length > 0) {
+      return res.status(409).json({
+        mensaje: `El nombre de usuario "${usuario}" ya pertenece a otro registro.`,
+      });
+    }
+
+    if (nuevoIdUsuario !== idOriginal) {
+      const [duplicadosId] = await db.query(
+        "SELECT id_usuario FROM usuarios_acceso WHERE UPPER(id_usuario) = ? LIMIT 1",
+        [nuevoIdUsuario]
+      );
+      if (duplicadosId.length > 0) {
+        return res.status(409).json({
+          mensaje: `El ID de usuario "${nuevoIdUsuario}" ya existe.`,
+        });
+      }
+    }
+
+    if (password) {
+      await db.query(
+        `UPDATE usuarios_acceso
+         SET id_usuario = ?, nombre = ?, usuario = ?, password_hash = ?, rol = ?, estado = ?
+         WHERE id_usuario = ?`,
+        [nuevoIdUsuario, nombre, usuario, password, rol, estado, idOriginal]
+      );
+    } else {
+      await db.query(
+        `UPDATE usuarios_acceso
+         SET id_usuario = ?, nombre = ?, usuario = ?, rol = ?, estado = ?
+         WHERE id_usuario = ?`,
+        [nuevoIdUsuario, nombre, usuario, rol, estado, idOriginal]
+      );
+    }
+
+    res.json({
+      mensaje: "Usuario actualizado correctamente.",
+      usuario: {
+        idUsuario: nuevoIdUsuario,
+        nombre,
+        usuario,
+        rol,
+        estado,
+      },
+    });
+  } catch (error) {
+    console.error("Error al actualizar usuario:", error);
+    res.status(500).json({
+      mensaje: "Error al actualizar el usuario.",
+      error: error.message,
+    });
+  }
+});
+
+app.put("/api/usuarios/:id/estado", async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    const estado = req.body.estado === "No" ? "No" : "Sí";
+
+    const [actualRows] = await db.query(
+      "SELECT id_usuario, rol, estado FROM usuarios_acceso WHERE id_usuario = ? LIMIT 1",
+      [id]
+    );
+    if (actualRows.length === 0) {
+      return res.status(404).json({
+        mensaje: "El usuario indicado no existe.",
+      });
+    }
+
+    if (esAdminActivo(actualRows[0]) && estado === "No") {
+      const sinOtrosAdmins = await quedariaSinAdminActivo(id);
+      if (sinOtrosAdmins) {
+        return res.status(400).json({
+          mensaje:
+            "Debe quedar al menos un usuario administrador activo en el sistema.",
+        });
+      }
+    }
+
+    await db.query(
+      "UPDATE usuarios_acceso SET estado = ? WHERE id_usuario = ?",
+      [estado, id]
+    );
+
+    res.json({
+      mensaje:
+        estado === "Sí"
+          ? "Usuario activado correctamente."
+          : "Usuario desactivado correctamente.",
+      estado,
+    });
+  } catch (error) {
+    console.error("Error al cambiar estado de usuario:", error);
+    res.status(500).json({
+      mensaje: "Error al cambiar el estado del usuario.",
+      error: error.message,
+    });
+  }
+});
+
+// =====================================================
+// LOGIN DE USUARIO DE ACCESO
+// =====================================================
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const usuarioInput = String(req.body.usuario || "").trim().toLowerCase();
+    const passwordInput = String(req.body.password || "").trim();
+
+    if (!usuarioInput || !passwordInput) {
+      return res.status(400).json({
+        mensaje: "Debe ingresar usuario y contraseña.",
+      });
+    }
+
+    const [filas] = await db.query(
+      `SELECT
+        id_usuario AS idUsuario,
+        nombre,
+        usuario,
+        password_hash,
+        rol,
+        estado
+      FROM usuarios_acceso
+      WHERE LOWER(usuario) = ?
+      LIMIT 1`,
+      [usuarioInput]
+    );
+
+    if (filas.length === 0) {
+      return res.status(401).json({
+        mensaje: "Usuario o contraseña incorrectos.",
+      });
+    }
+
+    const fila = filas[0];
+    if (String(fila.estado || "Sí") === "No") {
+      return res.status(403).json({
+        mensaje: "Este usuario se encuentra inactivo.",
+      });
+    }
+
+    const claveGuardada = String(fila.password_hash || "");
+    const coincide =
+      claveGuardada.startsWith("$2a$") || claveGuardada.startsWith("$2b$")
+        ? false // Si usás bcrypt, reemplazá por: await bcrypt.compare(passwordInput, claveGuardada)
+        : passwordInput === claveGuardada;
+
+    if (!coincide) {
+      return res.status(401).json({
+        mensaje: "Usuario o contraseña incorrectos.",
+      });
+    }
+
+    const rolNormalizado = normalizarRolUsuario(fila.rol);
+
+    res.json({
+      mensaje: "Inicio de sesión exitoso.",
+      usuario: {
+        idUsuario: fila.idUsuario,
+        nombre: fila.nombre,
+        usuario: fila.usuario,
+        rol: rolNormalizado,
+        estado: fila.estado,
+      },
+    });
+  } catch (error) {
+    console.error("Error en login:", error);
+    res.status(500).json({
+      mensaje: "Error al iniciar sesión.",
+      error: error.message,
+    });
+  }
+});
+
 
 // =====================================================
 // CLIENTES

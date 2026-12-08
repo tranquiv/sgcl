@@ -37,15 +37,21 @@ function obtenerIniciales(nombreTexto, fallback = "SG") {
   return fallback;
 }
 
+function normalizarRol(rol) {
+  const r = String(rol || "").trim().toLowerCase();
+  if (r === "admin" || r === "dueno") return "admin";
+  return "cajero";
+}
+
 function DashboardSGCL({
   onSeleccionarModulo,
   vistaActiva = "menu",
   clientes = [],
   productos = [],
   ventas = [],
-  compras = [],
   usuarios = [],
   usuarioActual = null,
+  onCerrarSesion,
   children,
 }) {
   const [seccionActiva, setSeccionActiva] = useState("dashboard");
@@ -67,14 +73,15 @@ function DashboardSGCL({
     }
     return {
       nombre: "Operador SGCL",
-      rol: "Dueño / Cajero",
+      rol: "admin",
     };
   }, [usuarioActual, usuarios, indiceUsuarioActivo]);
 
   const nombreUsuarioActivo = `${usuarioActivo?.nombre || "Usuario"} ${
     usuarioActivo?.apellido || ""
   }`.trim();
-  const rolUsuarioActivo = usuarioActivo?.rol || "Usuario";
+  const rolUsuarioActivo = normalizarRol(usuarioActivo?.rol);
+  const esAdmin = rolUsuarioActivo === "admin";
   const inicialesUsuarioActivo = obtenerIniciales(nombreUsuarioActivo);
 
   const fechaFormateada = useMemo(
@@ -119,6 +126,10 @@ function DashboardSGCL({
 
   const totalClientes = clientes.length;
   const totalProductos = productos.length;
+  const stockTotalUnidades = useMemo(
+    () => productos.reduce((acc, p) => acc + Number(p.stock || 0), 0),
+    [productos]
+  );
 
   const ventasVigentes = useMemo(
     () =>
@@ -213,7 +224,7 @@ function DashboardSGCL({
         }`.trim();
         return {
           nombre: nombreCompleto,
-          rol: usr.rol || "Usuario",
+          rol: normalizarRol(usr.rol),
           estado:
             usr.estado === "No" || usr.estado === "Inactivo"
               ? "Inactivo"
@@ -296,27 +307,44 @@ function DashboardSGCL({
             <span>Clientes</span>
           </button>
 
-          <button
-            type="button"
-            className={`sgcl-nav-item ${
-              seccionResaltada === "reposicion" ? "activa" : ""
-            }`}
-            onClick={() => irModulo("reposicion", "reposicion")}
-          >
-            <span className="material-symbols-outlined">add_box</span>
-            <span>Reposición</span>
-          </button>
+          {esAdmin && (
+            <>
+              <button
+                type="button"
+                className={`sgcl-nav-item ${
+                  seccionResaltada === "reposicion" ? "activa" : ""
+                }`}
+                onClick={() => irModulo("reposicion", "reposicion")}
+              >
+                <span className="material-symbols-outlined">add_box</span>
+                <span>Reposición</span>
+              </button>
 
-          <button
-            type="button"
-            className={`sgcl-nav-item ${
-              seccionResaltada === "ajustes" ? "activa" : ""
-            }`}
-            onClick={() => irModulo("ajustes", "ajustes")}
-          >
-            <span className="material-symbols-outlined">settings</span>
-            <span>Ajustes</span>
-          </button>
+              <button
+                type="button"
+                className={`sgcl-nav-item ${
+                  seccionResaltada === "ajustes" ? "activa" : ""
+                }`}
+                onClick={() => irModulo("ajustes", "ajustes")}
+              >
+                <span className="material-symbols-outlined">settings</span>
+                <span>Ajustes</span>
+              </button>
+
+              <button
+                type="button"
+                className={`sgcl-nav-item ${
+                  seccionResaltada === "usuarios" ? "activa" : ""
+                }`}
+                onClick={() => irModulo("usuarios", "usuarios")}
+              >
+                <span className="material-symbols-outlined">
+                  manage_accounts
+                </span>
+                <span>Usuarios</span>
+              </button>
+            </>
+          )}
         </nav>
 
         <div className="sgcl-sidebar-footer">
@@ -341,25 +369,38 @@ function DashboardSGCL({
           </div>
 
           <div className="sgcl-fixed-user">
-            {Array.isArray(usuarios) && usuarios.length > 1 && !usuarioActual && (
-              <select
-                aria-label="Cambiar usuario activo"
-                className="sgcl-user-switch"
-                value={indiceUsuarioActivo}
-                onChange={(e) => setIndiceUsuarioActivo(Number(e.target.value))}
-              >
-                {usuarios.map((u, idx) => (
-                  <option key={u.idUsuario ?? u.usuario ?? idx} value={idx}>
-                    {u.nombre}
-                  </option>
-                ))}
-              </select>
-            )}
+            {Array.isArray(usuarios) &&
+              usuarios.length > 1 &&
+              !usuarioActual && (
+                <select
+                  aria-label="Cambiar usuario activo"
+                  className="sgcl-user-switch"
+                  value={indiceUsuarioActivo}
+                  onChange={(e) => setIndiceUsuarioActivo(Number(e.target.value))}
+                >
+                  {usuarios.map((u, idx) => (
+                    <option key={u.idUsuario ?? u.usuario ?? idx} value={idx}>
+                      {u.nombre}
+                    </option>
+                  ))}
+                </select>
+              )}
             <div className="sgcl-user-meta">
               <strong className="sgcl-user-name">{nombreUsuarioActivo}</strong>
               <span className="sgcl-user-role">{rolUsuarioActivo}</span>
             </div>
             <span className="sgcl-user-avatar">{inicialesUsuarioActivo}</span>
+            {typeof onCerrarSesion === "function" && (
+              <button
+                type="button"
+                className="sgcl-btn-logout"
+                onClick={onCerrarSesion}
+                title="Cerrar sesión"
+              >
+                <span className="material-symbols-outlined">logout</span>
+                <span>Salir</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -382,19 +423,22 @@ function DashboardSGCL({
                   className="sgcl-btn-verde"
                   onClick={() => irModulo("ventasCaja", "ventasCaja")}
                 >
-                  <span className="material-symbols-outlined">point_of_sale</span>
+                  <span className="material-symbols-outlined">
+                    point_of_sale
+                  </span>
                   <span>Ventas y Caja</span>
                 </button>
-                <button
-                  type="button"
-                  className="sgcl-btn-verde"
-                  onClick={() => irModulo("compras", "compras")}
-                >
-                  <span className="material-symbols-outlined">
-                    shopping_cart
-                  </span>
-                  <span>Nueva Compra</span>
-                </button>
+
+                {esAdmin && (
+                  <button
+                    type="button"
+                    className="sgcl-btn-verde"
+                    onClick={() => irModulo("reposicion", "reposicion")}
+                  >
+                    <span className="material-symbols-outlined">add_box</span>
+                    <span>Reposición</span>
+                  </button>
+                )}
               </div>
             </header>
 
@@ -422,13 +466,15 @@ function DashboardSGCL({
 
               <article className="sgcl-kpi-card">
                 <div className="sgcl-kpi-header">
-                  <span>Compras Registradas</span>
+                  <span>Stock Disponible</span>
                   <span className="sgcl-kpi-badge positivo">
                     {totalProductos} productos
                   </span>
                 </div>
                 <div className="sgcl-kpi-body">
-                  <strong className="sgcl-kpi-num">{compras.length}</strong>
+                  <strong className="sgcl-kpi-num">
+                    {formatoGs(stockTotalUnidades)}
+                  </strong>
                   <svg className="sgcl-sparkline" viewBox="0 0 90 32">
                     <polyline
                       fill="none"

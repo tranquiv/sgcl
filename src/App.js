@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 
+import Login from "./components/login/Login";
 import Cliente from "./components/cliente/Cliente";
 
 import Familia from "./components/productos/Familia";
@@ -11,6 +12,7 @@ import MovimientoInventario from "./components/inventario/MovimientoInventario";
 
 import ReposicionStock from "./components/reposicion/ReposicionStock";
 import VentaCaja from "./components/ventacaja/VentaCaja";
+import Usuario from "./components/usuario/Usuario";
 
 import Dashboard from "./components/DashboardSGCL.js";
 
@@ -18,12 +20,19 @@ import "./App.css";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
+const normalizarRol = (rol) => {
+  const r = String(rol || "").trim().toLowerCase();
+  if (r === "admin" || r === "dueno") return "admin";
+  return "cajero";
+};
+
 /**
  * Componente raíz del Sistema de Gestión Ciclo Librería (SGCL).
- * Administra la navegación entre el Dashboard principal y los módulos operativos,
- * sincronizando los datos provenientes de la API en MySQL.
+ * Administra la autenticación, la navegación entre el Dashboard principal y los
+ * módulos operativos, sincronizando los datos provenientes de la API en MySQL.
  */
 function App() {
+  const [usuarioActual, setUsuarioActual] = useState(null);
   const [vista, setVista] = useState("menu");
   const [subvista, setSubvista] = useState(null);
 
@@ -36,6 +45,8 @@ function App() {
 
   const [movimientosInventario, setMovimientosInventario] = useState([]);
   const [ventas, setVentas] = useState([]);
+
+  const esAdmin = normalizarRol(usuarioActual?.rol) === "admin";
 
   // =========================================================
   // FUNCIONES REUTILIZABLES DE RECARGA DESDE MYSQL
@@ -69,9 +80,11 @@ function App() {
   }, []);
 
   // =========================================================
-  // CARGAR DATOS DESDE MYSQL
+  // CARGAR DATOS DESDE MYSQL TRAS INICIAR SESIÓN
   // =========================================================
   useEffect(() => {
+    if (!usuarioActual) return;
+
     const cargarDatos = async () => {
       try {
         // USUARIOS
@@ -141,13 +154,20 @@ function App() {
     };
 
     cargarDatos();
-  }, [recargarProductos, recargarVentas]);
+  }, [usuarioActual, recargarProductos, recargarVentas]);
 
   // =========================================================
-  // NAVEGACIÓN
+  // NAVEGACIÓN Y SESIÓN
   // =========================================================
   const seleccionarModulo = (modulo) => {
     if (modulo === "menu") {
+      setVista("menu");
+      setSubvista(null);
+      return;
+    }
+
+    const modulosSoloAdmin = ["usuarios", "ajustes", "reposicion", "compras"];
+    if (modulosSoloAdmin.includes(modulo) && !esAdmin) {
       setVista("menu");
       setSubvista(null);
       return;
@@ -195,6 +215,12 @@ function App() {
   };
 
   const volverModulo = () => {
+    setSubvista(null);
+  };
+
+  const cerrarSesion = () => {
+    setUsuarioActual(null);
+    setVista("menu");
     setSubvista(null);
   };
 
@@ -270,18 +296,21 @@ function App() {
             setMovimientos={setMovimientosInventario}
             productos={productos}
             usuarios={usuarios}
+            usuarioActual={usuarioActual}
             onVolver={volverModulo}
           />
         );
       }
     }
 
-    // REPOSICIÓN DE STOCK Y PRECIOS
+    // REPOSICIÓN DE STOCK Y PRECIOS (SOLO ADMIN)
     if (vista === "reposicion" || vista === "compras") {
+      if (!esAdmin) return null;
       return (
         <ReposicionStock
           productos={productos}
           setProductos={setProductos}
+          usuarioActual={usuarioActual}
           recargarProductos={recargarProductos}
           onVolver={volverMenuPrincipal}
         />
@@ -299,6 +328,7 @@ function App() {
           clientes={clientes}
           setClientes={setClientes}
           usuarios={usuarios}
+          usuarioActual={usuarioActual}
           productos={productos}
           setProductos={setProductos}
           recargarProductos={recargarProductos}
@@ -308,8 +338,22 @@ function App() {
       );
     }
 
-    // AJUSTES (CATEGORÍAS Y FAMILIAS)
+    // USUARIOS Y ROLES (SOLO ADMIN)
+    if (vista === "usuarios") {
+      if (!esAdmin) return null;
+      return (
+        <Usuario
+          usuarios={usuarios}
+          setUsuarios={setUsuarios}
+          onVolver={volverMenuPrincipal}
+        />
+      );
+    }
+
+    // AJUSTES: CATEGORÍAS Y FAMILIAS (SOLO ADMIN)
     if (vista === "ajustes") {
+      if (!esAdmin) return null;
+
       if (!subvista) {
         return (
           <div className="submodulo-container">
@@ -358,6 +402,23 @@ function App() {
     return null;
   };
 
+  if (!usuarioActual) {
+    return (
+      <div className="App">
+        <Login
+          onLoginExitoso={(usr) => {
+            setUsuarioActual({
+              ...usr,
+              rol: normalizarRol(usr?.rol),
+            });
+            setVista("menu");
+            setSubvista(null);
+          }}
+        />
+      </div>
+    );
+  }
+
   // =========================================================
   // MARCO GENERAL CON DASHBOARD FIJO Y PANEL DERECHO ACTIVO
   // =========================================================
@@ -370,6 +431,8 @@ function App() {
         productos={productos}
         ventas={ventas}
         usuarios={usuarios}
+        usuarioActual={usuarioActual}
+        onCerrarSesion={cerrarSesion}
       >
         {vista !== "menu" && (
           <div className="sgcl-modulo-workspace">{renderContenidoModulo()}</div>

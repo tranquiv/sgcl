@@ -1,0 +1,295 @@
+/* =========================================================
+   ESTILOS DE INICIO DE SESIÓN · SGCL (CICLO LIBRERÍA)
+   ========================================================= */
+
+.sgcl-login-page {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at top left, rgba(168, 208, 141, 0.22), transparent 48%),
+    radial-gradient(circle at bottom right, rgba(47, 75, 43, 0.10), transparent 52%),
+    #f4f7f2;
+  box-sizing: border-box;
+}
+
+.sgcl-login-card {
+  width: 100%;
+  max-width: 420px;
+  background: #ffffff;
+  border: 1px solid #dfe7dc;
+  border-radius: 18px;
+  padding: 32px 28px 28px;
+  box-shadow:
+    0 18px 40px -18px rgba(27, 46, 25, 0.22),
+    0 2px 6px rgba(27, 46, 25, 0.05);
+  box-sizing: border-box;
+}
+
+/* LOGO Y CABECERA */
+.sgcl-login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 22px;
+}
+
+.sgcl-login-logo-box {
+  width: 112px;
+  height: 112px;
+  border-radius: 16px;
+  background: #f6f8f5;
+  border: 1px solid #e2eadf;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  margin-bottom: 14px;
+  box-shadow: 0 6px 16px -8px rgba(47, 75, 43, 0.25);
+  box-sizing: border-box;
+}
+
+.sgcl-login-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.sgcl-login-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1f331d;
+  letter-spacing: -0.015em;
+}
+
+.sgcl-login-subtitle {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: #5a6b57;
+  line-height: 1.45;
+}
+
+/* ALERTA DE ERROR */
+.sgcl-login-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-bottom: 18px;
+}
+
+.sgcl-login-alert .material-symbols-outlined {
+  font-size: 19px;
+  flex-shrink: 0;
+  color: #dc2626;
+}
+
+/* CAMPOS DEL FORMULARIO */
+.sgcl-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sgcl-login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sgcl-login-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #2b4228;
+}
+
+.sgcl-login-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sgcl-login-input-icon {
+  position: absolute;
+  left: 12px;
+  font-size: 20px;
+  color: #6f826c;
+  pointer-events: none;
+  transition: color 0.18s ease;
+}
+
+.sgcl-login-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 40px;
+  border: 1.5px solid #cfd9cc;
+  border-radius: 10px;
+  background: #fbfdfb;
+  color: #1c2b1a;
+  font-size: 0.95rem;
+  font-family: inherit;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+  box-sizing: border-box;
+}
+
+.sgcl-login-input::placeholder {
+  color: #96a594;
+}
+
+.sgcl-login-input:hover:not(:disabled) {
+  border-color: #9db299;
+}
+
+.sgcl-login-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #2f4b2b;
+  box-shadow: 0 0 0 3.5px rgba(78, 122, 62, 0.18);
+}
+
+.sgcl-login-input-wrap:focus-within .sgcl-login-input-icon {
+  color: #2f4b2b;
+}
+
+.sgcl-login-input:disabled {
+  background: #f1f5f0;
+  color: #7c8c79;
+  cursor: not-allowed;
+}
+
+/* BOTÓN PRINCIPAL */
+.sgcl-login-submit {
+  margin-top: 6px;
+  width: 100%;
+  height: 46px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #2f4b2b 0%, #3f6639 100%);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -8px rgba(47, 75, 43, 0.55);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+}
+
+.sgcl-login-submit:hover:not(:disabled) {
+  filter: brightness(1.05);
+  box-shadow: 0 10px 22px -8px rgba(47, 75, 43, 0.65);
+}
+
+.sgcl-login-submit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sgcl-login-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.sgcl-login-submit .material-symbols-outlined {
+  font-size: 20px;
+}
+
+/* PIE DISCRETO */
+.sgcl-login-footer {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #edf2eb;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #768773;
+}
+
+/* RESPONSIVE */
+@media (max-width: 480px) {
+  .sgcl-login-page {
+    padding: 16px;
+  }
+
+  .sgcl-login-card {
+    padding: 24px 20px 22px;
+    border-radius: 14px;
+  }
+
+  .sgcl-login-logo-box {
+    width: 96px;
+    height: 96px;
+  }
+
+  .sgcl-login-title {
+    font-size: 1.32rem;
+  }
+}
+
+.sgcl-login-input--password {
+  padding-right: 42px;
+}
+
+.sgcl-login-toggle-pass {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #6f826c;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.sgcl-login-toggle-pass:hover:not(:disabled) {
+  color: #2f4b2b;
+  background: rgba(78, 122, 62, 0.08);
+}
+
+.sgcl-login-toggle-pass:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sgcl-login-toggle-pass .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.sgcl-login-capslock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.sgcl-login-capslock .material-symbols-outlined {
+  font-size: 16px;
+  color: #d97706;
+}
