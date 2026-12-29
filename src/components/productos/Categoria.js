@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import "./Categoria.css";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -7,6 +7,7 @@ function Categoria({
   familias = [],
   categorias = [],
   setCategorias,
+  recargarCategorias,
   onVolver,
 }) {
   // =====================================================
@@ -19,18 +20,19 @@ function Categoria({
 
   const [indiceActual, setIndiceActual] = useState(-1);
   const [codigoOriginal, setCodigoOriginal] = useState("");
-  const [modo, setModo] = useState("consulta");
+  const [modo, setModo] = useState("consulta"); // "consulta" | "nuevo" | "editar"
+  const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [confirmarSalida, setConfirmarSalida] = useState(false);
 
-  // Mensaje del sistema integrado
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
+  const mensajeTimerRef = useRef(null);
 
-  const mostrarMensaje = (texto, tipo = "exito") => {
-    setMensajeSistema({ texto, tipo });
-    setTimeout(() => {
-      setMensajeSistema({ texto: "", tipo: "" });
-    }, 4000);
-  };
+  // FILTROS EN TIEMPO REAL
+  const [busquedaTexto, setBusquedaTexto] = useState("");
+  const [filtroFamilia, setFiltroFamilia] = useState("TODOS");
+  const [filtroEstado, setFiltroEstado] = useState("TODOS");
 
   // =====================================================
   // REFERENCIAS
@@ -39,59 +41,81 @@ function Categoria({
   const nombreRef = useRef(null);
   const familiaRef = useRef(null);
   const estadoRef = useRef(null);
-  const bloqueandoFocoRef = useRef(false);
 
   const formularioActivo = modo === "nuevo" || modo === "editar";
 
-  // Carga inicial desde la API de Node.js
+  const mostrarMensaje = useCallback((texto, tipo = "exito") => {
+    setMensajeSistema({ texto, tipo });
+    if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    mensajeTimerRef.current = setTimeout(() => {
+      setMensajeSistema({ texto: "", tipo: "" });
+    }, 4000);
+  }, []);
+
   useEffect(() => {
+    return () => {
+      if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    };
+  }, []);
+
+  // Carga inicial solo si aún no hay categorías en el padre
+  useEffect(() => {
+    if (Array.isArray(categorias) && categorias.length > 0) return;
+
+    let cancelado = false;
     const obtenerCategorias = async () => {
       try {
+        if (typeof recargarCategorias === "function") {
+          await recargarCategorias();
+          return;
+        }
         const res = await fetch(`${API_URL}/api/categorias`);
         if (res.ok) {
           const data = await res.json();
-          setCategorias(Array.isArray(data) ? data : []);
+          if (!cancelado && typeof setCategorias === "function") {
+            setCategorias(Array.isArray(data) ? data : []);
+          }
         }
       } catch (err) {
         console.error("Error al obtener categorías:", err);
       }
     };
     obtenerCategorias();
-  }, [setCategorias]);
+    return () => {
+      cancelado = true;
+    };
+  }, [categorias, recargarCategorias, setCategorias]);
+
+  useEffect(() => {
+    if (!confirmarSalida) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setConfirmarSalida(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmarSalida]);
 
   // =====================================================
-  // VALIDACIONES BÁSICAS Y AUXILIARES
+  // VALIDACIONES
   // =====================================================
   const codigoExiste = (valor, excluirIndice = -1) => {
+    const objetivo = String(valor || "").toUpperCase().trim();
     return categorias.some(
       (cat, index) =>
         index !== excluirIndice &&
-        String(cat.codigo || "").toUpperCase().trim() ===
-          String(valor || "").toUpperCase().trim()
+        String(cat.codigo || "").toUpperCase().trim() === objetivo
     );
   };
 
   const familiaValida = (valor) => {
+    const objetivo = String(valor || "").toUpperCase().trim();
     return familias.some(
       (f) =>
-        String(f.codigo || "").toUpperCase() ===
-          String(valor || "").toUpperCase() && f.estado === "Sí"
+        String(f.codigo || "").toUpperCase().trim() === objetivo &&
+        f.estado === "Sí"
     );
   };
 
-  const enfocarSinChoque = (ref) => {
-    bloqueandoFocoRef.current = true;
-    setTimeout(() => {
-      ref.current?.focus();
-      setTimeout(() => {
-        bloqueandoFocoRef.current = false;
-      }, 50);
-    }, 0);
-  };
-
-  // =====================================================
-  // MANEJADORES DE INPUT Y VALIDACIÓN PASO A PASO
-  // =====================================================
   const manejarCodigo = (e) => {
     const valor = e.target.value
       .toUpperCase()
@@ -101,108 +125,53 @@ function Categoria({
     setErrores((prev) => ({ ...prev, codigo: "" }));
   };
 
-  const validarCodigoParaMover = () => {
-    if (!formularioActivo) return true;
+  const validarTodosLosCampos = () => {
+    const nuevosErrores = {};
+    const codigoLimpio = codigo.trim().toUpperCase();
 
-    let mensaje = "";
-    if (!codigo.trim()) {
-      mensaje = "El código de la categoría es obligatorio.";
-    } else if (codigo.length < 1 || codigo.length > 10) {
-      mensaje = "El código debe tener entre 1 y 10 caracteres alfanuméricos.";
-    } else if (codigoExiste(codigo, indiceActual)) {
-      mensaje = `El código de categoría "${codigo}" ya se encuentra registrado.`;
+    if (!codigoLimpio) {
+      nuevosErrores.codigo = "El código de la categoría es obligatorio.";
+    } else if (codigoExiste(codigoLimpio, indiceActual)) {
+      nuevosErrores.codigo = `El código "${codigoLimpio}" ya se encuentra registrado.`;
     }
-
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, codigo: mensaje }));
-      enfocarSinChoque(codigoRef);
-      return false;
-    }
-
-    setErrores((prev) => ({ ...prev, codigo: "" }));
-    return true;
-  };
-
-  const validarNombreParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarCodigoParaMover()) return false;
 
     if (!nombre.trim()) {
-      setErrores((prev) => ({
-        ...prev,
-        nombre: "El nombre de la categoría es obligatorio.",
-      }));
-      enfocarSinChoque(nombreRef);
-      return false;
+      nuevosErrores.nombre = "El nombre de la categoría es obligatorio.";
     }
 
-    setErrores((prev) => ({ ...prev, nombre: "" }));
-    return true;
-  };
-
-  const validarFamiliaParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarNombreParaMover()) return false;
-
-    let mensaje = "";
     if (!familia) {
-      mensaje = "Debe seleccionar una familia.";
+      nuevosErrores.familia = "Debe seleccionar una familia.";
     } else if (!familiaValida(familia)) {
-      mensaje = "La familia seleccionada no existe o no se encuentra activa.";
+      nuevosErrores.familia =
+        "La familia seleccionada no existe o no se encuentra activa.";
     }
 
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, familia: mensaje }));
-      enfocarSinChoque(familiaRef);
+    setErrores(nuevosErrores);
+
+    if (nuevosErrores.codigo) {
+      requestAnimationFrame(() => codigoRef.current?.focus());
       return false;
     }
-
-    setErrores((prev) => ({ ...prev, familia: "" }));
+    if (nuevosErrores.nombre) {
+      requestAnimationFrame(() => nombreRef.current?.focus());
+      return false;
+    }
+    if (nuevosErrores.familia) {
+      requestAnimationFrame(() => familiaRef.current?.focus());
+      return false;
+    }
     return true;
   };
 
-  // =====================================================
-  // CONTROL DE FOCO E INTERCEPCIÓN DE CLICS
-  // =====================================================
-  const prevenirDesenfoque = (e) => {
-    if (!formularioActivo || bloqueandoFocoRef.current) return;
-    if (e.target.closest("button, input, select, textarea")) return;
-
-    const activo = document.activeElement;
-    if (activo === codigoRef.current) {
-      validarCodigoParaMover();
-    } else if (activo === nombreRef.current) {
-      validarNombreParaMover();
-    } else if (activo === familiaRef.current) {
-      validarFamiliaParaMover();
-    }
-  };
-
-  const manejarIntentoCambio = (e, validadorPrevio) => {
-    if (!formularioActivo) return;
-    if (bloqueandoFocoRef.current) {
+  const manejarTecla = (e, siguienteRef) => {
+    if (e.key === "Enter") {
       e.preventDefault();
-      return;
-    }
-    if (!validadorPrevio()) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  const manejarTecla = (e, validador, siguienteRef) => {
-    if (e.key === "Tab" || e.key === "Enter") {
-      if (!validador()) {
-        e.preventDefault();
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        setTimeout(() => siguienteRef?.current?.focus(), 0);
-      }
+      requestAnimationFrame(() => siguienteRef?.current?.focus());
     }
   };
 
   // =====================================================
-  // OPERACIONES CRUD Y ACCIONES
+  // OPERACIONES CRUD
   // =====================================================
   const limpiarFormulario = () => {
     setCodigo("");
@@ -217,32 +186,23 @@ function Categoria({
     setIndiceActual(-1);
     setCodigoOriginal("");
     setModo("nuevo");
-
-    setTimeout(() => {
-      codigoRef.current?.focus();
-    }, 100);
-  };
-
-  const validarTodosLosCampos = () => {
-    if (!validarCodigoParaMover()) return false;
-    if (!validarNombreParaMover()) return false;
-    if (!validarFamiliaParaMover()) return false;
-    return true;
+    setMostrarFormulario(true);
+    requestAnimationFrame(() => codigoRef.current?.focus());
   };
 
   const guardar = async (e) => {
     if (e) e.preventDefault();
-
     if (!validarTodosLosCampos()) return;
 
     const nuevaCategoria = {
-      codigo: codigo.trim(),
+      codigo: codigo.trim().toUpperCase(),
       nombre: nombre.trim(),
       familia,
       estado,
     };
 
     try {
+      setGuardando(true);
       const respuesta = await fetch(`${API_URL}/api/categorias`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -250,7 +210,6 @@ function Categoria({
       });
 
       const datos = await respuesta.json().catch(() => ({}));
-
       if (!respuesta.ok) {
         mostrarMensaje(
           datos.mensaje || datos.error || "Error al registrar la categoría.",
@@ -259,25 +218,25 @@ function Categoria({
         return;
       }
 
-      const categoriaGuardada = datos.categoria || nuevaCategoria;
-
-      setCategorias((prev) => [...prev, categoriaGuardada]);
+      setCategorias((prev) => [...prev, datos.categoria || nuevaCategoria]);
       mostrarMensaje("Categoría registrada correctamente.", "exito");
-
       limpiarFormulario();
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
+      setMostrarFormulario(false);
     } catch (error) {
       console.error(error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const cargarCategoria = (indice) => {
+  const cargarCategoria = (indice, abrirForm = false) => {
     if (formularioActivo) {
       mostrarMensaje(
-        "Debe guardar o deshacer los cambios antes de seleccionar otro registro.",
+        "Debe guardar o cancelar los cambios antes de seleccionar otro registro.",
         "error"
       );
       return;
@@ -294,6 +253,7 @@ function Categoria({
     setIndiceActual(indice);
     setErrores({});
     setModo("consulta");
+    if (abrirForm) setMostrarFormulario(true);
   };
 
   const editar = () => {
@@ -301,29 +261,26 @@ function Categoria({
       mostrarMensaje("Seleccione una categoría para editar.", "error");
       return;
     }
-
     setCodigoOriginal(categorias[indiceActual].codigo);
     setErrores({});
     setModo("editar");
-
-    setTimeout(() => {
-      codigoRef.current?.focus();
-    }, 100);
+    setMostrarFormulario(true);
+    requestAnimationFrame(() => codigoRef.current?.focus());
   };
 
   const actualizar = async (e) => {
     if (e) e.preventDefault();
-
     if (!validarTodosLosCampos()) return;
 
     const categoriaActualizada = {
-      codigo: codigo.trim(),
+      codigo: codigo.trim().toUpperCase(),
       nombre: nombre.trim(),
       familia,
       estado,
     };
 
     try {
+      setGuardando(true);
       const respuesta = await fetch(
         `${API_URL}/api/categorias/${encodeURIComponent(codigoOriginal)}`,
         {
@@ -334,7 +291,6 @@ function Categoria({
       );
 
       const datos = await respuesta.json().catch(() => ({}));
-
       if (!respuesta.ok) {
         mostrarMensaje(
           datos.mensaje || datos.error || "Error al actualizar la categoría.",
@@ -344,7 +300,6 @@ function Categoria({
       }
 
       const categoriaModificada = datos.categoria || categoriaActualizada;
-
       setCategorias((prev) =>
         prev.map((cat, index) =>
           index === indiceActual ? categoriaModificada : cat
@@ -353,32 +308,30 @@ function Categoria({
 
       setCodigoOriginal(categoriaModificada.codigo);
       setModo("consulta");
+      setMostrarFormulario(false);
       setErrores({});
-
       mostrarMensaje("Categoría actualizada correctamente.", "exito");
     } catch (error) {
       console.error(error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
   const deshacer = () => {
     setErrores({});
-
     if (modo === "editar" && indiceActual !== -1) {
-      cargarCategoria(indiceActual);
+      cargarCategoria(indiceActual, false);
       return;
     }
-
     if (modo === "nuevo") {
       limpiarFormulario();
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
-      return;
+      setMostrarFormulario(false);
     }
-
-    mostrarMensaje("No hay cambios para deshacer.", "error");
   };
 
   const activarDesactivar = async () => {
@@ -386,14 +339,12 @@ function Categoria({
       mostrarMensaje("Debe seleccionar una categoría de la lista.", "error");
       return;
     }
-
     const nuevoEstado = estado === "Sí" ? "No" : "Sí";
 
     try {
+      setGuardando(true);
       const respuesta = await fetch(
-        `${API_URL}/api/categorias/${encodeURIComponent(
-          codigoOriginal
-        )}/estado`,
+        `${API_URL}/api/categorias/${encodeURIComponent(codigoOriginal)}/estado`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -402,12 +353,9 @@ function Categoria({
       );
 
       const datos = await respuesta.json().catch(() => ({}));
-
       if (!respuesta.ok) {
         mostrarMensaje(
-          datos.mensaje ||
-            datos.error ||
-            "Error al cambiar el estado de la categoría.",
+          datos.mensaje || datos.error || "Error al cambiar el estado.",
           "error"
         );
         return;
@@ -418,7 +366,6 @@ function Categoria({
           index === indiceActual ? { ...cat, estado: nuevoEstado } : cat
         )
       );
-
       setEstado(nuevoEstado);
       mostrarMensaje(
         nuevoEstado === "Sí"
@@ -429,43 +376,152 @@ function Categoria({
     } catch (error) {
       console.error(error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
-  };
-
-  const imprimir = () => {
-    window.print();
   };
 
   const salir = () => {
     if (formularioActivo) {
-      const confirmar = window.confirm(
-        "Hay cambios en el formulario. ¿Desea salir sin guardar?"
-      );
-      if (!confirmar) return;
+      setConfirmarSalida(true);
+      return;
     }
-
-    if (onVolver) {
-      onVolver();
-    }
+    if (onVolver) onVolver();
   };
 
   const obtenerNombreFamilia = (codigoFamilia) => {
-    const famEncontrada = familias.find(
+    const fam = familias.find(
       (f) =>
-        String(f.codigo).toUpperCase() === String(codigoFamilia).toUpperCase()
+        String(f.codigo || "").toUpperCase() ===
+        String(codigoFamilia || "").toUpperCase()
     );
-    return famEncontrada
-      ? `${famEncontrada.codigo} - ${famEncontrada.nombre}`
-      : codigoFamilia;
+    return fam ? `${fam.codigo} - ${fam.nombre}` : codigoFamilia || "-";
   };
 
-  return (
-    <div className="categoria-container" onMouseDown={prevenirDesenfoque}>
-      {/* FORMULARIO */}
-      <div className="categoria-formulario">
-        <h2>Gestión de Categorías</h2>
+  // =====================================================
+  // KPIs Y FILTRADO
+  // =====================================================
+  const kpis = useMemo(() => {
+    let activos = 0;
+    let inactivos = 0;
+    categorias.forEach((c) => {
+      if (c.estado === "No") inactivos += 1;
+      else activos += 1;
+    });
+    return { total: categorias.length, activos, inactivos };
+  }, [categorias]);
 
-        {/* MENSAJE DEL SISTEMA INTEGRADO */}
+  const categoriasFiltradas = useMemo(() => {
+    const q = busquedaTexto.trim().toLowerCase();
+    const famFiltro = filtroFamilia.trim().toUpperCase();
+
+    return categorias
+      .map((cat, indiceOriginal) => ({ cat, indiceOriginal }))
+      .filter(({ cat }) => {
+        const coincideTexto =
+          !q ||
+          String(cat.codigo || "").toLowerCase().includes(q) ||
+          String(cat.nombre || "").toLowerCase().includes(q);
+
+        const coincideFamilia =
+          famFiltro === "TODOS" ||
+          String(cat.familia || "").trim().toUpperCase() === famFiltro;
+
+        const coincideEstado =
+          filtroEstado === "TODOS" || String(cat.estado || "") === filtroEstado;
+
+        return coincideTexto && coincideFamilia && coincideEstado;
+      });
+  }, [categorias, busquedaTexto, filtroFamilia, filtroEstado]);
+
+  return (
+    <div className="categoria-container">
+      {/* CABECERA + KPIs */}
+      <div className="categoria-formulario">
+        <div className="cat-header-bar">
+          <div>
+            <h2>Gestión de Categorías</h2>
+            <p className="cat-subtitle">
+              Clasificación de productos vinculada a familias
+            </p>
+          </div>
+
+          <div className="cat-header-actions">
+            <button
+              type="button"
+              className="cat-btn-primary"
+              onClick={nuevo}
+              disabled={formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">add_circle</span>
+              <span>Nueva Categoría</span>
+            </button>
+            <button
+              type="button"
+              className="cat-btn-secondary"
+              onClick={editar}
+              disabled={indiceActual === -1 || formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">edit</span>
+              <span>Editar</span>
+            </button>
+            <button
+              type="button"
+              className="cat-btn-secondary"
+              onClick={activarDesactivar}
+              disabled={indiceActual === -1 || formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">toggle_on</span>
+              <span>{estado === "Sí" ? "Desactivar" : "Activar"}</span>
+            </button>
+            <button
+              type="button"
+              className="cat-btn-secondary"
+              onClick={() => window.print()}
+              disabled={formularioActivo}
+            >
+              <span className="material-symbols-outlined">print</span>
+              <span>Imprimir</span>
+            </button>
+            <button
+              type="button"
+              className="cat-btn-danger"
+              onClick={salir}
+              disabled={guardando}
+            >
+              <span className="material-symbols-outlined">logout</span>
+              <span>Salir</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="cat-kpis">
+          <button
+            type="button"
+            className={`cat-kpi ${filtroEstado === "TODOS" ? "activa" : ""}`}
+            onClick={() => setFiltroEstado("TODOS")}
+          >
+            <span>Total</span>
+            <strong>{kpis.total}</strong>
+          </button>
+          <button
+            type="button"
+            className={`cat-kpi ok ${filtroEstado === "Sí" ? "activa" : ""}`}
+            onClick={() => setFiltroEstado("Sí")}
+          >
+            <span>Activas</span>
+            <strong>{kpis.activos}</strong>
+          </button>
+          <button
+            type="button"
+            className={`cat-kpi off ${filtroEstado === "No" ? "activa" : ""}`}
+            onClick={() => setFiltroEstado("No")}
+          >
+            <span>Inactivas</span>
+            <strong>{kpis.inactivos}</strong>
+          </button>
+        </div>
+
         {mensajeSistema.texto && (
           <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
             <span className="material-symbols-outlined">
@@ -475,162 +531,148 @@ function Categoria({
           </div>
         )}
 
-        <form onSubmit={modo === "editar" ? actualizar : guardar}>
-          <div className="campos-grid">
-            {/* CÓDIGO */}
-            <div className="campo">
-              <label htmlFor="codigo-cat">Código *</label>
-              <input
-                id="codigo-cat"
-                ref={codigoRef}
-                type="text"
-                value={codigo}
-                onChange={manejarCodigo}
-                onBlur={validarCodigoParaMover}
-                onKeyDown={(e) =>
-                  manejarTecla(e, validarCodigoParaMover, nombreRef)
-                }
-                placeholder="Ej: CAT001"
-                maxLength={10}
-                disabled={!formularioActivo}
-                className={errores.codigo ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.codigo && (
-                <small className="error">⚠ {errores.codigo}</small>
-              )}
-              {formularioActivo && (
-                <div className="contador">{codigo.length}/10</div>
+        {/* FORMULARIO COLAPSABLE */}
+        {mostrarFormulario && (
+          <form
+            className="cat-form-card"
+            onSubmit={modo === "editar" ? actualizar : guardar}
+          >
+            <div className="cat-form-topbar">
+              <span className="cat-modo-badge">
+                {modo === "nuevo"
+                  ? "NUEVA CATEGORÍA"
+                  : modo === "editar"
+                  ? `EDITANDO: ${codigoOriginal}`
+                  : `CONSULTA: ${codigo}`}
+              </span>
+              {!formularioActivo && (
+                <button
+                  type="button"
+                  className="cat-btn-secondary"
+                  onClick={() => setMostrarFormulario(false)}
+                >
+                  Cerrar
+                </button>
               )}
             </div>
 
-            {/* NOMBRE */}
-            <div className="campo">
-              <label htmlFor="nombre-cat">Nombre *</label>
-              <input
-                id="nombre-cat"
-                ref={nombreRef}
-                type="text"
-                value={nombre}
-                onChange={(e) => {
-                  setNombre(e.target.value);
-                  setErrores((prev) => ({ ...prev, nombre: "" }));
-                }}
-                onBlur={validarNombreParaMover}
-                onMouseDown={(e) =>
-                  manejarIntentoCambio(e, validarCodigoParaMover)
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(e, validarNombreParaMover, familiaRef)
-                }
-                placeholder="Ej: Cuadernos"
-                maxLength={100}
-                disabled={!formularioActivo}
-                className={errores.nombre ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.nombre && (
-                <small className="error">⚠ {errores.nombre}</small>
-              )}
-              {formularioActivo && (
-                <div className="contador">{nombre.length}/100</div>
-              )}
+            <div className="campos-grid">
+              <div className="campo">
+                <label htmlFor="codigo-cat">Código *</label>
+                <input
+                  id="codigo-cat"
+                  ref={codigoRef}
+                  type="text"
+                  value={codigo}
+                  onChange={manejarCodigo}
+                  onKeyDown={(e) => manejarTecla(e, nombreRef)}
+                  placeholder="Ej: CAT001"
+                  maxLength={10}
+                  disabled={!formularioActivo}
+                  className={errores.codigo ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.codigo && (
+                  <small className="error">⚠ {errores.codigo}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="nombre-cat">Nombre *</label>
+                <input
+                  id="nombre-cat"
+                  ref={nombreRef}
+                  type="text"
+                  value={nombre}
+                  onChange={(e) => {
+                    setNombre(e.target.value);
+                    setErrores((prev) => ({ ...prev, nombre: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, familiaRef)}
+                  placeholder="Ej: Cuadernos"
+                  maxLength={100}
+                  disabled={!formularioActivo}
+                  className={errores.nombre ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.nombre && (
+                  <small className="error">⚠ {errores.nombre}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="familia-cat">Familia *</label>
+                <select
+                  id="familia-cat"
+                  ref={familiaRef}
+                  value={familia}
+                  onChange={(e) => {
+                    setFamilia(e.target.value);
+                    setErrores((prev) => ({ ...prev, familia: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, estadoRef)}
+                  disabled={!formularioActivo}
+                  className={errores.familia ? "campo-error" : ""}
+                >
+                  <option value="">
+                    {familias.length === 0
+                      ? "No hay familias disponibles"
+                      : "Seleccione una familia"}
+                  </option>
+                  {familias
+                    .filter((f) => f.estado === "Sí")
+                    .map((f) => (
+                      <option key={f.codigo} value={f.codigo}>
+                        {f.codigo} - {f.nombre}
+                      </option>
+                    ))}
+                </select>
+                {formularioActivo && errores.familia && (
+                  <small className="error">⚠ {errores.familia}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="estado-cat">Estado</label>
+                <select
+                  id="estado-cat"
+                  ref={estadoRef}
+                  value={estado}
+                  onChange={(e) => setEstado(e.target.value)}
+                  disabled={!formularioActivo}
+                >
+                  <option value="Sí">Sí (Activo)</option>
+                  <option value="No">No (Inactivo)</option>
+                </select>
+              </div>
             </div>
 
-            {/* FAMILIA */}
-            <div className="campo">
-              <label htmlFor="familia-cat">Familia *</label>
-              <select
-                id="familia-cat"
-                ref={familiaRef}
-                value={familia}
-                onChange={(e) => {
-                  setFamilia(e.target.value);
-                  setErrores((prev) => ({ ...prev, familia: "" }));
-                }}
-                onBlur={validarFamiliaParaMover}
-                onMouseDown={(e) =>
-                  manejarIntentoCambio(e, validarNombreParaMover)
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(e, validarFamiliaParaMover, estadoRef)
-                }
-                disabled={!formularioActivo}
-                className={errores.familia ? "campo-error" : ""}
-              >
-                <option value="">
-                  {familias.length === 0
-                    ? "No hay familias disponibles"
-                    : "Seleccione una familia"}
-                </option>
-                {familias
-                  .filter((f) => f.estado === "Sí")
-                  .map((f) => (
-                    <option key={f.codigo} value={f.codigo}>
-                      {f.codigo} - {f.nombre}
-                    </option>
-                  ))}
-              </select>
-              {formularioActivo && errores.familia && (
-                <small className="error">⚠ {errores.familia}</small>
-              )}
-            </div>
-
-            {/* ESTADO */}
-            <div className="campo">
-              <label htmlFor="estado-cat">Estado</label>
-              <select
-                id="estado-cat"
-                ref={estadoRef}
-                value={estado}
-                onChange={(e) => setEstado(e.target.value)}
-                onMouseDown={(e) =>
-                  manejarIntentoCambio(e, validarFamiliaParaMover)
-                }
-                disabled={!formularioActivo}
-              >
-                <option value="Sí">Sí (Activo)</option>
-                <option value="No">No (Inactivo)</option>
-              </select>
-            </div>
-          </div>
-        </form>
-      </div>
-
-      {/* OPERACIONES */}
-      <div className="botones-operacion">
-        <button type="button" onClick={nuevo} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">add_circle</span> Nuevo
-        </button>
-        <button
-          type="button"
-          onClick={modo === "editar" ? actualizar : guardar}
-          disabled={!formularioActivo}
-        >
-          <span className="material-symbols-outlined">save</span> Guardar
-        </button>
-        <button
-          type="button"
-          onClick={editar}
-          disabled={indiceActual === -1 || formularioActivo}
-        >
-          <span className="material-symbols-outlined">edit</span> Editar
-        </button>
-        <button type="button" onClick={deshacer} disabled={!formularioActivo}>
-          <span className="material-symbols-outlined">undo</span> Deshacer
-        </button>
-        <button
-          type="button"
-          onClick={activarDesactivar}
-          disabled={indiceActual === -1 || formularioActivo}
-        >
-          <span className="material-symbols-outlined">toggle_on</span> Activar /
-          Desactivar
-        </button>
-        <button type="button" onClick={imprimir} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">print</span> Imprimir
-        </button>
-        <button type="button" className="btn-salir" onClick={salir}>
-          <span className="material-symbols-outlined">logout</span> Salir
-        </button>
+            {formularioActivo && (
+              <div className="cat-form-actions">
+                <button
+                  type="button"
+                  className="cat-btn-secondary"
+                  onClick={deshacer}
+                  disabled={guardando}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="cat-btn-primary"
+                  disabled={guardando}
+                >
+                  <span className="material-symbols-outlined">save</span>
+                  <span>
+                    {guardando
+                      ? "Guardando..."
+                      : modo === "editar"
+                      ? "Guardar Cambios"
+                      : "Registrar Categoría"}
+                  </span>
+                </button>
+              </div>
+            )}
+          </form>
+        )}
       </div>
 
       {/* LISTADO */}
@@ -639,15 +681,76 @@ function Categoria({
           <div>
             <h2>Categorías Registradas</h2>
             <p className="descripcion-listado">
-              Seleccione un registro para consultar sus datos.
+              Mostrando {categoriasFiltradas.length} de {categorias.length}{" "}
+              categorías. Clic para seleccionar; doble clic para editar.
             </p>
           </div>
         </div>
 
+        {categorias.length > 0 && (
+          <div className="filtros-tabla">
+            <div className="filtro-grupo">
+              <label>Buscar</label>
+              <input
+                type="text"
+                value={busquedaTexto}
+                placeholder="Código o Nombre"
+                onChange={(e) => setBusquedaTexto(e.target.value)}
+              />
+            </div>
+
+            <div className="filtro-grupo">
+              <label>Familia</label>
+              <select
+                value={filtroFamilia}
+                onChange={(e) => setFiltroFamilia(e.target.value)}
+              >
+                <option value="TODOS">Todas las familias</option>
+                {familias.map((f) => (
+                  <option key={f.codigo} value={f.codigo}>
+                    {f.codigo} - {f.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="filtro-grupo">
+              <label>Estado</label>
+              <select
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+              >
+                <option value="TODOS">Todos</option>
+                <option value="Sí">Activas</option>
+                <option value="No">Inactivas</option>
+              </select>
+            </div>
+
+            <div className="filtro-acciones">
+              <button
+                type="button"
+                onClick={() => {
+                  setBusquedaTexto("");
+                  setFiltroFamilia("TODOS");
+                  setFiltroEstado("TODOS");
+                }}
+              >
+                Limpiar Filtros
+              </button>
+            </div>
+          </div>
+        )}
+
         {categorias.length === 0 ? (
           <div className="lista-vacia">
             <p>No hay categorías registradas.</p>
-            <small>Presione "Nuevo" para registrar la primera categoría.</small>
+            <small>
+              Presione "Nueva Categoría" para registrar la primera.
+            </small>
+          </div>
+        ) : categoriasFiltradas.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay resultados para los filtros aplicados.</p>
           </div>
         ) : (
           <div className="tabla-contenedor">
@@ -662,17 +765,35 @@ function Categoria({
                 </tr>
               </thead>
               <tbody>
-                {categorias.map((cat, index) => (
+                {categoriasFiltradas.map(({ cat, indiceOriginal }, index) => (
                   <tr
                     key={cat.codigo || index}
-                    onClick={() => cargarCategoria(index)}
-                    className={indiceActual === index ? "fila-seleccionada" : ""}
+                    onClick={() => cargarCategoria(indiceOriginal, false)}
+                    onDoubleClick={() => {
+                      if (!formularioActivo) {
+                        cargarCategoria(indiceOriginal, true);
+                        setModo("editar");
+                        setCodigoOriginal(cat.codigo);
+                        requestAnimationFrame(() => codigoRef.current?.focus());
+                      }
+                    }}
+                    className={
+                      indiceActual === indiceOriginal ? "fila-seleccionada" : ""
+                    }
                   >
                     <td>{index + 1}</td>
                     <td>{cat.codigo}</td>
                     <td>{cat.nombre}</td>
                     <td>{obtenerNombreFamilia(cat.familia)}</td>
-                    <td>{cat.estado}</td>
+                    <td>
+                      <span
+                        className={`cat-estado-badge ${
+                          cat.estado === "Sí" ? "activo" : "inactivo"
+                        }`}
+                      >
+                        {cat.estado === "Sí" ? "Activo" : "Inactivo"}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -680,6 +801,41 @@ function Categoria({
           </div>
         )}
       </div>
+
+      {/* MODAL CONFIRMACIÓN SALIDA */}
+      {confirmarSalida && (
+        <div
+          className="cat-modal-backdrop"
+          onClick={() => setConfirmarSalida(false)}
+        >
+          <div className="cat-modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Salir sin guardar</h3>
+            <p>
+              Hay cambios en el formulario de categoría. ¿Deseás salir y
+              descartarlos?
+            </p>
+            <div className="cat-modal-footer">
+              <button
+                type="button"
+                className="cat-btn-secondary"
+                onClick={() => setConfirmarSalida(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="cat-btn-danger"
+                onClick={() => {
+                  setConfirmarSalida(false);
+                  if (onVolver) onVolver();
+                }}
+              >
+                Sí, salir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

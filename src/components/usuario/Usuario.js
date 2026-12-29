@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import "./Usuario.css";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -9,19 +9,35 @@ const normalizarRol = (valor) => {
   return "cajero";
 };
 
-function Usuario({ usuarios = [], setUsuarios, onVolver }) {
+function Usuario({
+  usuarios = [],
+  setUsuarios,
+  recargarUsuarios,
+  onVolver,
+}) {
   const [idUsuario, setIdUsuario] = useState("");
   const [nombre, setNombre] = useState("");
   const [usuario, setUsuario] = useState("");
   const [password, setPassword] = useState("");
+  const [mostrarPassword, setMostrarPassword] = useState(false);
   const [rol, setRol] = useState("cajero");
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
   const [idOriginal, setIdOriginal] = useState("");
   const [modo, setModo] = useState("consulta"); // "consulta" | "nuevo" | "editar"
+  const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [confirmarSalida, setConfirmarSalida] = useState(false);
+
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
+  const mensajeTimerRef = useRef(null);
+
+  // FILTROS EN TIEMPO REAL
+  const [busquedaTexto, setBusquedaTexto] = useState("");
+  const [filtroRol, setFiltroRol] = useState("TODOS");
+  const [filtroEstado, setFiltroEstado] = useState("TODOS");
 
   const idRef = useRef(null);
   const nombreRef = useRef(null);
@@ -32,20 +48,34 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
 
   const formularioActivo = modo === "nuevo" || modo === "editar";
 
-  const mostrarMensaje = (texto, tipo = "exito") => {
+  const mostrarMensaje = useCallback((texto, tipo = "exito") => {
     setMensajeSistema({ texto, tipo });
-    setTimeout(() => {
+    if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    mensajeTimerRef.current = setTimeout(() => {
       setMensajeSistema({ texto: "", tipo: "" });
     }, 4000);
-  };
+  }, []);
 
   useEffect(() => {
+    return () => {
+      if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Array.isArray(usuarios) && usuarios.length > 0) return;
+
+    let cancelado = false;
     const obtenerUsuarios = async () => {
       try {
+        if (typeof recargarUsuarios === "function") {
+          await recargarUsuarios();
+          return;
+        }
         const res = await fetch(`${API_URL}/api/usuarios`);
         if (res.ok) {
           const data = await res.json();
-          if (typeof setUsuarios === "function") {
+          if (!cancelado && typeof setUsuarios === "function") {
             setUsuarios(Array.isArray(data) ? data : []);
           }
         }
@@ -54,7 +84,19 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
       }
     };
     obtenerUsuarios();
-  }, [setUsuarios]);
+    return () => {
+      cancelado = true;
+    };
+  }, [usuarios, recargarUsuarios, setUsuarios]);
+
+  useEffect(() => {
+    if (!confirmarSalida) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setConfirmarSalida(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmarSalida]);
 
   const idExiste = (valor, excluirIndice = -1) =>
     usuarios.some(
@@ -78,6 +120,7 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
     setNombre("");
     setUsuario("");
     setPassword("");
+    setMostrarPassword(false);
     setRol("cajero");
     setEstado("Sí");
     setErrores({});
@@ -88,13 +131,22 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
     setIndiceActual(-1);
     setIdOriginal("");
     setModo("nuevo");
-    setTimeout(() => idRef.current?.focus(), 100);
+    setMostrarFormulario(true);
+    requestAnimationFrame(() => idRef.current?.focus());
+  };
+
+  const manejarTecla = (e, siguienteRef) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      requestAnimationFrame(() => siguienteRef?.current?.focus());
+    }
   };
 
   const validarTodosLosCampos = () => {
     const nuevosErrores = {};
     const idLimpio = idUsuario.trim().toUpperCase();
     const userLimpio = usuario.trim().toLowerCase();
+    const passLimpia = password.trim();
 
     if (!idLimpio) {
       nuevosErrores.idUsuario = "El ID de usuario es obligatorio.";
@@ -114,26 +166,30 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
       nuevosErrores.usuario = `El usuario "${userLimpio}" ya está en uso.`;
     }
 
-    if (modo === "nuevo" && !password.trim()) {
-      nuevosErrores.password = "La contraseña es obligatoria para un usuario nuevo.";
+    if (modo === "nuevo" && !passLimpia) {
+      nuevosErrores.password =
+        "La contraseña es obligatoria para un usuario nuevo.";
+    } else if (passLimpia && passLimpia.length < 6) {
+      nuevosErrores.password =
+        "La contraseña debe tener al menos 6 caracteres.";
     }
 
     setErrores(nuevosErrores);
 
     if (nuevosErrores.idUsuario) {
-      setTimeout(() => idRef.current?.focus(), 0);
+      requestAnimationFrame(() => idRef.current?.focus());
       return false;
     }
     if (nuevosErrores.nombre) {
-      setTimeout(() => nombreRef.current?.focus(), 0);
+      requestAnimationFrame(() => nombreRef.current?.focus());
       return false;
     }
     if (nuevosErrores.usuario) {
-      setTimeout(() => usuarioRef.current?.focus(), 0);
+      requestAnimationFrame(() => usuarioRef.current?.focus());
       return false;
     }
     if (nuevosErrores.password) {
-      setTimeout(() => passwordRef.current?.focus(), 0);
+      requestAnimationFrame(() => passwordRef.current?.focus());
       return false;
     }
 
@@ -154,6 +210,7 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
     };
 
     try {
+      setGuardando(true);
       const res = await fetch(`${API_URL}/api/usuarios`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -182,16 +239,19 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
       setIndiceActual(-1);
       setIdOriginal("");
       setModo("consulta");
+      setMostrarFormulario(false);
     } catch (error) {
       console.error("Error al guardar usuario:", error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const cargarUsuario = (indice) => {
+  const cargarUsuario = (indice, abrirForm = false) => {
     if (formularioActivo) {
       mostrarMensaje(
-        "Guarde o deshaga los cambios antes de seleccionar otro usuario.",
+        "Guarde o cancele los cambios antes de seleccionar otro usuario.",
         "error"
       );
       return;
@@ -204,12 +264,14 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
     setNombre(u.nombre || "");
     setUsuario(u.usuario || "");
     setPassword("");
+    setMostrarPassword(false);
     setRol(normalizarRol(u.rol));
     setEstado(u.estado === "No" ? "No" : "Sí");
     setIdOriginal(idActual);
     setIndiceActual(indice);
     setErrores({});
     setModo("consulta");
+    if (abrirForm) setMostrarFormulario(true);
   };
 
   const editar = () => {
@@ -218,9 +280,11 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
       return;
     }
     setPassword("");
+    setMostrarPassword(false);
     setErrores({});
     setModo("editar");
-    setTimeout(() => nombreRef.current?.focus(), 100);
+    setMostrarFormulario(true);
+    requestAnimationFrame(() => nombreRef.current?.focus());
   };
 
   const actualizar = async (e) => {
@@ -239,6 +303,7 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
     }
 
     try {
+      setGuardando(true);
       const res = await fetch(
         `${API_URL}/api/usuarios/${encodeURIComponent(idOriginal)}`,
         {
@@ -267,20 +332,24 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
       setUsuarios((prev) =>
         prev.map((u, idx) => (idx === indiceActual ? actualizado : u))
       );
-      setIdOriginal(actualizado.idUsuario);
+      setIdOriginal(actualizado.idUsuario ?? actualizado.id_usuario ?? payload.idUsuario);
       setPassword("");
+      setMostrarPassword(false);
       setModo("consulta");
+      setMostrarFormulario(false);
       mostrarMensaje("Usuario actualizado correctamente.", "exito");
     } catch (error) {
       console.error("Error al actualizar usuario:", error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
   const deshacer = () => {
     setErrores({});
     if (modo === "editar" && indiceActual !== -1) {
-      cargarUsuario(indiceActual);
+      cargarUsuario(indiceActual, false);
       return;
     }
     if (modo === "nuevo") {
@@ -288,9 +357,8 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
       setIndiceActual(-1);
       setIdOriginal("");
       setModo("consulta");
-      return;
+      setMostrarFormulario(false);
     }
-    mostrarMensaje("No hay cambios pendientes para deshacer.", "error");
   };
 
   const activarDesactivar = async () => {
@@ -302,6 +370,7 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
     const nuevoEstado = estado === "Sí" ? "No" : "Sí";
 
     try {
+      setGuardando(true);
       const res = await fetch(
         `${API_URL}/api/usuarios/${encodeURIComponent(idOriginal)}/estado`,
         {
@@ -334,23 +403,153 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
     } catch (error) {
       console.error("Error al cambiar estado:", error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
   const salir = () => {
     if (formularioActivo) {
-      const confirmar = window.confirm(
-        "Hay cambios en el formulario. ¿Desea salir sin guardar?"
-      );
-      if (!confirmar) return;
+      setConfirmarSalida(true);
+      return;
     }
     if (onVolver) onVolver();
   };
 
+  const kpis = useMemo(() => {
+    let admins = 0;
+    let cajeros = 0;
+    let activos = 0;
+    usuarios.forEach((u) => {
+      if (normalizarRol(u.rol) === "admin") admins += 1;
+      else cajeros += 1;
+      if (u.estado !== "No") activos += 1;
+    });
+    return { total: usuarios.length, admins, cajeros, activos };
+  }, [usuarios]);
+
+  const usuariosFiltrados = useMemo(() => {
+    const q = busquedaTexto.trim().toLowerCase();
+
+    return usuarios
+      .map((u, indiceOriginal) => ({ u, indiceOriginal }))
+      .filter(({ u }) => {
+        const idFila = String(u.idUsuario ?? u.id_usuario ?? "").toLowerCase();
+        const coincideTexto =
+          !q ||
+          idFila.includes(q) ||
+          String(u.nombre || "").toLowerCase().includes(q) ||
+          String(u.usuario || "").toLowerCase().includes(q);
+
+        const coincideRol =
+          filtroRol === "TODOS" || normalizarRol(u.rol) === filtroRol;
+
+        const est = u.estado === "No" ? "No" : "Sí";
+        const coincideEstado =
+          filtroEstado === "TODOS" || est === filtroEstado;
+
+        return coincideTexto && coincideRol && coincideEstado;
+      });
+  }, [usuarios, busquedaTexto, filtroRol, filtroEstado]);
+
   return (
-    <div className="familia-container">
-      <div className="familia-formulario">
-        <h2>Gestión de Usuarios y Roles</h2>
+    <div className="usuario-container">
+      <div className="usuario-formulario">
+        <div className="usr-header-bar">
+          <div>
+            <h2>Gestión de Usuarios y Roles</h2>
+            <p className="usr-subtitle">
+              Administración de accesos, credenciales y permisos del SGCL
+            </p>
+          </div>
+
+          <div className="usr-header-actions">
+            <button
+              type="button"
+              className="usr-btn-primary"
+              onClick={nuevo}
+              disabled={formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">person_add</span>
+              <span>Nuevo Usuario</span>
+            </button>
+            <button
+              type="button"
+              className="usr-btn-secondary"
+              onClick={editar}
+              disabled={indiceActual === -1 || formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">edit</span>
+              <span>Editar</span>
+            </button>
+            <button
+              type="button"
+              className="usr-btn-secondary"
+              onClick={activarDesactivar}
+              disabled={indiceActual === -1 || formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">toggle_on</span>
+              <span>{estado === "Sí" ? "Desactivar" : "Activar"}</span>
+            </button>
+            <button
+              type="button"
+              className="usr-btn-danger"
+              onClick={salir}
+              disabled={guardando}
+            >
+              <span className="material-symbols-outlined">logout</span>
+              <span>Salir</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="usr-kpis">
+          <button
+            type="button"
+            className={`usr-kpi ${
+              filtroRol === "TODOS" && filtroEstado === "TODOS" ? "activa" : ""
+            }`}
+            onClick={() => {
+              setFiltroRol("TODOS");
+              setFiltroEstado("TODOS");
+            }}
+          >
+            <span>Total</span>
+            <strong>{kpis.total}</strong>
+          </button>
+          <button
+            type="button"
+            className={`usr-kpi admin ${filtroRol === "admin" ? "activa" : ""}`}
+            onClick={() =>
+              setFiltroRol((prev) => (prev === "admin" ? "TODOS" : "admin"))
+            }
+          >
+            <span>Admins</span>
+            <strong>{kpis.admins}</strong>
+          </button>
+          <button
+            type="button"
+            className={`usr-kpi cajero ${
+              filtroRol === "cajero" ? "activa" : ""
+            }`}
+            onClick={() =>
+              setFiltroRol((prev) => (prev === "cajero" ? "TODOS" : "cajero"))
+            }
+          >
+            <span>Cajeros</span>
+            <strong>{kpis.cajeros}</strong>
+          </button>
+          <button
+            type="button"
+            className={`usr-kpi ok ${filtroEstado === "Sí" ? "activa" : ""}`}
+            onClick={() =>
+              setFiltroEstado((prev) => (prev === "Sí" ? "TODOS" : "Sí"))
+            }
+          >
+            <span>Activos</span>
+            <strong>{kpis.activos}</strong>
+          </button>
+        </div>
 
         {mensajeSistema.texto && (
           <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
@@ -361,180 +560,272 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
           </div>
         )}
 
-        <form onSubmit={modo === "editar" ? actualizar : guardar}>
-          <div className="campos-grid">
-            <div className="campo">
-              <label htmlFor="id-usr">ID Usuario *</label>
-              <input
-                id="id-usr"
-                ref={idRef}
-                type="text"
-                maxLength={20}
-                value={idUsuario}
-                disabled={!formularioActivo}
-                placeholder="Ej: USR001"
-                onChange={(e) => {
-                  setIdUsuario(
-                    e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "")
-                  );
-                  setErrores((prev) => ({ ...prev, idUsuario: "" }));
-                }}
-                className={errores.idUsuario ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.idUsuario && (
-                <small className="error">⚠ {errores.idUsuario}</small>
+        {mostrarFormulario && (
+          <form
+            className="usr-form-card"
+            onSubmit={modo === "editar" ? actualizar : guardar}
+          >
+            <div className="usr-form-topbar">
+              <span className="usr-modo-badge">
+                {modo === "nuevo"
+                  ? "NUEVO USUARIO"
+                  : modo === "editar"
+                  ? `EDITANDO: ${idOriginal}`
+                  : `CONSULTA: ${idUsuario}`}
+              </span>
+              {!formularioActivo && (
+                <button
+                  type="button"
+                  className="usr-btn-secondary"
+                  onClick={() => setMostrarFormulario(false)}
+                >
+                  Cerrar
+                </button>
               )}
             </div>
 
-            <div className="campo">
-              <label htmlFor="nombre-usr">Nombre *</label>
-              <input
-                id="nombre-usr"
-                ref={nombreRef}
-                type="text"
-                maxLength={100}
-                value={nombre}
-                disabled={!formularioActivo}
-                placeholder="Ej: Francisco Ocampos"
-                onChange={(e) => {
-                  setNombre(e.target.value);
-                  setErrores((prev) => ({ ...prev, nombre: "" }));
-                }}
-                className={errores.nombre ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.nombre && (
-                <small className="error">⚠ {errores.nombre}</small>
-              )}
+            <div className="campos-grid">
+              <div className="campo">
+                <label htmlFor="id-usr">ID Usuario *</label>
+                <input
+                  id="id-usr"
+                  ref={idRef}
+                  type="text"
+                  maxLength={20}
+                  value={idUsuario}
+                  disabled={!formularioActivo}
+                  placeholder="Ej: USR001"
+                  onKeyDown={(e) => manejarTecla(e, nombreRef)}
+                  onChange={(e) => {
+                    setIdUsuario(
+                      e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "")
+                    );
+                    setErrores((prev) => ({ ...prev, idUsuario: "" }));
+                  }}
+                  className={errores.idUsuario ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.idUsuario && (
+                  <small className="error">⚠ {errores.idUsuario}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="nombre-usr">Nombre *</label>
+                <input
+                  id="nombre-usr"
+                  ref={nombreRef}
+                  type="text"
+                  maxLength={100}
+                  value={nombre}
+                  disabled={!formularioActivo}
+                  placeholder="Ej: Francisco Ocampos"
+                  onKeyDown={(e) => manejarTecla(e, usuarioRef)}
+                  onChange={(e) => {
+                    setNombre(e.target.value);
+                    setErrores((prev) => ({ ...prev, nombre: "" }));
+                  }}
+                  className={errores.nombre ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.nombre && (
+                  <small className="error">⚠ {errores.nombre}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="login-usr">Usuario (Login) *</label>
+                <input
+                  id="login-usr"
+                  ref={usuarioRef}
+                  type="text"
+                  maxLength={50}
+                  value={usuario}
+                  disabled={!formularioActivo}
+                  placeholder="Ej: focampos"
+                  autoComplete="username"
+                  onKeyDown={(e) => manejarTecla(e, passwordRef)}
+                  onChange={(e) => {
+                    setUsuario(e.target.value.replace(/\s+/g, "").toLowerCase());
+                    setErrores((prev) => ({ ...prev, usuario: "" }));
+                  }}
+                  className={errores.usuario ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.usuario && (
+                  <small className="error">⚠ {errores.usuario}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="pass-usr">
+                  {modo === "editar"
+                    ? "Nueva Contraseña (opcional)"
+                    : "Contraseña *"}
+                </label>
+                <div className="usr-pass-wrapper">
+                  <input
+                    id="pass-usr"
+                    ref={passwordRef}
+                    type={mostrarPassword ? "text" : "password"}
+                    maxLength={255}
+                    value={password}
+                    disabled={!formularioActivo}
+                    autoComplete="new-password"
+                    placeholder={
+                      modo === "editar"
+                        ? "Dejar vacío para mantener la actual"
+                        : "Mínimo 6 caracteres"
+                    }
+                    onKeyDown={(e) => manejarTecla(e, rolRef)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setErrores((prev) => ({ ...prev, password: "" }));
+                    }}
+                    className={errores.password ? "campo-error" : ""}
+                  />
+                  <button
+                    type="button"
+                    className="usr-pass-toggle"
+                    disabled={!formularioActivo}
+                    onClick={() => setMostrarPassword((prev) => !prev)}
+                    title={mostrarPassword ? "Ocultar" : "Mostrar"}
+                  >
+                    <span className="material-symbols-outlined">
+                      {mostrarPassword ? "visibility_off" : "visibility"}
+                    </span>
+                  </button>
+                </div>
+                {formularioActivo && errores.password && (
+                  <small className="error">⚠ {errores.password}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="rol-usr">Rol *</label>
+                <select
+                  id="rol-usr"
+                  ref={rolRef}
+                  value={rol}
+                  disabled={!formularioActivo}
+                  onChange={(e) => setRol(e.target.value)}
+                >
+                  <option value="cajero">cajero</option>
+                  <option value="admin">admin</option>
+                </select>
+              </div>
+
+              <div className="campo">
+                <label htmlFor="estado-usr">Estado</label>
+                <select
+                  id="estado-usr"
+                  ref={estadoRef}
+                  value={estado}
+                  disabled={!formularioActivo}
+                  onChange={(e) => setEstado(e.target.value)}
+                >
+                  <option value="Sí">Sí (Activo)</option>
+                  <option value="No">No (Inactivo)</option>
+                </select>
+              </div>
             </div>
 
-            <div className="campo">
-              <label htmlFor="login-usr">Usuario (Login) *</label>
-              <input
-                id="login-usr"
-                ref={usuarioRef}
-                type="text"
-                maxLength={50}
-                value={usuario}
-                disabled={!formularioActivo}
-                placeholder="Ej: focampos"
-                onChange={(e) => {
-                  setUsuario(e.target.value.replace(/\s+/g, "").toLowerCase());
-                  setErrores((prev) => ({ ...prev, usuario: "" }));
-                }}
-                className={errores.usuario ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.usuario && (
-                <small className="error">⚠ {errores.usuario}</small>
-              )}
-            </div>
-
-            <div className="campo">
-              <label htmlFor="pass-usr">
-                {modo === "editar"
-                  ? "Nueva Contraseña (opcional)"
-                  : "Contraseña *"}
-              </label>
-              <input
-                id="pass-usr"
-                ref={passwordRef}
-                type="password"
-                maxLength={255}
-                value={password}
-                disabled={!formularioActivo}
-                placeholder={
-                  modo === "editar"
-                    ? "Dejar vacío para mantener la actual"
-                    : "Ingrese una contraseña"
-                }
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setErrores((prev) => ({ ...prev, password: "" }));
-                }}
-                className={errores.password ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.password && (
-                <small className="error">⚠ {errores.password}</small>
-              )}
-            </div>
-
-            <div className="campo">
-              <label htmlFor="rol-usr">Rol *</label>
-              <select
-                id="rol-usr"
-                ref={rolRef}
-                value={rol}
-                disabled={!formularioActivo}
-                onChange={(e) => setRol(e.target.value)}
-              >
-                <option value="cajero">cajero</option>
-                <option value="admin">admin</option>
-              </select>
-            </div>
-
-            <div className="campo">
-              <label htmlFor="estado-usr">Estado</label>
-              <select
-                id="estado-usr"
-                ref={estadoRef}
-                value={estado}
-                disabled={!formularioActivo}
-                onChange={(e) => setEstado(e.target.value)}
-              >
-                <option value="Sí">Sí (Activo)</option>
-                <option value="No">No (Inactivo)</option>
-              </select>
-            </div>
-          </div>
-        </form>
+            {formularioActivo && (
+              <div className="usr-form-actions">
+                <button
+                  type="button"
+                  className="usr-btn-secondary"
+                  onClick={deshacer}
+                  disabled={guardando}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="usr-btn-primary"
+                  disabled={guardando}
+                >
+                  <span className="material-symbols-outlined">save</span>
+                  <span>
+                    {guardando
+                      ? "Guardando..."
+                      : modo === "editar"
+                      ? "Guardar Cambios"
+                      : "Registrar Usuario"}
+                  </span>
+                </button>
+              </div>
+            )}
+          </form>
+        )}
       </div>
 
-      <div className="botones-operacion">
-        <button type="button" onClick={nuevo} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">person_add</span> Nuevo
-        </button>
-        <button
-          type="button"
-          onClick={modo === "editar" ? actualizar : guardar}
-          disabled={!formularioActivo}
-        >
-          <span className="material-symbols-outlined">save</span> Guardar
-        </button>
-        <button
-          type="button"
-          onClick={editar}
-          disabled={indiceActual === -1 || formularioActivo}
-        >
-          <span className="material-symbols-outlined">edit</span> Editar
-        </button>
-        <button type="button" onClick={deshacer} disabled={!formularioActivo}>
-          <span className="material-symbols-outlined">undo</span> Deshacer
-        </button>
-        <button
-          type="button"
-          onClick={activarDesactivar}
-          disabled={indiceActual === -1 || formularioActivo}
-        >
-          <span className="material-symbols-outlined">toggle_on</span> Activar /
-          Desactivar
-        </button>
-        <button type="button" className="btn-salir" onClick={salir}>
-          <span className="material-symbols-outlined">logout</span> Salir
-        </button>
-      </div>
-
-      <div className="familia-listado">
+      <div className="usuario-listado">
         <div className="listado-header">
           <div>
             <h2>Usuarios Registrados</h2>
             <p className="descripcion-listado">
-              Seleccione un usuario para consultar, editar o cambiar su estado.
+              Mostrando {usuariosFiltrados.length} de {usuarios.length}{" "}
+              usuarios. Clic para seleccionar; doble clic para editar.
             </p>
           </div>
         </div>
 
+        {usuarios.length > 0 && (
+          <div className="filtros-tabla">
+            <div className="filtro-grupo">
+              <label>Buscar</label>
+              <input
+                type="text"
+                value={busquedaTexto}
+                placeholder="ID, Nombre o Login"
+                onChange={(e) => setBusquedaTexto(e.target.value)}
+              />
+            </div>
+
+            <div className="filtro-grupo">
+              <label>Rol</label>
+              <select
+                value={filtroRol}
+                onChange={(e) => setFiltroRol(e.target.value)}
+              >
+                <option value="TODOS">Todos</option>
+                <option value="admin">admin</option>
+                <option value="cajero">cajero</option>
+              </select>
+            </div>
+
+            <div className="filtro-grupo">
+              <label>Estado</label>
+              <select
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+              >
+                <option value="TODOS">Todos</option>
+                <option value="Sí">Activos</option>
+                <option value="No">Inactivos</option>
+              </select>
+            </div>
+
+            <div className="filtro-acciones">
+              <button
+                type="button"
+                onClick={() => {
+                  setBusquedaTexto("");
+                  setFiltroRol("TODOS");
+                  setFiltroEstado("TODOS");
+                }}
+              >
+                Limpiar Filtros
+              </button>
+            </div>
+          </div>
+        )}
+
         {usuarios.length === 0 ? (
           <div className="lista-vacia">
             <p>No hay usuarios registrados.</p>
+          </div>
+        ) : usuariosFiltrados.length === 0 ? (
+          <div className="lista-vacia">
+            <p>No hay resultados para los filtros aplicados.</p>
           </div>
         ) : (
           <div className="tabla-contenedor">
@@ -550,20 +841,44 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
                 </tr>
               </thead>
               <tbody>
-                {usuarios.map((u, idx) => {
-                  const idFila = u.idUsuario ?? u.id_usuario ?? idx;
+                {usuariosFiltrados.map(({ u, indiceOriginal }, idx) => {
+                  const idFila = u.idUsuario ?? u.id_usuario ?? indiceOriginal;
+                  const rolNorm = normalizarRol(u.rol);
+                  const activo = u.estado !== "No";
                   return (
                     <tr
                       key={idFila}
-                      onClick={() => cargarUsuario(idx)}
-                      className={indiceActual === idx ? "fila-seleccionada" : ""}
+                      onClick={() => cargarUsuario(indiceOriginal, false)}
+                      onDoubleClick={() => {
+                        if (!formularioActivo) {
+                          cargarUsuario(indiceOriginal, true);
+                          setModo("editar");
+                          setIdOriginal(String(idFila));
+                          requestAnimationFrame(() => nombreRef.current?.focus());
+                        }
+                      }}
+                      className={
+                        indiceActual === indiceOriginal ? "fila-seleccionada" : ""
+                      }
                     >
                       <td>{idx + 1}</td>
                       <td>{idFila}</td>
                       <td>{u.nombre}</td>
                       <td>{u.usuario}</td>
-                      <td>{normalizarRol(u.rol)}</td>
-                      <td>{u.estado}</td>
+                      <td>
+                        <span className={`usr-rol-badge ${rolNorm}`}>
+                          {rolNorm}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`usr-estado-badge ${
+                            activo ? "activo" : "inactivo"
+                          }`}
+                        >
+                          {activo ? "Activo" : "Inactivo"}
+                        </span>
+                      </td>
                     </tr>
                   );
                 })}
@@ -572,6 +887,40 @@ function Usuario({ usuarios = [], setUsuarios, onVolver }) {
           </div>
         )}
       </div>
+
+      {confirmarSalida && (
+        <div
+          className="usr-modal-backdrop"
+          onClick={() => setConfirmarSalida(false)}
+        >
+          <div className="usr-modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Salir sin guardar</h3>
+            <p>
+              Hay cambios en el formulario de usuario. ¿Deseás salir y
+              descartarlos?
+            </p>
+            <div className="usr-modal-footer">
+              <button
+                type="button"
+                className="usr-btn-secondary"
+                onClick={() => setConfirmarSalida(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="usr-btn-danger"
+                onClick={() => {
+                  setConfirmarSalida(false);
+                  if (onVolver) onVolver();
+                }}
+              >
+                Sí, salir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

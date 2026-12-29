@@ -351,7 +351,7 @@ app.post("/api/auth/login", async (req, res) => {
     const claveGuardada = String(fila.password_hash || "");
     const coincide =
       claveGuardada.startsWith("$2a$") || claveGuardada.startsWith("$2b$")
-        ? false // Si usás bcrypt, reemplazá por: await bcrypt.compare(passwordInput, claveGuardada)
+        ? false
         : passwordInput === claveGuardada;
 
     if (!coincide) {
@@ -380,7 +380,6 @@ app.post("/api/auth/login", async (req, res) => {
     });
   }
 });
-
 
 // =====================================================
 // CLIENTES
@@ -1095,6 +1094,49 @@ app.put("/api/categorias/:codigoOriginal", async (req, res) => {
 });
 
 // =====================================================
+// HELPER: REGISTRO AUTOMÁTICO DE MOVIMIENTOS (KÁRDEX)
+// =====================================================
+const registrarMovimientoAuto = async (
+  connection,
+  { producto, tipoMovimiento, cantidad, motivo, idUsuario = null }
+) => {
+  const cant = Number(cantidad || 0);
+  if (!producto || !Number.isInteger(cant) || cant <= 0) return;
+
+  const prefijo =
+    tipoMovimiento === "ENTRADA"
+      ? "ENT"
+      : tipoMovimiento === "SALIDA"
+      ? "SAL"
+      : "AJU";
+
+  const random = Math.floor(Math.random() * 900 + 100);
+  const idMov = `${prefijo}${Date.now().toString().slice(-7)}${random}`.slice(
+    0,
+    15
+  );
+
+  await connection.query(
+    `INSERT INTO movimiento_inventario (
+      id_movimiento_inventario,
+      id_producto,
+      tipo_movimiento,
+      cantidad,
+      motivo,
+      id_usuario
+    ) VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      idMov,
+      String(producto).trim(),
+      tipoMovimiento,
+      cant,
+      motivo ? String(motivo).trim().slice(0, 255) : null,
+      idUsuario ? String(idUsuario).trim() : null,
+    ]
+  );
+};
+
+// =====================================================
 // PRODUCTOS
 // =====================================================
 
@@ -1126,57 +1168,69 @@ app.get("/api/productos", async (req, res) => {
 });
 
 app.post("/api/productos", async (req, res) => {
-  const {
-    codigo,
-    nombre,
-    descripcion,
-    precioCompra,
-    precio,
-    stock,
-    stockMinimo,
-    categoria,
-    estado,
-  } = req.body;
-
-  if (
-    !codigo ||
-    !nombre ||
-    precio === undefined ||
-    precio === null ||
-    !categoria
-  ) {
-    return res.status(400).json({
-      mensaje:
-        "El código, nombre, precio de venta y categoría son obligatorios.",
-    });
-  }
+  const connection = await db.getConnection();
 
   try {
-    const [productoExistente] = await db.query(
-      `SELECT id_producto FROM productos WHERE id_producto = ?`,
-      [codigo.trim()]
+    const {
+      codigo,
+      nombre,
+      descripcion,
+      precioCompra,
+      precio,
+      stock,
+      stockMinimo,
+      categoria,
+      estado,
+    } = req.body;
+
+    const idUsuario =
+      req.body.idUsuario ?? req.body.id_usuario ?? req.body.empleado ?? null;
+
+    if (
+      !codigo ||
+      !nombre ||
+      precio === undefined ||
+      precio === null ||
+      !categoria
+    ) {
+      return res.status(400).json({
+        mensaje:
+          "El código, nombre, precio de venta y categoría son obligatorios.",
+      });
+    }
+
+    const codLimpio = String(codigo).trim();
+
+    await connection.beginTransaction();
+
+    const [productoExistente] = await connection.query(
+      `SELECT id_producto FROM productos WHERE id_producto = ? FOR UPDATE`,
+      [codLimpio]
     );
 
     if (productoExistente.length > 0) {
+      await connection.rollback();
       return res.status(409).json({
         mensaje: `El código de producto "${codigo}" ya existe.`,
       });
     }
 
-    const [categoriaExiste] = await db.query(
+    const [categoriaExiste] = await connection.query(
       `SELECT id_categoria FROM categoria WHERE id_categoria = ? AND estado = 'Sí'`,
       [categoria]
     );
 
     if (categoriaExiste.length === 0) {
+      await connection.rollback();
       return res.status(400).json({
         mensaje: "La categoría seleccionada no existe o se encuentra inactiva.",
       });
     }
 
     const estadoFinal = estado === "No" ? "No" : "Sí";
+    const stockInicial = Number(stock) || 0;
 
-    await db.query(
+    await connection.query(
       `INSERT INTO productos (
         id_producto,
         nombre_producto,
@@ -1189,24 +1243,36 @@ app.post("/api/productos", async (req, res) => {
         estado
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        codigo.trim(),
+        codLimpio,
         nombre.trim(),
         descripcion ? descripcion.trim() : null,
         precioCompra !== undefined && precioCompra !== null && precioCompra !== ""
           ? Number(precioCompra)
           : null,
         Number(precio),
-        Number(stock) || 0,
+        stockInicial,
         Number(stockMinimo) || 0,
         categoria,
         estadoFinal,
       ]
     );
 
+    if (stockInicial > 0) {
+      await registrarMovimientoAuto(connection, {
+        producto: codLimpio,
+        tipoMovimiento: "ENTRADA",
+        cantidad: stockInicial,
+        motivo: `Stock inicial al crear producto ${codLimpio}`,
+        idUsuario,
+      });
+    }
+
+    await connection.commit();
+
     res.status(201).json({
       mensaje: "Producto registrado correctamente.",
       producto: {
-        codigo: codigo.trim(),
+        codigo: codLimpio,
         nombre: nombre.trim(),
         descripcion: descripcion ? descripcion.trim() : "",
         precioCompra:
@@ -1214,18 +1280,19 @@ app.post("/api/productos", async (req, res) => {
             ? Number(precioCompra)
             : null,
         precio: Number(precio),
-        stock: Number(stock) || 0,
+        stock: stockInicial,
         stockMinimo: Number(stockMinimo) || 0,
         categoria,
         estado: estadoFinal,
       },
     });
   } catch (error) {
+    await connection.rollback();
     console.error("Error al registrar producto:", error);
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje: `El código de producto "${codigo}" ya existe.`,
+        mensaje: `El código de producto "${req.body.codigo}" ya existe.`,
       });
     }
 
@@ -1233,6 +1300,8 @@ app.post("/api/productos", async (req, res) => {
       mensaje: "Error al registrar el producto.",
       error: error.message,
     });
+  } finally {
+    connection.release();
   }
 });
 
@@ -1272,70 +1341,85 @@ app.put("/api/productos/:codigo/estado", async (req, res) => {
 });
 
 app.put("/api/productos/:codigoOriginal", async (req, res) => {
-  const { codigoOriginal } = req.params;
-  const {
-    codigo,
-    nombre,
-    descripcion,
-    precioCompra,
-    precio,
-    stock,
-    stockMinimo,
-    categoria,
-  } = req.body;
-
-  if (
-    !codigo ||
-    !nombre ||
-    precio === undefined ||
-    precio === null ||
-    !categoria
-  ) {
-    return res.status(400).json({
-      mensaje:
-        "El código, nombre, precio de venta y categoría son obligatorios.",
-    });
-  }
+  const connection = await db.getConnection();
 
   try {
-    const [productoOriginal] = await db.query(
-      `SELECT id_producto, estado FROM productos WHERE id_producto = ?`,
+    const { codigoOriginal } = req.params;
+    const {
+      codigo,
+      nombre,
+      descripcion,
+      precioCompra,
+      precio,
+      stock,
+      stockMinimo,
+      categoria,
+    } = req.body;
+
+    const idUsuario =
+      req.body.idUsuario ?? req.body.id_usuario ?? req.body.empleado ?? null;
+
+    if (
+      !codigo ||
+      !nombre ||
+      precio === undefined ||
+      precio === null ||
+      !categoria
+    ) {
+      return res.status(400).json({
+        mensaje:
+          "El código, nombre, precio de venta y categoría son obligatorios.",
+      });
+    }
+
+    const codNuevo = String(codigo).trim();
+
+    await connection.beginTransaction();
+
+    const [productoOriginal] = await connection.query(
+      `SELECT id_producto, stock, estado FROM productos WHERE id_producto = ? FOR UPDATE`,
       [codigoOriginal]
     );
 
     if (productoOriginal.length === 0) {
+      await connection.rollback();
       return res.status(404).json({
         mensaje: "El producto que desea modificar no existe.",
       });
     }
 
-    if (codigo.trim() !== codigoOriginal) {
-      const [codigoExistente] = await db.query(
+    if (codNuevo !== codigoOriginal) {
+      const [codigoExistente] = await connection.query(
         `SELECT id_producto FROM productos WHERE id_producto = ?`,
-        [codigo.trim()]
+        [codNuevo]
       );
 
       if (codigoExistente.length > 0) {
+        await connection.rollback();
         return res.status(409).json({
           mensaje: `El código de producto "${codigo}" ya existe.`,
         });
       }
     }
 
-    const [categoriaExiste] = await db.query(
+    const [categoriaExiste] = await connection.query(
       `SELECT id_categoria FROM categoria WHERE id_categoria = ? AND estado = 'Sí'`,
       [categoria]
     );
 
     if (categoriaExiste.length === 0) {
+      await connection.rollback();
       return res.status(400).json({
         mensaje: "La categoría seleccionada no existe o se encuentra inactiva.",
       });
     }
 
     const estadoActual = productoOriginal[0].estado || "Sí";
+    const stockAnterior = Number(productoOriginal[0].stock || 0);
+    const stockNuevo = Number(stock) || 0;
+    const diferencia = stockNuevo - stockAnterior;
 
-    const [resultado] = await db.query(
+    const [resultado] = await connection.query(
       `UPDATE productos
        SET
          id_producto = ?,
@@ -1349,14 +1433,14 @@ app.put("/api/productos/:codigoOriginal", async (req, res) => {
          estado = ?
        WHERE id_producto = ?`,
       [
-        codigo.trim(),
+        codNuevo,
         nombre.trim(),
         descripcion ? descripcion.trim() : null,
         precioCompra !== undefined && precioCompra !== null && precioCompra !== ""
           ? Number(precioCompra)
           : null,
         Number(precio),
-        Number(stock) || 0,
+        stockNuevo,
         Number(stockMinimo) || 0,
         categoria,
         estadoActual,
@@ -1365,15 +1449,30 @@ app.put("/api/productos/:codigoOriginal", async (req, res) => {
     );
 
     if (resultado.affectedRows === 0) {
+      await connection.rollback();
       return res.status(404).json({
         mensaje: "Producto no encontrado para actualizar.",
       });
     }
 
+    if (diferencia !== 0) {
+      await registrarMovimientoAuto(connection, {
+        producto: codNuevo,
+        tipoMovimiento: diferencia > 0 ? "ENTRADA" : "SALIDA",
+        cantidad: Math.abs(diferencia),
+        motivo:
+          req.body.motivoMovimiento ||
+          `Ajuste/Reposición ${codNuevo} (${stockAnterior} → ${stockNuevo})`,
+        idUsuario,
+      });
+    }
+
+    await connection.commit();
+
     res.json({
       mensaje: "Producto actualizado correctamente.",
       producto: {
-        codigo: codigo.trim(),
+        codigo: codNuevo,
         nombre: nombre.trim(),
         descripcion: descripcion ? descripcion.trim() : "",
         precioCompra:
@@ -1381,18 +1480,19 @@ app.put("/api/productos/:codigoOriginal", async (req, res) => {
             ? Number(precioCompra)
             : null,
         precio: Number(precio),
-        stock: Number(stock) || 0,
+        stock: stockNuevo,
         stockMinimo: Number(stockMinimo) || 0,
         categoria,
         estado: estadoActual,
       },
     });
   } catch (error) {
+    await connection.rollback();
     console.error("Error al modificar producto:", error);
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje: `El código de producto "${codigo}" ya existe.`,
+        mensaje: `El código de producto "${req.body.codigo}" ya existe.`,
       });
     }
 
@@ -1410,6 +1510,8 @@ app.put("/api/productos/:codigoOriginal", async (req, res) => {
       mensaje: "Error al modificar el producto.",
       error: error.message,
     });
+  } finally {
+    connection.release();
   }
 });
 
@@ -1661,7 +1763,7 @@ app.get("/api/movimientos-inventario", async (req, res) => {
         DATE_FORMAT(m.fecha_movimiento, '%d/%m/%Y %H:%i:%s') AS fechaMovimiento
       FROM movimiento_inventario m
       LEFT JOIN usuarios_acceso u ON u.id_usuario = m.id_usuario
-      ORDER BY m.id_movimiento_inventario
+      ORDER BY m.fecha_movimiento DESC, m.id_movimiento_inventario DESC
     `);
 
     res.json(filas);
@@ -1674,66 +1776,85 @@ app.get("/api/movimientos-inventario", async (req, res) => {
 });
 
 app.post("/api/movimientos-inventario", async (req, res) => {
-  const { codigo, producto, tipoMovimiento, cantidad, motivo } = req.body;
-  const idUsuario =
-    req.body.id_usuario ?? req.body.idUsuario ?? req.body.empleado ?? null;
-
-  if (!codigo || !producto || !tipoMovimiento || cantidad === undefined) {
-    return res.status(400).json({
-      mensaje: "Todos los campos obligatorios deben estar completos.",
-    });
-  }
-
-  const cantidadNumero = Number(cantidad);
-  if (!Number.isInteger(cantidadNumero) || cantidadNumero <= 0) {
-    return res.status(400).json({
-      mensaje: "La cantidad debe ser un número entero mayor a 0.",
-    });
-  }
-
-  if (!["ENTRADA", "SALIDA", "AJUSTE"].includes(tipoMovimiento)) {
-    return res.status(400).json({
-      mensaje: "El tipo de movimiento seleccionado no es válido.",
-    });
-  }
+  const connection = await db.getConnection();
 
   try {
-    const [codigoExistente] = await db.query(
-      `SELECT id_movimiento_inventario FROM movimiento_inventario WHERE id_movimiento_inventario = ?`,
+    const { codigo, producto, tipoMovimiento, cantidad, motivo } = req.body;
+    const idUsuario =
+      req.body.id_usuario ?? req.body.idUsuario ?? req.body.empleado ?? null;
+
+    if (!codigo || !producto || !tipoMovimiento || cantidad === undefined) {
+      return res.status(400).json({
+        mensaje: "Todos los campos obligatorios deben estar completos.",
+      });
+    }
+
+    const cantidadNumero = Number(cantidad);
+    if (!Number.isInteger(cantidadNumero) || cantidadNumero <= 0) {
+      return res.status(400).json({
+        mensaje: "La cantidad debe ser un número entero mayor a 0.",
+      });
+    }
+
+    if (!["ENTRADA", "SALIDA", "AJUSTE"].includes(tipoMovimiento)) {
+      return res.status(400).json({
+        mensaje: "El tipo de movimiento seleccionado no es válido.",
+      });
+    }
+
+    await connection.beginTransaction();
+
+    const [codigoExistente] = await connection.query(
+      `SELECT id_movimiento_inventario FROM movimiento_inventario WHERE id_movimiento_inventario = ? FOR UPDATE`,
       [codigo]
     );
 
     if (codigoExistente.length > 0) {
+      await connection.rollback();
       return res.status(400).json({
         mensaje: `El Código ${codigo} ya existe.`,
       });
     }
 
-    const [productoExiste] = await db.query(
-      `SELECT id_producto FROM productos WHERE id_producto = ? AND estado = 'Sí'`,
+    const [productoRows] = await connection.query(
+      `SELECT id_producto, nombre_producto, stock, estado
+       FROM productos
+       WHERE id_producto = ?
+       FOR UPDATE`,
       [producto]
     );
 
-    if (productoExiste.length === 0) {
+    if (productoRows.length === 0 || productoRows[0].estado === "No") {
+      await connection.rollback();
       return res.status(400).json({
         mensaje: "El producto seleccionado no existe o está inactivo.",
       });
     }
 
+    const stockActual = Number(productoRows[0].stock || 0);
+
+    if (tipoMovimiento === "SALIDA" && stockActual < cantidadNumero) {
+      await connection.rollback();
+      return res.status(400).json({
+        mensaje: `Stock insuficiente para "${productoRows[0].nombre_producto}" (Disponible: ${stockActual}).`,
+      });
+    }
+
     if (idUsuario) {
-      const [usuarioExiste] = await db.query(
+      const [usuarioExiste] = await connection.query(
         `SELECT id_usuario FROM usuarios_acceso WHERE id_usuario = ?`,
         [String(idUsuario).trim()]
       );
 
       if (usuarioExiste.length === 0) {
+        await connection.rollback();
         return res.status(400).json({
           mensaje: "El usuario seleccionado no existe.",
         });
       }
     }
 
-    await db.query(
+    await connection.query(
       `INSERT INTO movimiento_inventario (
         id_movimiento_inventario,
         id_producto,
@@ -1752,6 +1873,25 @@ app.post("/api/movimientos-inventario", async (req, res) => {
         idUsuario ? String(idUsuario).trim() : null,
       ]
     );
+
+    if (tipoMovimiento === "ENTRADA") {
+      await connection.query(
+        `UPDATE productos SET stock = stock + ? WHERE id_producto = ?`,
+        [cantidadNumero, producto]
+      );
+    } else if (tipoMovimiento === "SALIDA") {
+      await connection.query(
+        `UPDATE productos SET stock = stock - ? WHERE id_producto = ?`,
+        [cantidadNumero, producto]
+      );
+    } else if (tipoMovimiento === "AJUSTE") {
+      await connection.query(
+        `UPDATE productos SET stock = ? WHERE id_producto = ?`,
+        [cantidadNumero, producto]
+      );
+    }
+
+    await connection.commit();
 
     const [nuevoMovimiento] = await db.query(
       `SELECT
@@ -1774,10 +1914,13 @@ app.post("/api/movimientos-inventario", async (req, res) => {
       movimiento: nuevoMovimiento[0],
     });
   } catch (error) {
+    await connection.rollback();
     console.error(error);
     res.status(500).json({
       mensaje: "Error al registrar el movimiento de inventario.",
     });
+  } finally {
+    connection.release();
   }
 });
 
@@ -2032,6 +2175,7 @@ app.post("/api/compras", async (req, res) => {
     }
 
     const estadoFinalCompra = estado || "REGISTRADA";
+    const codCompra = codigo.trim().toUpperCase();
 
     await connection.beginTransaction();
 
@@ -2043,7 +2187,7 @@ app.post("/api/compras", async (req, res) => {
         estado
       ) VALUES (?, ?, ?, ?)`,
       [
-        codigo.trim(),
+        codCompra,
         idUsuario ? String(idUsuario).trim() : null,
         totalCalculado,
         estadoFinalCompra,
@@ -2052,7 +2196,7 @@ app.post("/api/compras", async (req, res) => {
 
     let contadorDetalle = 1;
     for (const det of detallesProcesados) {
-      const idDetalle = `${codigo.trim()}${String(contadorDetalle).padStart(
+      const idDetalle = `${codCompra}${String(contadorDetalle).padStart(
         5,
         "0"
       )}`.slice(0, 15);
@@ -2068,7 +2212,7 @@ app.post("/api/compras", async (req, res) => {
         ) VALUES (?, ?, ?, ?, ?, ?)`,
         [
           idDetalle,
-          codigo.trim(),
+          codCompra,
           det.producto,
           det.cantidadRecibida,
           det.precioUnitario,
@@ -2081,6 +2225,14 @@ app.post("/api/compras", async (req, res) => {
           `UPDATE productos SET stock = stock + ? WHERE id_producto = ?`,
           [det.cantidadRecibida, det.producto]
         );
+
+        await registrarMovimientoAuto(connection, {
+          producto: det.producto,
+          tipoMovimiento: "ENTRADA",
+          cantidad: det.cantidadRecibida,
+          motivo: `Compra ${codCompra}`,
+          idUsuario,
+        });
       }
 
       contadorDetalle++;
@@ -2091,7 +2243,7 @@ app.post("/api/compras", async (req, res) => {
     res.status(201).json({
       mensaje: "Compra registrada correctamente y stock actualizado.",
       compra: {
-        codigo: codigo.trim(),
+        codigo: codCompra,
         idUsuario: idUsuario ? String(idUsuario).trim() : null,
         totalCompra: Number(totalCalculado),
         estado: estadoFinalCompra,
@@ -2141,17 +2293,26 @@ app.put("/api/compras/:codigoOriginal", async (req, res) => {
       [codigoOriginal]
     );
 
+    const estadoAnterior = compraAnterior[0].estado;
+    const estadoNuevo = estado || "REGISTRADA";
+    const codCompra = codigo.trim().toUpperCase();
+
     await connection.beginTransaction();
 
-    if (
-      compraAnterior[0].estado !== "CANCELADA" &&
-      compraAnterior[0].estado !== "ANULADA"
-    ) {
+    if (estadoAnterior !== "CANCELADA" && estadoAnterior !== "ANULADA") {
       for (const detAnt of detallesAnteriores) {
         await connection.query(
           `UPDATE productos SET stock = GREATEST(0, stock - ?) WHERE id_producto = ?`,
           [detAnt.cantidad, detAnt.id_producto]
         );
+
+        await registrarMovimientoAuto(connection, {
+          producto: detAnt.id_producto,
+          tipoMovimiento: "SALIDA",
+          cantidad: Number(detAnt.cantidad || 0),
+          motivo: `Reversa compra ${codigoOriginal}`,
+          idUsuario,
+        });
       }
     }
 
@@ -2176,14 +2337,12 @@ app.put("/api/compras/:codigoOriginal", async (req, res) => {
       });
     }
 
-    const estadoNuevo = estado || "REGISTRADA";
-
     await connection.query(
       `UPDATE compras
        SET id_compra = ?, id_usuario = ?, total_compra = ?, estado = ?
        WHERE id_compra = ?`,
       [
-        codigo.trim(),
+        codCompra,
         idUsuario ? String(idUsuario).trim() : null,
         totalCalculado,
         estadoNuevo,
@@ -2193,7 +2352,7 @@ app.put("/api/compras/:codigoOriginal", async (req, res) => {
 
     let contadorDetalle = 1;
     for (const det of nuevosDetalles) {
-      const idDetalle = `${codigo.trim()}${String(contadorDetalle).padStart(
+      const idDetalle = `${codCompra}${String(contadorDetalle).padStart(
         5,
         "0"
       )}`.slice(0, 15);
@@ -2204,7 +2363,7 @@ app.put("/api/compras/:codigoOriginal", async (req, res) => {
         ) VALUES (?, ?, ?, ?, ?, ?)`,
         [
           idDetalle,
-          codigo.trim(),
+          codCompra,
           det.producto,
           det.cantidadRecibida,
           det.precioUnitario,
@@ -2217,6 +2376,14 @@ app.put("/api/compras/:codigoOriginal", async (req, res) => {
           `UPDATE productos SET stock = stock + ? WHERE id_producto = ?`,
           [det.cantidadRecibida, det.producto]
         );
+
+        await registrarMovimientoAuto(connection, {
+          producto: det.producto,
+          tipoMovimiento: "ENTRADA",
+          cantidad: det.cantidadRecibida,
+          motivo: `Compra ${codCompra} (actualizada)`,
+          idUsuario,
+        });
       }
 
       contadorDetalle++;
@@ -2227,7 +2394,7 @@ app.put("/api/compras/:codigoOriginal", async (req, res) => {
     res.json({
       mensaje: "Compra actualizada correctamente y stock reajustado.",
       compra: {
-        codigo: codigo.trim(),
+        codigo: codCompra,
         idUsuario: idUsuario ? String(idUsuario).trim() : null,
         totalCompra: Number(totalCalculado),
         estado: estadoNuevo,
@@ -2252,6 +2419,8 @@ app.put("/api/compras/:codigo/estado", async (req, res) => {
   try {
     const { codigo } = req.params;
     const { estado } = req.body;
+    const idUsuario =
+      req.body.id_usuario ?? req.body.idUsuario ?? req.body.empleado ?? null;
 
     const [compra] = await connection.query(
       `SELECT id_compra, estado FROM compras WHERE id_compra = ?`,
@@ -2279,6 +2448,14 @@ app.put("/api/compras/:codigo/estado", async (req, res) => {
           `UPDATE productos SET stock = GREATEST(0, stock - ?) WHERE id_producto = ?`,
           [d.cantidad, d.id_producto]
         );
+
+        await registrarMovimientoAuto(connection, {
+          producto: d.id_producto,
+          tipoMovimiento: "SALIDA",
+          cantidad: Number(d.cantidad || 0),
+          motivo: `Cancelación compra ${codigo}`,
+          idUsuario,
+        });
       }
     } else if (nuevoEstado !== "CANCELADA" && estadoAnterior === "CANCELADA") {
       for (const d of detalles) {
@@ -2286,6 +2463,14 @@ app.put("/api/compras/:codigo/estado", async (req, res) => {
           `UPDATE productos SET stock = stock + ? WHERE id_producto = ?`,
           [d.cantidad, d.id_producto]
         );
+
+        await registrarMovimientoAuto(connection, {
+          producto: d.id_producto,
+          tipoMovimiento: "ENTRADA",
+          cantidad: Number(d.cantidad || 0),
+          motivo: `Reactivación compra ${codigo}`,
+          idUsuario,
+        });
       }
     }
 
@@ -2316,6 +2501,30 @@ app.put("/api/compras/:codigo/estado", async (req, res) => {
 // VENTAS DIRECTAS EN CAJA Y COMPROBANTES
 // =====================================================
 
+const extraerCorrelativoComprobante = (valor = "") => {
+  const match = String(valor || "").match(/(\d+)\s*$/);
+  return match ? Number(match[1]) : 0;
+};
+
+const generarNumeroComprobanteServer = async (connection, tipoComp) => {
+  const esFactura = String(tipoComp || "").toUpperCase() === "FACTURA";
+  const [filas] = await connection.query(
+    `SELECT numero_comprobante
+     FROM comprobante
+     WHERE UPPER(COALESCE(tipo_comprobante, 'TICKET')) = ?
+     FOR UPDATE`,
+    [esFactura ? "FACTURA" : "TICKET"]
+  );
+
+  const maxCorr = filas.reduce(
+    (max, fila) =>
+      Math.max(max, extraerCorrelativoComprobante(fila.numero_comprobante)),
+    250
+  );
+  const siguiente = String(maxCorr + 1).padStart(7, "0");
+  return esFactura ? `001-001-${siguiente}` : `TKT-${siguiente}`;
+};
+
 app.get("/api/ventas", async (req, res) => {
   try {
     const [ventas] = await db.query(`
@@ -2329,6 +2538,8 @@ app.get("/api/ventas", async (req, res) => {
         v.id_usuario AS idUsuario,
         u.nombre AS nombreUsuario,
         COALESCE(v.forma_pago, 'EFECTIVO') AS formaPago,
+        COALESCE(v.condicion_venta, 'CONTADO') AS condicionVenta,
+        COALESCE(v.saldo_pendiente, 0) AS saldoPendiente,
         v.total_venta AS totalVenta,
         v.estado,
         cp.id_comprobante AS idComprobante,
@@ -2364,6 +2575,7 @@ app.get("/api/ventas", async (req, res) => {
       ventasCompletas.push({
         ...v,
         totalVenta: Number(v.totalVenta || 0),
+        saldoPendiente: Number(v.saldoPendiente || 0),
         detalles: detalles.map((d) => ({
           ...d,
           cantidad: Number(d.cantidad || 0),
@@ -2393,7 +2605,9 @@ app.post("/api/ventas", async (req, res) => {
       tipoComprobante,
       numeroComprobante,
       formaPago,
+      condicionVenta,
       detalles,
+      nombreUsuario,
     } = req.body;
     const idUsuario =
       req.body.id_usuario ?? req.body.idUsuario ?? req.body.empleado ?? null;
@@ -2427,10 +2641,18 @@ app.post("/api/ventas", async (req, res) => {
           .toUpperCase()
       : "EFECTIVO";
 
+    const condicionLimpia = ["CREDITO", "DEUDA"].includes(
+      String(condicionVenta || "CONTADO")
+        .trim()
+        .toUpperCase()
+    )
+      ? "CREDITO"
+      : "CONTADO";
+
     await connection.beginTransaction();
 
     const [ventaExistente] = await connection.query(
-      `SELECT id_venta FROM ventas WHERE id_venta = ?`,
+      `SELECT id_venta FROM ventas WHERE id_venta = ? FOR UPDATE`,
       [codVenta]
     );
 
@@ -2441,9 +2663,24 @@ app.post("/api/ventas", async (req, res) => {
       });
     }
 
+    const idClienteLimpio = String(cliente).trim();
+    const [clienteRows] = await connection.query(
+      `SELECT id_cliente FROM cliente WHERE id_cliente = ? LIMIT 1`,
+      [idClienteLimpio]
+    );
+    if (clienteRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        mensaje: `El cliente "${idClienteLimpio}" no existe.`,
+      });
+    }
+
+    let nombreUsuarioResuelto = nombreUsuario
+      ? String(nombreUsuario).trim()
+      : null;
     if (idUsuario) {
       const [usuarioRows] = await connection.query(
-        `SELECT id_usuario FROM usuarios_acceso WHERE id_usuario = ?`,
+        `SELECT id_usuario, nombre FROM usuarios_acceso WHERE id_usuario = ? LIMIT 1`,
         [String(idUsuario).trim()]
       );
       if (usuarioRows.length === 0) {
@@ -2452,6 +2689,7 @@ app.post("/api/ventas", async (req, res) => {
           mensaje: "El usuario seleccionado no existe.",
         });
       }
+      nombreUsuarioResuelto = usuarioRows[0].nombre || nombreUsuarioResuelto;
     }
 
     let totalCalculado = 0;
@@ -2525,6 +2763,10 @@ app.post("/api/ventas", async (req, res) => {
       });
     }
 
+    const estadoInicial =
+      condicionLimpia === "CREDITO" ? "PENDIENTE" : "COMPLETADA";
+    const saldoInicial = condicionLimpia === "CREDITO" ? totalCalculado : 0;
+
     await connection.query(
       `INSERT INTO ventas (
         id_venta,
@@ -2532,15 +2774,20 @@ app.post("/api/ventas", async (req, res) => {
         id_cliente,
         id_usuario,
         forma_pago,
+        condicion_venta,
+        saldo_pendiente,
         total_venta,
         estado
-      ) VALUES (?, NOW(), ?, ?, ?, ?, 'COMPLETADA')`,
+      ) VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?)`,
       [
         codVenta,
-        String(cliente).trim(),
+        idClienteLimpio,
         idUsuario ? String(idUsuario).trim() : null,
         formaPagoLimpia,
+        condicionLimpia,
+        saldoInicial,
         totalCalculado,
+        estadoInicial,
       ]
     );
 
@@ -2575,6 +2822,14 @@ app.post("/api/ventas", async (req, res) => {
         [det.cantidad, det.producto]
       );
 
+      await registrarMovimientoAuto(connection, {
+        producto: det.producto,
+        tipoMovimiento: "SALIDA",
+        cantidad: det.cantidad,
+        motivo: `Venta ${codVenta}`,
+        idUsuario,
+      });
+
       idxDet++;
     }
 
@@ -2582,10 +2837,30 @@ app.post("/api/ventas", async (req, res) => {
       .trim()
       .toUpperCase()
       .slice(0, 50);
-    const numComp = String(numeroComprobante || `T-${codVenta}`)
+
+    let numComp = String(numeroComprobante || "")
       .trim()
       .toUpperCase()
       .slice(0, 50);
+
+    if (!numComp) {
+      numComp = await generarNumeroComprobanteServer(connection, tipoComp);
+    } else {
+      const [compDup] = await connection.query(
+        `SELECT id_comprobante
+         FROM comprobante
+         WHERE UPPER(numero_comprobante) = ?
+         LIMIT 1`,
+        [numComp]
+      );
+      if (compDup.length > 0) {
+        await connection.rollback();
+        return res.status(409).json({
+          mensaje: `El número de comprobante "${numComp}" ya está registrado.`,
+        });
+      }
+    }
+
     const idComp = `CMP${codVenta}`.slice(0, 15);
 
     await connection.query(
@@ -2603,14 +2878,20 @@ app.post("/api/ventas", async (req, res) => {
     await connection.commit();
 
     res.status(201).json({
-      mensaje: "Venta registrada, comprobante emitido y stock descontado.",
+      mensaje:
+        condicionLimpia === "CREDITO"
+          ? "Venta a crédito registrada, comprobante emitido y saldo pendiente asignado."
+          : "Venta registrada, comprobante emitido y stock descontado.",
       venta: {
         codigo: codVenta,
-        cliente: String(cliente).trim(),
+        cliente: idClienteLimpio,
         idUsuario: idUsuario ? String(idUsuario).trim() : null,
+        nombreUsuario: nombreUsuarioResuelto,
         formaPago: formaPagoLimpia,
+        condicionVenta: condicionLimpia,
+        saldoPendiente: saldoInicial,
         totalVenta: totalCalculado,
-        estado: "COMPLETADA",
+        estado: estadoInicial,
         idComprobante: idComp,
         tipoComprobante: tipoComp,
         numeroComprobante: numComp,
@@ -2640,6 +2921,8 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
 
   try {
     const codVenta = String(req.params.codigo).trim().toUpperCase();
+    const idUsuario =
+      req.body?.idUsuario ?? req.body?.id_usuario ?? req.body?.empleado ?? null;
 
     await connection.beginTransaction();
 
@@ -2663,6 +2946,21 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
         .json({ mensaje: "La venta ya se encuentra ANULADA." });
     }
 
+    const [pagosRows] = await connection.query(
+      `SELECT COUNT(*) AS totalPagos
+       FROM pagos_cuenta_cliente
+       WHERE id_venta = ?`,
+      [codVenta]
+    );
+
+    if (Number(pagosRows[0]?.totalPagos || 0) > 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        mensaje:
+          "No se puede anular una venta que ya tiene abonos registrados.",
+      });
+    }
+
     const [detalles] = await connection.query(
       `SELECT id_producto, cantidad FROM detalle_venta WHERE id_venta = ?`,
       [codVenta]
@@ -2673,10 +2971,18 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
         `UPDATE productos SET stock = stock + ? WHERE id_producto = ?`,
         [Number(det.cantidad || 0), det.id_producto]
       );
+
+      await registrarMovimientoAuto(connection, {
+        producto: det.id_producto,
+        tipoMovimiento: "ENTRADA",
+        cantidad: Number(det.cantidad || 0),
+        motivo: `Anulación venta ${codVenta}`,
+        idUsuario,
+      });
     }
 
     await connection.query(
-      `UPDATE ventas SET estado = 'ANULADA' WHERE id_venta = ?`,
+      `UPDATE ventas SET estado = 'ANULADA', saldo_pendiente = 0 WHERE id_venta = ?`,
       [codVenta]
     );
 
@@ -2693,6 +2999,177 @@ app.put("/api/ventas/:codigo/anular", async (req, res) => {
       mensaje: "Error al anular la venta.",
       error: error.message,
     });
+  } finally {
+    connection.release();
+  }
+});
+
+// =====================================================
+// CUENTAS POR COBRAR (DEUDAS Y ABONOS PARCIALES)
+// =====================================================
+app.get("/api/cuentas-cobrar", async (req, res) => {
+  try {
+    const [filas] = await db.query(`
+      SELECT
+        v.id_venta AS idVenta,
+        DATE_FORMAT(v.fecha_venta, '%d/%m/%Y %H:%i') AS fechaVenta,
+        v.id_cliente AS idCliente,
+        CONCAT(cl.nombre, ' ', COALESCE(cl.apellido, '')) AS nombreCliente,
+        COALESCE(cl.telefono, '') AS telefonoCliente,
+        v.total_venta AS totalVenta,
+        COALESCE(v.saldo_pendiente, 0) AS saldoPendiente,
+        (v.total_venta - COALESCE(v.saldo_pendiente, 0)) AS totalAbonado,
+        COALESCE(v.condicion_venta, 'CONTADO') AS condicionVenta,
+        v.estado,
+        cp.tipo_comprobante AS tipoComprobante,
+        cp.numero_comprobante AS numeroComprobante
+      FROM ventas v
+      INNER JOIN cliente cl ON cl.id_cliente = v.id_cliente
+      LEFT JOIN comprobante cp ON cp.id_venta = v.id_venta
+      WHERE v.condicion_venta = 'CREDITO'
+        AND v.estado <> 'ANULADA'
+      ORDER BY v.saldo_pendiente DESC, v.fecha_venta DESC
+    `);
+
+    const [pagos] = await db.query(`
+      SELECT
+        id_pago AS idPago,
+        id_venta AS idVenta,
+        id_cliente AS idCliente,
+        monto,
+        forma_pago AS formaPago,
+        DATE_FORMAT(fecha_pago, '%d/%m/%Y %H:%i') AS fechaPago,
+        COALESCE(nombre_usuario, id_usuario, 'Sistema') AS cobradoPor,
+        COALESCE(observacion, '') AS observacion
+      FROM pagos_cuenta_cliente
+      ORDER BY fecha_pago DESC
+    `);
+
+    const pagosPorVenta = pagos.reduce((acc, p) => {
+      if (!acc[p.idVenta]) acc[p.idVenta] = [];
+      acc[p.idVenta].push({ ...p, monto: Number(p.monto || 0) });
+      return acc;
+    }, {});
+
+    res.json(
+      filas.map((f) => ({
+        ...f,
+        totalVenta: Number(f.totalVenta || 0),
+        saldoPendiente: Number(f.saldoPendiente || 0),
+        totalAbonado: Number(f.totalAbonado || 0),
+        pagos: pagosPorVenta[f.idVenta] || [],
+      }))
+    );
+  } catch (error) {
+    console.error("Error al obtener cuentas por cobrar:", error);
+    res.status(500).json({ mensaje: "Error al obtener cuentas por cobrar." });
+  }
+});
+
+app.post("/api/cuentas-cobrar/:idVenta/pagos", async (req, res) => {
+  const connection = await db.getConnection();
+  try {
+    const idVenta = String(req.params.idVenta || "").trim().toUpperCase();
+    const monto = Number(req.body.monto || 0);
+    const formaPago = ["EFECTIVO", "TRANSFERENCIA", "TARJETA"].includes(
+      String(req.body.formaPago || "EFECTIVO").toUpperCase()
+    )
+      ? String(req.body.formaPago || "EFECTIVO").toUpperCase()
+      : "EFECTIVO";
+    const idUsuario = req.body.idUsuario
+      ? String(req.body.idUsuario).trim()
+      : null;
+    const nombreUsuario = req.body.nombreUsuario
+      ? String(req.body.nombreUsuario).trim()
+      : null;
+    const observacion = req.body.observacion
+      ? String(req.body.observacion).trim().slice(0, 255)
+      : null;
+
+    if (!Number.isFinite(monto) || monto <= 0) {
+      return res
+        .status(400)
+        .json({ mensaje: "El monto del abono debe ser mayor a 0." });
+    }
+
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT id_venta, id_cliente, saldo_pendiente, estado
+       FROM ventas
+       WHERE id_venta = ?
+       FOR UPDATE`,
+      [idVenta]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ mensaje: "La venta no existe." });
+    }
+
+    const venta = rows[0];
+    if (venta.estado === "ANULADA") {
+      await connection.rollback();
+      return res
+        .status(400)
+        .json({ mensaje: "No se puede cobrar una venta anulada." });
+    }
+
+    const saldoActual = Number(venta.saldo_pendiente || 0);
+    if (saldoActual <= 0) {
+      await connection.rollback();
+      return res
+        .status(400)
+        .json({ mensaje: "Esta venta ya no tiene saldo pendiente." });
+    }
+
+    if (monto > saldoActual) {
+      await connection.rollback();
+      return res.status(400).json({
+        mensaje: `El abono (${monto}) supera el saldo pendiente (${saldoActual}).`,
+      });
+    }
+
+    const nuevoSaldo = Number((saldoActual - monto).toFixed(2));
+    const nuevoEstado = nuevoSaldo === 0 ? "COMPLETADA" : "PARCIAL";
+    const idPago = `PAG${Date.now().toString().slice(-12)}`.slice(0, 25);
+
+    await connection.query(
+      `INSERT INTO pagos_cuenta_cliente
+        (id_pago, id_venta, id_cliente, monto, forma_pago, fecha_pago, id_usuario, nombre_usuario, observacion)
+       VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?)`,
+      [
+        idPago,
+        idVenta,
+        venta.id_cliente,
+        monto,
+        formaPago,
+        idUsuario,
+        nombreUsuario,
+        observacion,
+      ]
+    );
+
+    await connection.query(
+      `UPDATE ventas
+       SET saldo_pendiente = ?, estado = ?
+       WHERE id_venta = ?`,
+      [nuevoSaldo, nuevoEstado, idVenta]
+    );
+
+    await connection.commit();
+    res.status(201).json({
+      mensaje:
+        nuevoSaldo === 0
+          ? "Deuda cancelada por completo."
+          : "Abono parcial registrado correctamente.",
+      saldoPendiente: nuevoSaldo,
+      estado: nuevoEstado,
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Error al registrar abono:", error);
+    res.status(500).json({ mensaje: "Error al registrar el abono." });
   } finally {
     connection.release();
   }

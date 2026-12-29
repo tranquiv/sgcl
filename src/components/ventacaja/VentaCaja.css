@@ -21,51 +21,116 @@
 }
 
 /* =========================================================
-   ENCABEZADO SUPERIOR
+   ENCABEZADO SUPERIOR Y PESTAÑAS
    ========================================================= */
-.venta-caja-container .form-header {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(140px, 1fr));
-  gap: 10px;
-  background-color: #c5e0b3;
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid #a9c99a;
-  margin-bottom: 16px;
-}
-
-.venta-caja-container .form-header > div {
-  background-color: #ffffff;
-  padding: 8px 11px;
-  border-radius: 6px;
-  border: 1px solid #cfe0c7;
+.vc-header-bar,
+.vc-listado-head,
+.vc-ticket-head {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vc-subtitle {
+  margin: 4px 0 0;
+  color: #5a6b57;
+  font-size: 0.9rem;
+}
+
+.vc-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.vc-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background-color: #edf3ea;
+  border: 1px solid #d5e3ce;
+}
+
+.vc-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #465a41;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vc-tabs button .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.vc-tabs button.activa {
+  background-color: #ffffff;
+  color: #1d3019;
+  box-shadow: 0 1px 3px rgba(24, 39, 20, 0.12);
+}
+
+.vc-btn-secondary,
+.vc-btn-danger,
+.vc-btn-danger-sm {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  min-width: 0;
-}
-
-.venta-caja-container .form-header strong {
-  display: block;
-  font-size: 10.5px;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  margin-bottom: 3px;
-  color: #3d5636;
-}
-
-.venta-caja-container .form-header p {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: #1f2e1b;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.vc-btn-secondary {
+  background-color: #f4f8f2;
+  border: 1px solid #c5d6bd;
+  color: #24381f;
+}
+
+.vc-btn-secondary:hover:not(:disabled) {
+  background-color: #e6f0e1;
+}
+
+.vc-btn-danger,
+.vc-btn-danger-sm {
+  background-color: #fdecea;
+  border: 1px solid #f2b8b5;
+  color: #9e1c17;
+}
+
+.vc-btn-danger:hover:not(:disabled),
+.vc-btn-danger-sm:hover:not(:disabled) {
+  background-color: #f8d7da;
+}
+
+.vc-btn-danger-sm {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.vc-btn-danger-sm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* =========================================================
-   SECCIÓN DE FORMULARIO Y ALERTAS
+   PANEL SUPERIOR Y ALERTAS
    ========================================================= */
 .venta-formulario {
   padding: 16px 18px;
@@ -76,11 +141,9 @@
 }
 
 .venta-formulario h2 {
-  margin: 0 0 14px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #e3ede0;
-  font-size: 17px;
-  font-weight: 700;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
   color: #24381f;
 }
 
@@ -90,7 +153,7 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 6px;
-  margin-bottom: 14px;
+  margin: 12px 0 0;
   font-size: 13px;
   font-weight: 600;
 }
@@ -108,80 +171,158 @@
 }
 
 /* =========================================================
-   GRILLA DEL FORMULARIO DE VENTA
+   POS EN 2 COLUMNAS
    ========================================================= */
-.form-grid {
+.vc-pos-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 16px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+  gap: 16px;
   align-items: start;
+  margin-top: 14px;
 }
 
-.form-group {
+.vc-pos-carrito,
+.vc-pos-cobro {
+  border: 1px solid #dce7d7;
+  border-radius: 8px;
+  padding: 14px 16px;
+  background-color: #ffffff;
+}
+
+.vc-pos-cobro {
+  background-color: #f9fbf7;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-width: 0;
+  gap: 12px;
+  position: sticky;
+  top: 12px;
 }
 
-.form-group label {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #2c4126;
-  line-height: 1.3;
+.vc-search-bar {
+  margin-bottom: 10px;
 }
 
-.form-group input,
-.form-group select {
+.cliente-buscador-input {
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
-  border-radius: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 7px;
   border: 1px solid #b6cca9;
-  background-color: #ffffff;
-  color: #1e2d1a;
   font-size: 13px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  color: #1e2d1a;
+  background-color: #f7faf5;
 }
 
-.form-group input:focus,
-.form-group select:focus {
+.cliente-buscador-input:focus {
   outline: none;
   border-color: #4e7a3e;
-  box-shadow: 0 0 0 3px rgba(78, 122, 62, 0.15);
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(78, 122, 62, 0.14);
 }
 
-.form-group input:disabled,
-.form-group select:disabled {
-  background-color: #f4f7f3;
-  color: #566652;
-  border-color: #d6e0d2;
+/* Catálogo rápido de productos */
+.vc-catalogo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 245px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.vc-prod-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid #d4e2ce;
+  background-color: #fbfdfb;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease,
+    transform 0.08s ease;
+}
+
+.vc-prod-tile:hover:not(:disabled) {
+  border-color: #7ea76e;
+  background-color: #eef6e9;
+  transform: translateY(-1px);
+}
+
+.vc-prod-tile:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.vc-prod-tile.agotado,
+.vc-prod-tile:disabled {
+  opacity: 0.52;
+  background-color: #f3f5f2;
   cursor: not-allowed;
 }
 
-.form-group input.campo-error,
-.form-group select.campo-error {
-  border-color: #c5221f;
-  background-color: #fff8f8;
-}
-
-.form-group small.error {
-  color: #c5221f;
-  font-size: 11.5px;
-  font-weight: 600;
+.vc-prod-nombre {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1f331b;
   line-height: 1.25;
 }
 
-.form-group small.contador {
-  align-self: flex-end;
+.vc-prod-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.vc-prod-meta strong {
+  color: #245329;
+}
+
+.vc-prod-meta small {
+  color: #5c7056;
+}
+
+/* Ticket actual */
+.detalle-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #dce7d7;
+}
+
+.vc-ticket-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #24381f;
+}
+
+.vc-sub-code {
   font-size: 11px;
-  color: #6b7d66;
+  color: #63775d;
+  margin-top: 2px;
+}
+
+.sin-detalles,
+.sin-registros {
+  margin: 10px 0 0;
+  padding: 14px;
+  text-align: center;
+  border-radius: 7px;
+  background-color: #f9fbf8;
+  border: 1px dashed #c8d8c2;
+  color: #5b6d56;
+  font-size: 13px;
 }
 
 /* =========================================================
-   CAMPO CLIENTE: BUSCADOR + BOTÓN NUEVO CLIENTE
+   CLIENTE (CHIP + AUTOCOMPLETE + ALTA RÁPIDA)
    ========================================================= */
 .cliente-campo-avanzado {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
@@ -190,7 +331,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 22px;
+}
+
+.cliente-label-fila label,
+.form-group label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2c4126;
 }
 
 .btn-nuevo-cliente-mini {
@@ -206,7 +353,6 @@
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
-  white-space: nowrap;
 }
 
 .btn-nuevo-cliente-mini .material-symbols-outlined {
@@ -217,86 +363,334 @@
   background-color: #b2d49c;
 }
 
-.cliente-buscador-input {
-  height: 34px !important;
-  font-size: 12.5px !important;
-  background-color: #f6faf4 !important;
-  border-style: dashed !important;
+.vc-cliente-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #9fbd91;
+  background-color: #eaf4e4;
+}
+
+.vc-cliente-chip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+}
+
+.vc-cliente-chip span {
+  font-size: 11px;
+  color: #4f634a;
+}
+
+.vc-cliente-chip button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #b6cca9;
+  background-color: #ffffff;
+  color: #24381f;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vc-autocomplete-wrap {
+  position: relative;
+}
+
+.vc-autocomplete-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+  background-color: #ffffff;
+  border: 1px solid #b6cca9;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(24, 39, 20, 0.14);
+}
+
+.vc-autocomplete-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid #eef4eb;
+  background: transparent;
+  color: #1f331b;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vc-autocomplete-list button:last-child {
+  border-bottom: none;
+}
+
+.vc-autocomplete-list button:hover {
+  background-color: #eef6e9;
+}
+
+.vc-autocomplete-list span {
+  font-size: 11px;
+  color: #5d7257;
+}
+
+.vc-autocomplete-empty {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #6b7d66;
+  text-align: center;
+}
+
+.vc-deuda-aviso {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* =========================================================
-   DETALLE DE VENTA (PRODUCTOS)
+   COBRO, MEDIO DE PAGO Y BILLETES RÁPIDOS
    ========================================================= */
-.detalle-section {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #dce7d7;
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
 }
 
-.detalle-section h3 {
-  margin: 0 0 12px;
+.form-group input,
+.form-group select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #b6cca9;
+  background-color: #ffffff;
+  color: #1e2d1a;
+  font-size: 13px;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+  outline: none;
+  border-color: #4e7a3e;
+  box-shadow: 0 0 0 3px rgba(78, 122, 62, 0.14);
+}
+
+.form-group input:disabled {
+  background-color: #f4f7f3;
+  color: #566652;
+  border-color: #d6e0d2;
+}
+
+.vc-cobro-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vc-seg-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.vc-seg-buttons button {
+  height: 34px;
+  border-radius: 7px;
+  border: 1px solid #c5d6bd;
+  background-color: #ffffff;
+  color: #24381f;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vc-seg-buttons button.activo {
+  background-color: #c5e0b3;
+  border-color: #88ad79;
+  color: #1f331b;
+}
+
+.vc-efectivo-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background-color: #ffffff;
+  border: 1px solid #dce7d7;
+}
+
+.vc-billetes-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.vc-billetes-row button {
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #c5d6bd;
+  background-color: #f4f8f2;
+  color: #24381f;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vc-billetes-row button:hover {
+  background-color: #e3f0da;
+}
+
+.vc-resumen-caja {
+  border-top: 1px dashed #c5d6bd;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.vc-resumen-caja > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.vc-resumen-caja .vc-total-final {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid #d5e4ce;
+  font-size: 17px;
+  font-weight: 800;
+  color: #1f331b;
+}
+
+.vc-btn-confirmar-full {
+  width: 100%;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid #88ad79;
+  background-color: #c5e0b3;
+  color: #1f331b;
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.vc-btn-confirmar-full:hover:not(:disabled) {
+  background-color: #b2d49c;
+}
+
+.vc-btn-confirmar-full:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   HISTORIAL, KPIs Y TABLAS
+   ========================================================= */
+.venta-listado {
+  padding: 14px 18px;
+  border-radius: 8px;
+  border: 1px solid #dce7d7;
+  background-color: #ffffff;
+}
+
+.venta-listado h3 {
+  margin: 0;
   font-size: 15px;
   font-weight: 700;
   color: #24381f;
 }
 
-.detalle-form {
+.vc-kpis {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) minmax(120px, 1fr) auto;
-  gap: 12px;
-  align-items: end;
-  background-color: #f7faf5;
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px solid #d9e5d4;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-.detalle-boton button {
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 6px;
-  border: 1px solid #9fbd91;
-  background-color: #c5e0b3;
-  color: #24381f;
-  font-size: 13px;
-  font-weight: 700;
-  display: inline-flex;
+.vc-kpi {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  border: 1px solid #d5e4ce;
+  border-left: 4px solid #6b8f5e;
+  background-color: #f9fbf7;
   cursor: pointer;
+  text-align: left;
+}
+
+.vc-kpi.ok {
+  border-left-color: #2e7d32;
+}
+
+.vc-kpi.deuda {
+  border-left-color: #c27803;
+}
+
+.vc-kpi.off {
+  border-left-color: #b42318;
+}
+
+.vc-kpi.activa {
+  background-color: #eaf4e4;
+  border-color: #4f7e3c;
+}
+
+.vc-kpi span {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4b5e46;
+}
+
+.vc-kpi strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #1f331b;
   white-space: nowrap;
 }
 
-.detalle-boton button:hover:not(:disabled) {
-  background-color: #b2d49c;
+.vc-listado-controles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
-.detalle-boton button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.vc-filtro-ventas {
+  width: 280px;
+  max-width: 100%;
 }
 
-.sin-detalles,
-.sin-registros {
-  margin: 12px 0 0;
-  padding: 14px;
-  text-align: center;
-  border-radius: 6px;
-  background-color: #f9fbf8;
-  border: 1px dashed #c8d8c2;
-  color: #5b6d56;
-  font-size: 13px;
-}
-
-/* =========================================================
-   TABLAS (DETALLE Y LISTADO DE VENTAS)
-   ========================================================= */
 .tabla-detalle,
 .tabla-container {
   width: 100%;
   overflow-x: auto;
-  margin-top: 12px;
+  margin-top: 10px;
   border-radius: 8px;
   border: 1px solid #d4e2ce;
 }
@@ -304,7 +698,7 @@
 .tabla-detalle table,
 .tabla-container table {
   width: 100%;
-  min-width: 680px;
+  min-width: 540px;
   border-collapse: collapse;
   background-color: #ffffff;
   font-size: 13px;
@@ -316,14 +710,14 @@
   color: #24381f;
   font-weight: 700;
   text-align: left;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-bottom: 1px solid #c5d8bc;
   white-space: nowrap;
 }
 
 .tabla-detalle td,
 .tabla-container td {
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid #ebf1e8;
   color: #273623;
   vertical-align: middle;
@@ -331,7 +725,6 @@
 
 .tabla-container tbody tr {
   cursor: pointer;
-  transition: background-color 0.12s ease;
 }
 
 .tabla-container tbody tr:hover {
@@ -343,19 +736,36 @@
   font-weight: 600;
 }
 
+.vc-qty-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vc-qty-controls button {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid #b6cca9;
+  background-color: #f4f8f2;
+  color: #24381f;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vc-qty-controls button:hover {
+  background-color: #c5e0b3;
+}
+
 .btn-eliminar {
-  padding: 5px 10px;
+  padding: 4px 8px;
   border-radius: 5px;
   border: 1px solid #f1aeb5;
   background-color: #fde8ea;
   color: #842029;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
-}
-
-.btn-eliminar:hover {
-  background-color: #f8d7da;
 }
 
 .estado-venta {
@@ -369,6 +779,11 @@
 .estado-venta.completada {
   background-color: #e3f4e8;
   color: #137333;
+}
+
+.estado-venta.pendiente {
+  background-color: #fef3c7;
+  color: #92400e;
 }
 
 .estado-venta.anulada {
@@ -400,87 +815,7 @@
 }
 
 /* =========================================================
-   BOTONES DE NAVEGACIÓN Y OPERACIÓN ALINEADOS
-   ========================================================= */
-.botones-navegacion,
-.botones-operacion {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid #dce7d7;
-  background-color: #f7faf5;
-  margin-bottom: 12px;
-}
-
-.botones-navegacion button,
-.botones-operacion button {
-  height: 36px;
-  padding: 0 13px;
-  border-radius: 6px;
-  border: 1px solid #b3caa7;
-  background-color: #ffffff;
-  color: #24381f;
-  font-size: 12.5px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.botones-navegacion button .material-symbols-outlined,
-.botones-operacion button .material-symbols-outlined {
-  font-size: 17px;
-}
-
-.botones-navegacion button:hover:not(:disabled),
-.botones-operacion button:hover:not(:disabled) {
-  background-color: #c5e0b3;
-  border-color: #96b887;
-}
-
-.botones-navegacion button:disabled,
-.botones-operacion button:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
-}
-
-.botones-operacion button.btn-salir {
-  margin-left: auto;
-  background-color: #fdecea;
-  border-color: #f2b8b5;
-  color: #9e1c17;
-}
-
-.botones-operacion button.btn-salir:hover:not(:disabled) {
-  background-color: #f8d7da;
-}
-
-/* =========================================================
-   LISTADO DE VENTAS
-   ========================================================= */
-.venta-listado {
-  padding: 14px 18px;
-  border-radius: 8px;
-  border: 1px solid #dce7d7;
-  background-color: #ffffff;
-}
-
-.venta-listado h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #24381f;
-}
-
-/* =========================================================
-   COMPROBANTES (TICKET Y FACTURA) Y BOTONES AUXILIARES
+   COMPROBANTES (TICKET TÉRMICO 72MM Y FACTURA)
    ========================================================= */
 .btn-caja-abrir,
 .btn-secundario {
@@ -508,9 +843,11 @@
 }
 
 .comprobante-impresion-wrapper {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px dashed #c5d8bc;
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 8px;
+  border: 1px solid #dce7d7;
+  background-color: #ffffff;
 }
 
 .ticket-acciones-no-print {
@@ -520,68 +857,77 @@
 }
 
 .ticket-papel {
-  max-width: 340px;
+  width: 72mm;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 14px;
+  padding: 4mm 2mm;
   border: 1px solid #d2ddd0;
   border-radius: 6px;
-  background-color: #fffef9;
+  background-color: #ffffff;
+  color: #000000;
   font-family: "Courier New", Courier, monospace;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .ticket-cabecera-centrada {
   text-align: center;
-  border-bottom: 1px dashed #999;
-  padding-bottom: 8px;
+  border-bottom: 1px dashed #000;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
 }
 
 .ticket-negocio {
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .ticket-fila-doble {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 6px;
+  font-size: 10px;
+}
+
+.ticket-espaciado-top {
+  margin-top: 5px;
 }
 
 .ticket-items {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed #999;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  border-top: 1px dashed #000;
+  border-bottom: 1px dashed #000;
+  margin: 5px 0;
+  padding: 4px 0;
 }
 
 .ticket-item-fila {
   display: grid;
-  grid-template-columns: 1fr auto auto auto;
-  gap: 6px;
-  align-items: baseline;
+  grid-template-columns: 1fr auto;
+  gap: 2px 6px;
+  margin-bottom: 3px;
+}
+
+.ticket-item-desc {
+  grid-column: 1 / -1;
+  word-break: break-word;
+}
+
+.ticket-item-sub {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .ticket-total-bloque {
-  margin-top: 8px;
+  margin-top: 4px;
   text-align: right;
 }
 
 .ticket-total-linea {
   display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  font-size: 13px;
+  justify-content: space-between;
+  font-size: 12.5px;
   font-weight: 700;
-}
-
-.ticket-pie-info {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed #999;
-  font-size: 11px;
 }
 
 .factura-hoja {
@@ -620,7 +966,6 @@
   margin: 6px 0;
   font-size: 16px;
   font-weight: 800;
-  letter-spacing: 1px;
 }
 
 .factura-cliente-box {
@@ -676,7 +1021,6 @@
   gap: 8px;
 }
 
-.factura-subtotales-linea,
 .factura-total-pagar,
 .factura-iva-pie {
   display: flex;
@@ -685,15 +1029,8 @@
   gap: 10px;
 }
 
-.factura-pie-legal {
-  margin-top: 10px;
-  font-size: 11.5px;
-  color: #556650;
-  text-align: right;
-}
-
 /* =========================================================
-   MODAL NUEVO CLIENTE
+   MODALES
    ========================================================= */
 .vc-modal-backdrop {
   position: fixed;
@@ -708,7 +1045,7 @@
 
 .vc-modal-card {
   width: 100%;
-  max-width: 620px;
+  max-width: 560px;
   background-color: #ffffff;
   border: 1px solid #bfd5b5;
   border-radius: 12px;
@@ -749,9 +1086,6 @@
 }
 
 .vc-modal-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 12px 20px 0;
   padding: 8px 12px;
   border-radius: 6px;
@@ -775,25 +1109,19 @@
   gap: 4px;
 }
 
-.vc-campo.vc-campo-full {
-  grid-column: 1 / -1;
-}
-
 .vc-campo label {
   font-size: 12.5px;
   font-weight: 700;
   color: #2d4227;
 }
 
-.vc-campo input,
-.vc-campo select {
+.vc-campo input {
   height: 38px;
   padding: 0 10px;
   border-radius: 6px;
   border: 1px solid #b7cca9;
   font-size: 13px;
   color: #1f2e1b;
-  background-color: #ffffff;
 }
 
 .vc-modal-footer {
@@ -826,9 +1154,6 @@
   color: #24381f;
   font-size: 13px;
   font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   cursor: pointer;
 }
 
@@ -837,14 +1162,18 @@
 }
 
 /* =========================================================
-   ADAPTACIÓN A VENTANA / PANTALLAS MENORES
+   RESPONSIVE
    ========================================================= */
-@media (max-width: 1100px) {
-  .form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 1120px) {
+  .vc-pos-grid {
+    grid-template-columns: 1fr;
   }
 
-  .venta-caja-container .form-header {
+  .vc-pos-cobro {
+    position: static;
+  }
+
+  .vc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -854,68 +1183,54 @@
     padding: 10px;
   }
 
-  .form-grid,
-  .detalle-form,
+  .vc-catalogo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vc-kpis,
+  .vc-cobro-row,
   .vc-modal-grid,
-  .factura-top-grid,
-  .venta-caja-container .form-header {
+  .factura-top-grid {
     grid-template-columns: 1fr;
-  }
-
-  .detalle-boton button {
-    width: 100%;
-  }
-
-  .botones-operacion button.btn-salir {
-    margin-left: 0;
-    width: 100%;
   }
 }
 
+/* =========================================================
+   IMPRESIÓN
+   ========================================================= */
 @media print {
   @page {
-    margin: 10mm;
+    margin: 4mm;
   }
 
-  body {
-    background: #ffffff !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-  }
-
-  .venta-caja-container > :not(.venta-listado),
-  .venta-listado > :not(.comprobante-impresion-wrapper),
-  .ticket-acciones-no-print {
+  .vc-header-bar,
+  .venta-formulario,
+  .vc-listado-head,
+  .vc-kpis,
+  .tabla-container,
+  .ticket-acciones-no-print,
+  .vc-modal-backdrop {
     display: none !important;
   }
 
   .venta-caja-container,
-  .venta-listado,
-  .comprobante-impresion-wrapper {
-    width: 100% !important;
-    max-width: 100% !important;
+  .venta-listado {
     border: none !important;
     box-shadow: none !important;
-    margin: 0 !important;
     padding: 0 !important;
-    background: #ffffff !important;
-    overflow: visible !important;
+    margin: 0 !important;
   }
 
-  .ticket-papel,
-  .factura-hoja {
-    max-width: 100% !important;
-    width: 100% !important;
+  .comprobante-impresion-wrapper[data-print-mode="ticket"] .ticket-papel {
+    width: 72mm !important;
+    max-width: 72mm !important;
     margin: 0 auto !important;
-    break-inside: avoid;
-    page-break-inside: avoid;
-    box-shadow: none !important;
+    border: none !important;
   }
 
-  .factura-hoja tr,
-  .ticket-item-fila {
-    break-inside: avoid;
-    page-break-inside: avoid;
+  .comprobante-impresion-wrapper[data-print-mode="factura"] .factura-hoja {
+    width: 100% !important;
+    max-width: 100% !important;
+    border: 1px solid #000 !important;
   }
 }

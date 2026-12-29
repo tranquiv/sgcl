@@ -1,12 +1,20 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import "./Producto.css";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
+function formatoGs(valor) {
+  return Number(valor || 0).toLocaleString("es-PY", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
 
 function Producto({
   categorias = [],
   productos = [],
   setProductos,
+  recargarProductos,
   onVolver,
 }) {
   // =====================================================
@@ -17,29 +25,26 @@ function Producto({
   const [descripcion, setDescripcion] = useState("");
   const [precioCompra, setPrecioCompra] = useState("");
   const [precio, setPrecio] = useState("");
-  const [stock, setStock] = useState("");
-  const [stockMinimo, setStockMinimo] = useState("");
+  const [stock, setStock] = useState("0");
+  const [stockMinimo, setStockMinimo] = useState("0");
   const [categoria, setCategoria] = useState("");
   const [estado, setEstado] = useState("Sí");
 
   const [indiceActual, setIndiceActual] = useState(-1);
   const [codigoOriginal, setCodigoOriginal] = useState("");
-  const [modo, setModo] = useState("consulta");
+  const [modo, setModo] = useState("consulta"); // "consulta" | "nuevo" | "editar"
+  const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [confirmarSalida, setConfirmarSalida] = useState(false);
 
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
-
-  const mostrarMensaje = (texto, tipo = "exito") => {
-    setMensajeSistema({ texto, tipo });
-    setTimeout(() => {
-      setMensajeSistema({ texto: "", tipo: "" });
-    }, 4000);
-  };
+  const mensajeTimerRef = useRef(null);
 
   // FILTROS EN TIEMPO REAL
   const [busquedaTexto, setBusquedaTexto] = useState("");
   const [filtroCategoria, setFiltroCategoria] = useState("TODOS");
-  const [filtroEstado, setFiltroEstado] = useState("TODOS");
+  const [filtroEstado, setFiltroEstado] = useState("TODOS"); // TODOS | Sí | No | STOCK_BAJO
 
   // =====================================================
   // REFERENCIAS
@@ -56,38 +61,76 @@ function Producto({
 
   const formularioActivo = modo === "nuevo" || modo === "editar";
 
+  const mostrarMensaje = useCallback((texto, tipo = "exito") => {
+    setMensajeSistema({ texto, tipo });
+    if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    mensajeTimerRef.current = setTimeout(() => {
+      setMensajeSistema({ texto: "", tipo: "" });
+    }, 4000);
+  }, []);
+
   useEffect(() => {
+    return () => {
+      if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    };
+  }, []);
+
+  // Carga inicial solo si aún no hay productos en el padre
+  useEffect(() => {
+    if (Array.isArray(productos) && productos.length > 0) return;
+
+    let cancelado = false;
     const obtenerProductos = async () => {
       try {
+        if (typeof recargarProductos === "function") {
+          await recargarProductos();
+          return;
+        }
         const res = await fetch(`${API_URL}/api/productos`);
         if (res.ok) {
           const data = await res.json();
-          setProductos(Array.isArray(data) ? data : []);
+          if (!cancelado && typeof setProductos === "function") {
+            setProductos(Array.isArray(data) ? data : []);
+          }
         }
       } catch (err) {
         console.error("Error al obtener productos:", err);
       }
     };
     obtenerProductos();
-  }, [setProductos]);
+    return () => {
+      cancelado = true;
+    };
+  }, [productos, recargarProductos, setProductos]);
+
+  // ESC para cerrar modal de salida
+  useEffect(() => {
+    if (!confirmarSalida) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setConfirmarSalida(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmarSalida]);
 
   // =====================================================
   // VALIDACIONES
   // =====================================================
   const codigoExiste = (valor, excluirIndice = -1) => {
+    const objetivo = String(valor || "").toUpperCase().trim();
     return productos.some(
       (prod, index) =>
         index !== excluirIndice &&
-        String(prod.codigo || "").toUpperCase().trim() ===
-          String(valor || "").toUpperCase().trim()
+        String(prod.codigo || "").toUpperCase().trim() === objetivo
     );
   };
 
   const categoriaValida = (valor) => {
+    const objetivo = String(valor || "").toUpperCase().trim();
     return categorias.some(
       (c) =>
-        String(c.codigo || "").toUpperCase() ===
-          String(valor || "").toUpperCase() && c.estado === "Sí"
+        String(c.codigo || "").toUpperCase().trim() === objetivo &&
+        c.estado === "Sí"
     );
   };
 
@@ -95,8 +138,13 @@ function Producto({
     if (valor === "" || valor === null || valor === undefined) return false;
     const str = String(valor).trim();
     if (!/^\d+$/.test(str)) return false;
-    const num = Number(str);
-    return Number.isInteger(num) && num >= 0;
+    return Number.isInteger(Number(str)) && Number(str) >= 0;
+  };
+
+  const esNumeroNoNegativo = (valor) => {
+    if (valor === "" || valor === null || valor === undefined) return false;
+    const num = Number(valor);
+    return Number.isFinite(num) && num >= 0;
   };
 
   const manejarCodigo = (e) => {
@@ -122,21 +170,14 @@ function Producto({
       nuevosErrores.nombre = "El nombre del producto es obligatorio.";
     }
 
-    if (
-      precioCompra !== "" &&
-      precioCompra !== null &&
-      (isNaN(Number(precioCompra)) || Number(precioCompra) < 0)
-    ) {
-      nuevosErrores.precioCompra =
-        "El precio de compra debe ser un número mayor o igual a 0.";
+    if (precioCompra !== "" && precioCompra !== null) {
+      if (!esNumeroNoNegativo(precioCompra)) {
+        nuevosErrores.precioCompra =
+          "El precio de compra debe ser un número mayor o igual a 0.";
+      }
     }
 
-    if (
-      precio === "" ||
-      precio === null ||
-      isNaN(Number(precio)) ||
-      Number(precio) <= 0
-    ) {
+    if (!esNumeroNoNegativo(precio) || Number(precio) <= 0) {
       nuevosErrores.precio = "Ingrese un precio de venta mayor a 0.";
     }
 
@@ -167,35 +208,21 @@ function Producto({
 
     setErrores(nuevosErrores);
 
-    if (nuevosErrores.codigo) {
-      setTimeout(() => codigoRef.current?.focus(), 0);
-      return false;
+    const ordenRefs = [
+      ["codigo", codigoRef],
+      ["nombre", nombreRef],
+      ["precioCompra", precioCompraRef],
+      ["precio", precioRef],
+      ["stock", stockRef],
+      ["stockMinimo", stockMinimoRef],
+      ["categoria", categoriaRef],
+    ];
+    for (const [campo, ref] of ordenRefs) {
+      if (nuevosErrores[campo]) {
+        setTimeout(() => ref.current?.focus(), 0);
+        return false;
+      }
     }
-    if (nuevosErrores.nombre) {
-      setTimeout(() => nombreRef.current?.focus(), 0);
-      return false;
-    }
-    if (nuevosErrores.precioCompra) {
-      setTimeout(() => precioCompraRef.current?.focus(), 0);
-      return false;
-    }
-    if (nuevosErrores.precio) {
-      setTimeout(() => precioRef.current?.focus(), 0);
-      return false;
-    }
-    if (nuevosErrores.stock) {
-      setTimeout(() => stockRef.current?.focus(), 0);
-      return false;
-    }
-    if (nuevosErrores.stockMinimo) {
-      setTimeout(() => stockMinimoRef.current?.focus(), 0);
-      return false;
-    }
-    if (nuevosErrores.categoria) {
-      setTimeout(() => categoriaRef.current?.focus(), 0);
-      return false;
-    }
-
     return true;
   };
 
@@ -205,6 +232,18 @@ function Producto({
       setTimeout(() => siguienteRef?.current?.focus(), 0);
     }
   };
+
+  // =====================================================
+  // MARGEN ESTIMADO EN VIVO
+  // =====================================================
+  const margenInfo = useMemo(() => {
+    const pVenta = Number(precio || 0);
+    const pCompra = Number(precioCompra || 0);
+    if (!pVenta || precioCompra === "") return null;
+    const ganancia = pVenta - pCompra;
+    const pct = pCompra > 0 ? ((ganancia / pCompra) * 100).toFixed(1) : null;
+    return { ganancia, pct };
+  }, [precio, precioCompra]);
 
   // =====================================================
   // OPERACIONES CRUD
@@ -227,7 +266,8 @@ function Producto({
     setIndiceActual(-1);
     setCodigoOriginal("");
     setModo("nuevo");
-    setTimeout(() => codigoRef.current?.focus(), 100);
+    setMostrarFormulario(true);
+    setTimeout(() => codigoRef.current?.focus(), 80);
   };
 
   const guardar = async (e) => {
@@ -250,6 +290,7 @@ function Producto({
     };
 
     try {
+      setGuardando(true);
       const respuesta = await fetch(`${API_URL}/api/productos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -257,7 +298,6 @@ function Producto({
       });
 
       const datos = await respuesta.json().catch(() => ({}));
-
       if (!respuesta.ok) {
         mostrarMensaje(
           datos.mensaje || datos.error || "Error al registrar el producto.",
@@ -268,18 +308,20 @@ function Producto({
 
       setProductos((prev) => [...prev, datos.producto || nuevoProducto]);
       mostrarMensaje("Producto registrado correctamente.", "exito");
-
       limpiarFormulario();
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
+      setMostrarFormulario(false);
     } catch (error) {
       console.error(error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const cargarProducto = (indice) => {
+  const cargarProducto = (indice, abrirForm = false) => {
     if (formularioActivo) {
       mostrarMensaje(
         "Debe guardar o deshacer los cambios antes de seleccionar otro registro.",
@@ -314,6 +356,7 @@ function Producto({
     setIndiceActual(indice);
     setErrores({});
     setModo("consulta");
+    if (abrirForm) setMostrarFormulario(true);
   };
 
   const editar = () => {
@@ -321,11 +364,11 @@ function Producto({
       mostrarMensaje("Seleccione un producto para editar.", "error");
       return;
     }
-
     setCodigoOriginal(productos[indiceActual].codigo);
     setErrores({});
     setModo("editar");
-    setTimeout(() => codigoRef.current?.focus(), 100);
+    setMostrarFormulario(true);
+    setTimeout(() => codigoRef.current?.focus(), 80);
   };
 
   const actualizar = async (e) => {
@@ -348,6 +391,7 @@ function Producto({
     };
 
     try {
+      setGuardando(true);
       const respuesta = await fetch(
         `${API_URL}/api/productos/${encodeURIComponent(codigoOriginal)}`,
         {
@@ -358,7 +402,6 @@ function Producto({
       );
 
       const datos = await respuesta.json().catch(() => ({}));
-
       if (!respuesta.ok) {
         mostrarMensaje(
           datos.mensaje || datos.error || "Error al actualizar el producto.",
@@ -368,7 +411,6 @@ function Producto({
       }
 
       const productoModificado = datos.producto || productoActualizado;
-
       setProductos((prev) =>
         prev.map((prod, index) =>
           index === indiceActual ? productoModificado : prod
@@ -377,31 +419,30 @@ function Producto({
 
       setCodigoOriginal(productoModificado.codigo);
       setModo("consulta");
+      setMostrarFormulario(false);
       setErrores({});
       mostrarMensaje("Producto actualizado correctamente.", "exito");
     } catch (error) {
       console.error(error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
   const deshacer = () => {
     setErrores({});
-
     if (modo === "editar" && indiceActual !== -1) {
-      cargarProducto(indiceActual);
+      cargarProducto(indiceActual, false);
       return;
     }
-
     if (modo === "nuevo") {
       limpiarFormulario();
       setIndiceActual(-1);
       setCodigoOriginal("");
       setModo("consulta");
-      return;
+      setMostrarFormulario(false);
     }
-
-    mostrarMensaje("No hay cambios para deshacer.", "error");
   };
 
   const activarDesactivar = async () => {
@@ -409,10 +450,10 @@ function Producto({
       mostrarMensaje("Debe seleccionar un producto de la lista.", "error");
       return;
     }
-
     const nuevoEstado = estado === "Sí" ? "No" : "Sí";
 
     try {
+      setGuardando(true);
       const respuesta = await fetch(
         `${API_URL}/api/productos/${encodeURIComponent(codigoOriginal)}/estado`,
         {
@@ -421,14 +462,10 @@ function Producto({
           body: JSON.stringify({ estado: nuevoEstado }),
         }
       );
-
       const datos = await respuesta.json().catch(() => ({}));
-
       if (!respuesta.ok) {
         mostrarMensaje(
-          datos.mensaje ||
-            datos.error ||
-            "Error al cambiar el estado del producto.",
+          datos.mensaje || datos.error || "Error al cambiar el estado.",
           "error"
         );
         return;
@@ -439,7 +476,6 @@ function Producto({
           index === indiceActual ? { ...prod, estado: nuevoEstado } : prod
         )
       );
-
       setEstado(nuevoEstado);
       mostrarMensaje(
         nuevoEstado === "Sí"
@@ -450,77 +486,177 @@ function Producto({
     } catch (error) {
       console.error(error);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const imprimir = () => window.print();
-
   const salir = () => {
     if (formularioActivo) {
-      const confirmar = window.confirm(
-        "Hay cambios en el formulario. ¿Desea salir sin guardar?"
-      );
-      if (!confirmar) return;
+      setConfirmarSalida(true);
+      return;
     }
     if (onVolver) onVolver();
   };
 
-  // FILTRADO DINÁMICO
-  const productosFiltrados = productos
-    .map((prod, indiceOriginal) => ({ prod, indiceOriginal }))
-    .filter(({ prod }) => {
-      const busqueda = busquedaTexto.trim().toLowerCase();
-      const coincideBusqueda =
-        busqueda === "" ||
-        String(prod.codigo || "").toLowerCase().includes(busqueda) ||
-        String(prod.nombre || "").toLowerCase().includes(busqueda);
+  // =====================================================
+  // KPIs Y FILTRADO DINÁMICO
+  // =====================================================
+  const kpis = useMemo(() => {
+    let activos = 0;
+    let inactivos = 0;
+    let stockBajo = 0;
 
-      const coincideCategoria =
-        filtroCategoria === "TODOS" ||
-        String(prod.categoria || "") === filtroCategoria;
+    productos.forEach((p) => {
+      if (p.estado === "No") inactivos += 1;
+      else activos += 1;
 
-      const coincideEstado =
-        filtroEstado === "TODOS" || String(prod.estado || "") === filtroEstado;
-
-      return coincideBusqueda && coincideCategoria && coincideEstado;
+      const s = Number(p.stock ?? 0);
+      const m = Number(p.stockMinimo ?? 0);
+      if (p.estado !== "No" && s <= m) stockBajo += 1;
     });
 
-  const indicesFiltrados = productosFiltrados.map(
-    (item) => item.indiceOriginal
-  );
-  const posicionActualFiltrada = indicesFiltrados.indexOf(indiceActual);
+    return { total: productos.length, activos, inactivos, stockBajo };
+  }, [productos]);
 
-  const primero = () =>
-    productosFiltrados.length > 0 &&
-    cargarProducto(productosFiltrados[0].indiceOriginal);
-  const anterior = () =>
-    posicionActualFiltrada > 0 &&
-    cargarProducto(indicesFiltrados[posicionActualFiltrada - 1]);
-  const siguiente = () =>
-    posicionActualFiltrada >= 0 &&
-    posicionActualFiltrada < productosFiltrados.length - 1 &&
-    cargarProducto(indicesFiltrados[posicionActualFiltrada + 1]);
-  const ultimo = () =>
-    productosFiltrados.length > 0 &&
-    cargarProducto(
-      productosFiltrados[productosFiltrados.length - 1].indiceOriginal
-    );
+  const productosFiltrados = useMemo(() => {
+    const busqueda = busquedaTexto.trim().toLowerCase();
+    const catFiltro = filtroCategoria.trim().toUpperCase();
+
+    return productos
+      .map((prod, indiceOriginal) => ({ prod, indiceOriginal }))
+      .filter(({ prod }) => {
+        const coincideBusqueda =
+          !busqueda ||
+          String(prod.codigo || "").toLowerCase().includes(busqueda) ||
+          String(prod.nombre || "").toLowerCase().includes(busqueda);
+
+        const coincideCategoria =
+          catFiltro === "TODOS" ||
+          String(prod.categoria || "").trim().toUpperCase() === catFiltro;
+
+        let coincideEstado = true;
+        if (filtroEstado === "STOCK_BAJO") {
+          coincideEstado =
+            prod.estado !== "No" &&
+            Number(prod.stock ?? 0) <= Number(prod.stockMinimo ?? 0);
+        } else if (filtroEstado !== "TODOS") {
+          coincideEstado = String(prod.estado || "") === filtroEstado;
+        }
+
+        return coincideBusqueda && coincideCategoria && coincideEstado;
+      });
+  }, [productos, busquedaTexto, filtroCategoria, filtroEstado]);
+
+  const indicesFiltrados = productosFiltrados.map((i) => i.indiceOriginal);
+  const posActual = indicesFiltrados.indexOf(indiceActual);
 
   const obtenerNombreCategoria = (codigoCat) => {
-    const catEncontrada = categorias.find(
+    const cat = categorias.find(
       (c) =>
-        String(c.codigo).toUpperCase() === String(codigoCat || "").toUpperCase()
+        String(c.codigo || "").toUpperCase() ===
+        String(codigoCat || "").toUpperCase()
     );
-    return catEncontrada
-      ? `${catEncontrada.codigo} - ${catEncontrada.nombre}`
-      : codigoCat || "-";
+    return cat ? `${cat.codigo} - ${cat.nombre}` : codigoCat || "-";
   };
 
   return (
     <div className="producto-container">
-      {/* FORMULARIO */}
+      {/* CABECERA + KPIs */}
       <div className="producto-formulario">
-        <h2>Gestión de Productos</h2>
+        <div className="prod-header-bar">
+          <div>
+            <h2>Gestión de Productos</h2>
+            <p className="prod-subtitle">
+              Catálogo, precios y control de stock mínimo
+            </p>
+          </div>
+
+          <div className="prod-header-actions">
+            <button
+              type="button"
+              className="prod-btn-primary"
+              onClick={nuevo}
+              disabled={formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">add_circle</span>
+              <span>Nuevo Producto</span>
+            </button>
+            <button
+              type="button"
+              className="prod-btn-secondary"
+              onClick={editar}
+              disabled={indiceActual === -1 || formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">edit</span>
+              <span>Editar</span>
+            </button>
+            <button
+              type="button"
+              className="prod-btn-secondary"
+              onClick={activarDesactivar}
+              disabled={indiceActual === -1 || formularioActivo || guardando}
+            >
+              <span className="material-symbols-outlined">toggle_on</span>
+              <span>{estado === "Sí" ? "Desactivar" : "Activar"}</span>
+            </button>
+            <button
+              type="button"
+              className="prod-btn-secondary"
+              onClick={() => window.print()}
+              disabled={formularioActivo}
+            >
+              <span className="material-symbols-outlined">print</span>
+              <span>Imprimir</span>
+            </button>
+            <button
+              type="button"
+              className="prod-btn-danger"
+              onClick={salir}
+              disabled={guardando}
+            >
+              <span className="material-symbols-outlined">logout</span>
+              <span>Salir</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="prod-kpis">
+          <button
+            type="button"
+            className={`prod-kpi ${filtroEstado === "TODOS" ? "activa" : ""}`}
+            onClick={() => setFiltroEstado("TODOS")}
+          >
+            <span>Total</span>
+            <strong>{kpis.total}</strong>
+          </button>
+          <button
+            type="button"
+            className={`prod-kpi ok ${filtroEstado === "Sí" ? "activa" : ""}`}
+            onClick={() => setFiltroEstado("Sí")}
+          >
+            <span>Activos</span>
+            <strong>{kpis.activos}</strong>
+          </button>
+          <button
+            type="button"
+            className={`prod-kpi warn ${
+              filtroEstado === "STOCK_BAJO" ? "activa" : ""
+            }`}
+            onClick={() => setFiltroEstado("STOCK_BAJO")}
+          >
+            <span>Stock bajo</span>
+            <strong>{kpis.stockBajo}</strong>
+          </button>
+          <button
+            type="button"
+            className={`prod-kpi off ${filtroEstado === "No" ? "activa" : ""}`}
+            onClick={() => setFiltroEstado("No")}
+          >
+            <span>Inactivos</span>
+            <strong>{kpis.inactivos}</strong>
+          </button>
+        </div>
 
         {mensajeSistema.texto && (
           <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
@@ -531,301 +667,282 @@ function Producto({
           </div>
         )}
 
-        <form onSubmit={modo === "editar" ? actualizar : guardar}>
-          <div className="campos-grid">
-            {/* CÓDIGO */}
-            <div className="campo">
-              <label htmlFor="codigo-prod">Código *</label>
-              <input
-                id="codigo-prod"
-                ref={codigoRef}
-                type="text"
-                value={codigo}
-                onChange={manejarCodigo}
-                onKeyDown={(e) => manejarTecla(e, nombreRef)}
-                placeholder="Ej: PROD0001"
-                maxLength={15}
-                disabled={!formularioActivo}
-                className={errores.codigo ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.codigo && (
-                <small className="error">⚠ {errores.codigo}</small>
-              )}
-              {formularioActivo && (
-                <div className="contador">{codigo.length}/15</div>
-              )}
-            </div>
+        {/* FORMULARIO (VISIBLE AL CREAR, EDITAR O INSPECCIONAR) */}
+        {mostrarFormulario && (
+          <form
+            className="prod-form-card"
+            onSubmit={modo === "editar" ? actualizar : guardar}
+          >
+            <div className="prod-form-topbar">
+              <span className="prod-modo-badge">
+                {modo === "nuevo"
+                  ? "NUEVO PRODUCTO"
+                  : modo === "editar"
+                  ? `EDITANDO: ${codigoOriginal}`
+                  : `CONSULTA: ${codigo}`}
+              </span>
 
-            {/* NOMBRE */}
-            <div className="campo">
-              <label htmlFor="nombre-prod">Nombre *</label>
-              <input
-                id="nombre-prod"
-                ref={nombreRef}
-                type="text"
-                value={nombre}
-                onChange={(e) => {
-                  setNombre(e.target.value);
-                  setErrores((prev) => ({ ...prev, nombre: "" }));
-                }}
-                onKeyDown={(e) => manejarTecla(e, descripcionRef)}
-                placeholder="Ej: Cuaderno Universitario 100 Hojas"
-                maxLength={100}
-                disabled={!formularioActivo}
-                className={errores.nombre ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.nombre && (
-                <small className="error">⚠ {errores.nombre}</small>
-              )}
-              {formularioActivo && (
-                <div className="contador">{nombre.length}/100</div>
+              {!formularioActivo && (
+                <div className="prod-nav-inline">
+                  <button
+                    type="button"
+                    disabled={posActual <= 0}
+                    onClick={() =>
+                      cargarProducto(indicesFiltrados[posActual - 1], true)
+                    }
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      posActual === -1 ||
+                      posActual >= indicesFiltrados.length - 1
+                    }
+                    onClick={() =>
+                      cargarProducto(indicesFiltrados[posActual + 1], true)
+                    }
+                  >
+                    Siguiente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarFormulario(false)}
+                  >
+                    Cerrar
+                  </button>
+                </div>
               )}
             </div>
 
-            {/* DESCRIPCIÓN */}
-            <div className="campo campo-descripcion">
-              <label htmlFor="descripcion-prod">Descripción</label>
-              <input
-                id="descripcion-prod"
-                ref={descripcionRef}
-                type="text"
-                value={descripcion}
-                onChange={(e) => setDescripcion(e.target.value)}
-                onKeyDown={(e) => manejarTecla(e, precioCompraRef)}
-                placeholder="Opcional (si queda vacío usa el nombre)"
-                maxLength={255}
-                disabled={!formularioActivo}
-              />
-              {formularioActivo && (
-                <div className="contador">{descripcion.length}/255</div>
-              )}
+            <div className="campos-grid">
+              <div className="campo">
+                <label htmlFor="codigo-prod">Código *</label>
+                <input
+                  id="codigo-prod"
+                  ref={codigoRef}
+                  type="text"
+                  value={codigo}
+                  onChange={manejarCodigo}
+                  onKeyDown={(e) => manejarTecla(e, nombreRef)}
+                  placeholder="Ej: PROD0001"
+                  maxLength={15}
+                  disabled={!formularioActivo}
+                  className={errores.codigo ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.codigo && (
+                  <small className="error">⚠ {errores.codigo}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="nombre-prod">Nombre *</label>
+                <input
+                  id="nombre-prod"
+                  ref={nombreRef}
+                  type="text"
+                  value={nombre}
+                  onChange={(e) => {
+                    setNombre(e.target.value);
+                    setErrores((prev) => ({ ...prev, nombre: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, descripcionRef)}
+                  placeholder="Ej: Cuaderno Universitario 100 Hojas"
+                  maxLength={100}
+                  disabled={!formularioActivo}
+                  className={errores.nombre ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.nombre && (
+                  <small className="error">⚠ {errores.nombre}</small>
+                )}
+              </div>
+
+              <div className="campo campo-descripcion">
+                <label htmlFor="descripcion-prod">Descripción</label>
+                <input
+                  id="descripcion-prod"
+                  ref={descripcionRef}
+                  type="text"
+                  value={descripcion}
+                  onChange={(e) => setDescripcion(e.target.value)}
+                  onKeyDown={(e) => manejarTecla(e, precioCompraRef)}
+                  placeholder="Opcional (si queda vacío usa el nombre)"
+                  maxLength={255}
+                  disabled={!formularioActivo}
+                />
+              </div>
+
+              <div className="campo">
+                <label htmlFor="precio-compra-prod">Precio Compra (Gs.)</label>
+                <input
+                  id="precio-compra-prod"
+                  ref={precioCompraRef}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={precioCompra}
+                  onChange={(e) => {
+                    setPrecioCompra(e.target.value);
+                    setErrores((prev) => ({ ...prev, precioCompra: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, precioRef)}
+                  placeholder="Opcional"
+                  disabled={!formularioActivo}
+                  className={errores.precioCompra ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.precioCompra && (
+                  <small className="error">⚠ {errores.precioCompra}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="precio-prod">Precio Venta (Gs.) *</label>
+                <input
+                  id="precio-prod"
+                  ref={precioRef}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={precio}
+                  onChange={(e) => {
+                    setPrecio(e.target.value);
+                    setErrores((prev) => ({ ...prev, precio: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, stockRef)}
+                  placeholder="Ej: 15500"
+                  disabled={!formularioActivo}
+                  className={errores.precio ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.precio && (
+                  <small className="error">⚠ {errores.precio}</small>
+                )}
+                {margenInfo && (
+                  <small className="prod-margen">
+                    Margen: {formatoGs(margenInfo.ganancia)} Gs.
+                    {margenInfo.pct !== null ? ` (${margenInfo.pct}%)` : ""}
+                  </small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="stock-prod">Stock Actual *</label>
+                <input
+                  id="stock-prod"
+                  ref={stockRef}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={stock}
+                  onChange={(e) => {
+                    setStock(e.target.value);
+                    setErrores((prev) => ({ ...prev, stock: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, stockMinimoRef)}
+                  disabled={!formularioActivo}
+                  className={errores.stock ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.stock && (
+                  <small className="error">⚠ {errores.stock}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="stock-minimo-prod">Stock Mínimo *</label>
+                <input
+                  id="stock-minimo-prod"
+                  ref={stockMinimoRef}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={stockMinimo}
+                  onChange={(e) => {
+                    setStockMinimo(e.target.value);
+                    setErrores((prev) => ({ ...prev, stockMinimo: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, categoriaRef)}
+                  disabled={!formularioActivo}
+                  className={errores.stockMinimo ? "campo-error" : ""}
+                />
+                {formularioActivo && errores.stockMinimo && (
+                  <small className="error">⚠ {errores.stockMinimo}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="categoria-prod">Categoría *</label>
+                <select
+                  id="categoria-prod"
+                  ref={categoriaRef}
+                  value={categoria}
+                  onChange={(e) => {
+                    setCategoria(e.target.value);
+                    setErrores((prev) => ({ ...prev, categoria: "" }));
+                  }}
+                  onKeyDown={(e) => manejarTecla(e, estadoRef)}
+                  disabled={!formularioActivo}
+                  className={errores.categoria ? "campo-error" : ""}
+                >
+                  <option value="">
+                    {categorias.length === 0
+                      ? "No hay categorías disponibles"
+                      : "Seleccione una categoría"}
+                  </option>
+                  {categorias
+                    .filter((c) => c.estado === "Sí")
+                    .map((c) => (
+                      <option key={c.codigo} value={c.codigo}>
+                        {c.codigo} - {c.nombre}
+                      </option>
+                    ))}
+                </select>
+                {formularioActivo && errores.categoria && (
+                  <small className="error">⚠ {errores.categoria}</small>
+                )}
+              </div>
+
+              <div className="campo">
+                <label htmlFor="estado-prod">Estado</label>
+                <select
+                  id="estado-prod"
+                  ref={estadoRef}
+                  value={estado}
+                  onChange={(e) => setEstado(e.target.value)}
+                  disabled={!formularioActivo}
+                >
+                  <option value="Sí">Sí (Activo)</option>
+                  <option value="No">No (Inactivo)</option>
+                </select>
+              </div>
             </div>
 
-            {/* PRECIO DE COMPRA */}
-            <div className="campo">
-              <label htmlFor="precio-compra-prod">Precio de Compra (Gs.)</label>
-              <input
-                id="precio-compra-prod"
-                ref={precioCompraRef}
-                type="number"
-                step="0.01"
-                min="0"
-                value={precioCompra}
-                onChange={(e) => {
-                  setPrecioCompra(e.target.value);
-                  setErrores((prev) => ({ ...prev, precioCompra: "" }));
-                }}
-                onKeyDown={(e) => manejarTecla(e, precioRef)}
-                placeholder="Opcional"
-                disabled={!formularioActivo}
-                className={errores.precioCompra ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.precioCompra && (
-                <small className="error">⚠ {errores.precioCompra}</small>
-              )}
-            </div>
-
-            {/* PRECIO DE VENTA */}
-            <div className="campo">
-              <label htmlFor="precio-prod">Precio de Venta (Gs.) *</label>
-              <input
-                id="precio-prod"
-                ref={precioRef}
-                type="number"
-                step="0.01"
-                min="0"
-                value={precio}
-                onChange={(e) => {
-                  setPrecio(e.target.value);
-                  setErrores((prev) => ({ ...prev, precio: "" }));
-                }}
-                onKeyDown={(e) => manejarTecla(e, stockRef)}
-                placeholder="Ej: 15500"
-                disabled={!formularioActivo}
-                className={errores.precio ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.precio && (
-                <small className="error">⚠ {errores.precio}</small>
-              )}
-            </div>
-
-            {/* STOCK INICIAL / ACTUAL */}
-            <div className="campo">
-              <label htmlFor="stock-prod">Stock Actual *</label>
-              <input
-                id="stock-prod"
-                ref={stockRef}
-                type="number"
-                min="0"
-                step="1"
-                value={stock}
-                onChange={(e) => {
-                  setStock(e.target.value);
-                  setErrores((prev) => ({ ...prev, stock: "" }));
-                }}
-                onKeyDown={(e) => manejarTecla(e, stockMinimoRef)}
-                placeholder="Ej: 50"
-                disabled={!formularioActivo}
-                className={errores.stock ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.stock && (
-                <small className="error">⚠ {errores.stock}</small>
-              )}
-            </div>
-
-            {/* STOCK MÍNIMO */}
-            <div className="campo">
-              <label htmlFor="stock-minimo-prod">Stock Mínimo *</label>
-              <input
-                id="stock-minimo-prod"
-                ref={stockMinimoRef}
-                type="number"
-                min="0"
-                step="1"
-                value={stockMinimo}
-                onChange={(e) => {
-                  setStockMinimo(e.target.value);
-                  setErrores((prev) => ({ ...prev, stockMinimo: "" }));
-                }}
-                onKeyDown={(e) => manejarTecla(e, categoriaRef)}
-                placeholder="Ej: 5"
-                disabled={!formularioActivo}
-                className={errores.stockMinimo ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.stockMinimo && (
-                <small className="error">⚠ {errores.stockMinimo}</small>
-              )}
-            </div>
-
-            {/* CATEGORÍA */}
-            <div className="campo">
-              <label htmlFor="categoria-prod">Categoría *</label>
-              <select
-                id="categoria-prod"
-                ref={categoriaRef}
-                value={categoria}
-                onChange={(e) => {
-                  setCategoria(e.target.value);
-                  setErrores((prev) => ({ ...prev, categoria: "" }));
-                }}
-                onKeyDown={(e) => manejarTecla(e, estadoRef)}
-                disabled={!formularioActivo}
-                className={errores.categoria ? "campo-error" : ""}
-              >
-                <option value="">
-                  {categorias.length === 0
-                    ? "No hay categorías disponibles"
-                    : "Seleccione una categoría"}
-                </option>
-                {categorias
-                  .filter((c) => c.estado === "Sí")
-                  .map((c) => (
-                    <option key={c.codigo} value={c.codigo}>
-                      {c.codigo} - {c.nombre}
-                    </option>
-                  ))}
-              </select>
-              {formularioActivo && errores.categoria && (
-                <small className="error">⚠ {errores.categoria}</small>
-              )}
-            </div>
-
-            {/* ESTADO */}
-            <div className="campo">
-              <label htmlFor="estado-prod">Estado</label>
-              <select
-                id="estado-prod"
-                ref={estadoRef}
-                value={estado}
-                onChange={(e) => setEstado(e.target.value)}
-                disabled={!formularioActivo}
-              >
-                <option value="Sí">Sí (Activo)</option>
-                <option value="No">No (Inactivo)</option>
-              </select>
-            </div>
-          </div>
-        </form>
-      </div>
-
-      {/* NAVEGACIÓN */}
-      <div className="botones-navegacion">
-        <button
-          type="button"
-          onClick={primero}
-          disabled={
-            productosFiltrados.length === 0 || posicionActualFiltrada === 0
-          }
-        >
-          <span className="material-symbols-outlined">first_page</span> Primero
-        </button>
-        <button
-          type="button"
-          onClick={anterior}
-          disabled={posicionActualFiltrada <= 0}
-        >
-          <span className="material-symbols-outlined">navigate_before</span>{" "}
-          Anterior
-        </button>
-        <button
-          type="button"
-          onClick={siguiente}
-          disabled={
-            posicionActualFiltrada === -1 ||
-            posicionActualFiltrada >= productosFiltrados.length - 1
-          }
-        >
-          Siguiente{" "}
-          <span className="material-symbols-outlined">navigate_next</span>
-        </button>
-        <button
-          type="button"
-          onClick={ultimo}
-          disabled={
-            productosFiltrados.length === 0 ||
-            posicionActualFiltrada === productosFiltrados.length - 1
-          }
-        >
-          Último <span className="material-symbols-outlined">last_page</span>
-        </button>
-      </div>
-
-      {/* OPERACIONES */}
-      <div className="botones-operacion">
-        <button type="button" onClick={nuevo} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">add_circle</span> Nuevo
-        </button>
-        <button
-          type="button"
-          onClick={modo === "editar" ? actualizar : guardar}
-          disabled={!formularioActivo}
-        >
-          <span className="material-symbols-outlined">save</span> Guardar
-        </button>
-        <button
-          type="button"
-          onClick={editar}
-          disabled={indiceActual === -1 || formularioActivo}
-        >
-          <span className="material-symbols-outlined">edit</span> Editar
-        </button>
-        <button type="button" onClick={deshacer} disabled={!formularioActivo}>
-          <span className="material-symbols-outlined">undo</span> Deshacer
-        </button>
-        <button
-          type="button"
-          onClick={activarDesactivar}
-          disabled={indiceActual === -1 || formularioActivo}
-        >
-          <span className="material-symbols-outlined">toggle_on</span> Activar /
-          Desactivar
-        </button>
-        <button type="button" onClick={imprimir} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">print</span> Imprimir
-        </button>
-        <button type="button" className="btn-salir" onClick={salir}>
-          <span className="material-symbols-outlined">logout</span> Salir
-        </button>
+            {formularioActivo && (
+              <div className="prod-form-actions">
+                <button
+                  type="button"
+                  className="prod-btn-secondary"
+                  onClick={deshacer}
+                  disabled={guardando}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="prod-btn-primary"
+                  disabled={guardando}
+                >
+                  <span className="material-symbols-outlined">save</span>
+                  <span>
+                    {guardando
+                      ? "Guardando..."
+                      : modo === "editar"
+                      ? "Guardar Cambios"
+                      : "Registrar Producto"}
+                  </span>
+                </button>
+              </div>
+            )}
+          </form>
+        )}
       </div>
 
       {/* LISTADO */}
@@ -834,12 +951,12 @@ function Producto({
           <div>
             <h2>Productos Registrados</h2>
             <p className="descripcion-listado">
-              Seleccione un registro para consultar sus datos.
+              Mostrando {productosFiltrados.length} de {productos.length}{" "}
+              productos. Clic para seleccionar; doble clic para editar.
             </p>
           </div>
         </div>
 
-        {/* BARRA DE FILTROS */}
         {productos.length > 0 && (
           <div className="filtros-tabla">
             <div className="filtro-grupo">
@@ -868,14 +985,15 @@ function Producto({
             </div>
 
             <div className="filtro-grupo">
-              <label>Estado</label>
+              <label>Estado / Stock</label>
               <select
                 value={filtroEstado}
                 onChange={(e) => setFiltroEstado(e.target.value)}
               >
                 <option value="TODOS">Todos</option>
-                <option value="Sí">Sí (Activos)</option>
-                <option value="No">No (Inactivos)</option>
+                <option value="Sí">Activos</option>
+                <option value="STOCK_BAJO">Stock bajo</option>
+                <option value="No">Inactivos</option>
               </select>
             </div>
 
@@ -897,7 +1015,9 @@ function Producto({
         {productos.length === 0 ? (
           <div className="lista-vacia">
             <p>No hay productos registrados.</p>
-            <small>Presione "Nuevo" para registrar el primer producto.</small>
+            <small>
+              Presione "Nuevo Producto" para registrar el primero.
+            </small>
           </div>
         ) : productosFiltrados.length === 0 ? (
           <div className="lista-vacia">
@@ -912,44 +1032,101 @@ function Producto({
                   <th>Código</th>
                   <th>Producto</th>
                   <th>Precio Venta</th>
-                  <th>Stock Actual</th>
-                  <th>Stock Mínimo</th>
+                  <th>Stock</th>
+                  <th>Mínimo</th>
                   <th>Categoría</th>
                   <th>Estado</th>
                 </tr>
               </thead>
               <tbody>
-                {productosFiltrados.map(({ prod, indiceOriginal }, index) => (
-                  <tr
-                    key={prod.codigo || index}
-                    onClick={() => cargarProducto(indiceOriginal)}
-                    className={
-                      indiceActual === indiceOriginal ? "fila-seleccionada" : ""
-                    }
-                  >
-                    <td>{index + 1}</td>
-                    <td>{prod.codigo}</td>
-                    <td>{prod.nombre}</td>
-                    <td>
-                      {Number(prod.precio || 0).toLocaleString("es-PY", {
-                        minimumFractionDigits: 0,
-                        maximumFractionDigits: 2,
-                      })}{" "}
-                      Gs.
-                    </td>
-                    <td>
-                      <strong>{prod.stock || 0}</strong>
-                    </td>
-                    <td>{prod.stockMinimo || 0}</td>
-                    <td>{obtenerNombreCategoria(prod.categoria)}</td>
-                    <td>{prod.estado}</td>
-                  </tr>
-                ))}
+                {productosFiltrados.map(({ prod, indiceOriginal }, index) => {
+                  const s = Number(prod.stock ?? 0);
+                  const m = Number(prod.stockMinimo ?? 0);
+                  const bajo = prod.estado !== "No" && s <= m;
+
+                  return (
+                    <tr
+                      key={prod.codigo || index}
+                      onClick={() => cargarProducto(indiceOriginal, false)}
+                      onDoubleClick={() => {
+                        if (!formularioActivo) {
+                          cargarProducto(indiceOriginal, true);
+                          setModo("editar");
+                          setCodigoOriginal(prod.codigo);
+                          setTimeout(() => codigoRef.current?.focus(), 80);
+                        }
+                      }}
+                      className={
+                        indiceActual === indiceOriginal ? "fila-seleccionada" : ""
+                      }
+                    >
+                      <td>{index + 1}</td>
+                      <td>{prod.codigo}</td>
+                      <td>{prod.nombre}</td>
+                      <td>{formatoGs(prod.precio)} Gs.</td>
+                      <td>
+                        <span
+                          className={`prod-stock-badge ${
+                            s === 0 ? "cero" : bajo ? "bajo" : "ok"
+                          }`}
+                        >
+                          {s}
+                        </span>
+                      </td>
+                      <td>{m}</td>
+                      <td>{obtenerNombreCategoria(prod.categoria)}</td>
+                      <td>
+                        <span
+                          className={`prod-estado-badge ${
+                            prod.estado === "Sí" ? "activo" : "inactivo"
+                          }`}
+                        >
+                          {prod.estado === "Sí" ? "Activo" : "Inactivo"}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      {/* MODAL CONFIRMACIÓN SALIDA */}
+      {confirmarSalida && (
+        <div
+          className="prod-modal-backdrop"
+          onClick={() => setConfirmarSalida(false)}
+        >
+          <div className="prod-modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Salir sin guardar</h3>
+            <p>
+              Hay cambios en el formulario de producto. ¿Deseás salir y
+              descartarlos?
+            </p>
+            <div className="prod-modal-footer">
+              <button
+                type="button"
+                className="prod-btn-secondary"
+                onClick={() => setConfirmarSalida(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="prod-btn-danger"
+                onClick={() => {
+                  setConfirmarSalida(false);
+                  if (onVolver) onVolver();
+                }}
+              >
+                Sí, salir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

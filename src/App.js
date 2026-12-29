@@ -12,6 +12,7 @@ import MovimientoInventario from "./components/inventario/MovimientoInventario";
 
 import ReposicionStock from "./components/reposicion/ReposicionStock";
 import VentaCaja from "./components/ventacaja/VentaCaja";
+import CuentasPorCobrar from "./components/cuentas/CuentasPorCobrar";
 import Usuario from "./components/usuario/Usuario";
 
 import Dashboard from "./components/DashboardSGCL.js";
@@ -26,11 +27,6 @@ const normalizarRol = (rol) => {
   return "cajero";
 };
 
-/**
- * Componente raíz del Sistema de Gestión Ciclo Librería (SGCL).
- * Administra la autenticación, la navegación entre el Dashboard principal y los
- * módulos operativos, sincronizando los datos provenientes de la API en MySQL.
- */
 function App() {
   const [usuarioActual, setUsuarioActual] = useState(null);
   const [vista, setVista] = useState("menu");
@@ -45,12 +41,46 @@ function App() {
 
   const [movimientosInventario, setMovimientosInventario] = useState([]);
   const [ventas, setVentas] = useState([]);
+  const [cuentasCobrar, setCuentasCobrar] = useState([]);
 
   const esAdmin = normalizarRol(usuarioActual?.rol) === "admin";
 
   // =========================================================
   // FUNCIONES REUTILIZABLES DE RECARGA DESDE MYSQL
   // =========================================================
+  const recargarUsuarios = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/api/usuarios`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setUsuarios(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error al recargar usuarios:", error);
+    }
+  }, []);
+
+  const recargarFamilias = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/api/familias`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setFamilias(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error al recargar familias:", error);
+    }
+  }, []);
+
+  const recargarCategorias = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/api/categorias`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setCategorias(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error al recargar categorías:", error);
+    }
+  }, []);
+
   const recargarProductos = useCallback(async () => {
     try {
       const respuestaProductos = await fetch(`${API_URL}/api/productos`);
@@ -68,6 +98,17 @@ function App() {
     }
   }, []);
 
+  const recargarMovimientos = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/api/movimientos-inventario`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setMovimientosInventario(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error al recargar movimientos:", error);
+    }
+  }, []);
+
   const recargarVentas = useCallback(async () => {
     try {
       const respuestaVentas = await fetch(`${API_URL}/api/ventas`);
@@ -79,82 +120,81 @@ function App() {
     }
   }, []);
 
+  const recargarCuentasCobrar = useCallback(async () => {
+    try {
+      const respuestaCuentas = await fetch(`${API_URL}/api/cuentas-cobrar`);
+      if (!respuestaCuentas.ok) return;
+      const datosCuentas = await respuestaCuentas.json();
+      setCuentasCobrar(Array.isArray(datosCuentas) ? datosCuentas : []);
+    } catch (error) {
+      console.error("Error al cargar cuentas por cobrar:", error);
+    }
+  }, []);
+
   // =========================================================
   // CARGAR DATOS DESDE MYSQL TRAS INICIAR SESIÓN
   // =========================================================
   useEffect(() => {
     if (!usuarioActual) return;
 
+    let cancelado = false;
+
     const cargarDatos = async () => {
-      try {
-        // USUARIOS
-        const respuestaUsuarios = await fetch(`${API_URL}/api/usuarios`);
-        if (respuestaUsuarios.ok) {
-          const datosUsuarios = await respuestaUsuarios.json();
-          setUsuarios(Array.isArray(datosUsuarios) ? datosUsuarios : []);
+      const fetchJson = async (url, etiqueta) => {
+        const res = await fetch(url);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.mensaje || `Error al cargar ${etiqueta}.`);
         }
+        return data;
+      };
 
-        // CLIENTES
-        const respuestaClientes = await fetch(`${API_URL}/api/clientes`);
-        const datosClientes = await respuestaClientes.json();
-        if (!respuestaClientes.ok) {
-          throw new Error(
-            datosClientes.mensaje || "Error al cargar los clientes."
-          );
-        }
-        setClientes(datosClientes);
+      const resultados = await Promise.allSettled([
+        fetchJson(`${API_URL}/api/usuarios`, "usuarios"),
+        fetchJson(`${API_URL}/api/clientes`, "clientes"),
+        fetchJson(`${API_URL}/api/familias`, "familias"),
+        fetchJson(`${API_URL}/api/categorias`, "categorías"),
+        fetchJson(`${API_URL}/api/movimientos-inventario`, "movimientos"),
+      ]);
 
-        // FAMILIAS
-        const respuestaFamilias = await fetch(`${API_URL}/api/familias`);
-        const datosFamilias = await respuestaFamilias.json();
-        if (!respuestaFamilias.ok) {
-          throw new Error(
-            datosFamilias.mensaje || "Error al cargar las familias."
-          );
-        }
-        setFamilias(datosFamilias);
+      if (cancelado) return;
 
-        // CATEGORÍAS
-        const respuestaCategorias = await fetch(`${API_URL}/api/categorias`);
-        const datosCategorias = await respuestaCategorias.json();
-        if (!respuestaCategorias.ok) {
-          throw new Error(
-            datosCategorias.mensaje || "Error al cargar las categorías."
-          );
-        }
-        setCategorias(datosCategorias);
-
-        // PRODUCTOS
-        await recargarProductos();
-
-        // MOVIMIENTOS DE INVENTARIO
-        const respuestaMovimientosInventario = await fetch(
-          `${API_URL}/api/movimientos-inventario`
+      const [resUsr, resCli, resFam, resCat, resMov] = resultados;
+      if (resUsr.status === "fulfilled") {
+        setUsuarios(Array.isArray(resUsr.value) ? resUsr.value : []);
+      }
+      if (resCli.status === "fulfilled") {
+        setClientes(Array.isArray(resCli.value) ? resCli.value : []);
+      }
+      if (resFam.status === "fulfilled") {
+        setFamilias(Array.isArray(resFam.value) ? resFam.value : []);
+      }
+      if (resCat.status === "fulfilled") {
+        setCategorias(Array.isArray(resCat.value) ? resCat.value : []);
+      }
+      if (resMov.status === "fulfilled") {
+        setMovimientosInventario(
+          Array.isArray(resMov.value) ? resMov.value : []
         );
-        const datosMovimientosInventario =
-          await respuestaMovimientosInventario.json();
-        if (!respuestaMovimientosInventario.ok) {
-          throw new Error(
-            datosMovimientosInventario.mensaje ||
-              "Error al cargar los movimientos de inventario."
-          );
-        }
-        setMovimientosInventario(datosMovimientosInventario);
+      }
 
-        // VENTAS
-        await recargarVentas();
+      await Promise.all([
+        recargarProductos(),
+        recargarVentas(),
+        recargarCuentasCobrar(),
+      ]);
 
-        console.log("Datos cargados correctamente desde MySQL.");
-      } catch (error) {
-        console.error("Error al cargar datos desde MySQL:", error);
-        alert(
-          "No se pudieron cargar todos los datos desde MySQL. Verifique que el backend esté ejecutándose."
-        );
+      const fallos = resultados.filter((r) => r.status === "rejected");
+      if (fallos.length > 0) {
+        console.warn("Carga parcial desde MySQL:", fallos);
       }
     };
 
     cargarDatos();
-  }, [usuarioActual, recargarProductos, recargarVentas]);
+    return () => {
+      cancelado = true;
+    };
+  }, [usuarioActual, recargarProductos, recargarVentas, recargarCuentasCobrar]);
 
   // =========================================================
   // NAVEGACIÓN Y SESIÓN
@@ -173,15 +213,22 @@ function App() {
       return;
     }
 
+    if (modulo === "clientes" || modulo === "clientesProveedores") {
+      recargarCuentasCobrar();
+      setVista("clientes");
+      setSubvista(null);
+      return;
+    }
+
     if (modulo === "productos") {
-      recargarProductos();
+      Promise.all([recargarProductos(), recargarCategorias(), recargarFamilias()]);
       setVista("productos");
       setSubvista("producto");
       return;
     }
 
     if (modulo === "inventario") {
-      recargarProductos();
+      Promise.all([recargarProductos(), recargarMovimientos()]);
       setVista("inventario");
       setSubvista("inventario");
       return;
@@ -192,9 +239,25 @@ function App() {
       modulo === "ventas" ||
       modulo === "ventasCaja"
     ) {
-      Promise.all([recargarVentas(), recargarProductos()]);
+      Promise.all([
+        recargarVentas(),
+        recargarProductos(),
+        recargarCuentasCobrar(),
+      ]);
       setVista("ventasCaja");
       setSubvista("ventaCaja");
+      return;
+    }
+
+    if (
+      modulo === "cuentasCobrar" ||
+      modulo === "cuentas" ||
+      modulo === "deudas" ||
+      modulo === "cobranzas"
+    ) {
+      Promise.all([recargarVentas(), recargarCuentasCobrar()]);
+      setVista("cuentasCobrar");
+      setSubvista(null);
       return;
     }
 
@@ -203,6 +266,14 @@ function App() {
       setVista("reposicion");
       setSubvista(null);
       return;
+    }
+
+    if (modulo === "usuarios") {
+      recargarUsuarios();
+    }
+
+    if (modulo === "ajustes") {
+      Promise.all([recargarFamilias(), recargarCategorias()]);
     }
 
     setVista(modulo);
@@ -220,6 +291,14 @@ function App() {
 
   const cerrarSesion = () => {
     setUsuarioActual(null);
+    setUsuarios([]);
+    setClientes([]);
+    setFamilias([]);
+    setCategorias([]);
+    setProductos([]);
+    setMovimientosInventario([]);
+    setVentas([]);
+    setCuentasCobrar([]);
     setVista("menu");
     setSubvista(null);
   };
@@ -234,6 +313,12 @@ function App() {
         <Cliente
           clientes={clientes}
           setClientes={setClientes}
+          cuentasCobrar={cuentasCobrar}
+          onVerCuentasCliente={() => {
+            recargarCuentasCobrar();
+            setVista("cuentasCobrar");
+            setSubvista(null);
+          }}
           onVolver={volverMenuPrincipal}
         />
       );
@@ -245,6 +330,7 @@ function App() {
         <Producto
           productos={productos}
           setProductos={setProductos}
+          recargarProductos={recargarProductos}
           categorias={categorias}
           familias={familias}
           onVolver={volverMenuPrincipal}
@@ -267,7 +353,10 @@ function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setSubvista("movimientoInventario")}
+                onClick={() => {
+                  recargarMovimientos();
+                  setSubvista("movimientoInventario");
+                }}
               >
                 <span className="material-symbols-outlined">swap_horiz</span>
                 <strong>Movimientos de Inventario</strong>
@@ -284,6 +373,10 @@ function App() {
             productos={productos}
             categorias={categorias}
             recargarProductos={recargarProductos}
+            onVerMovimientos={() => {
+              recargarMovimientos();
+              setSubvista("movimientoInventario");
+            }}
             onVolver={volverMenuPrincipal}
           />
         );
@@ -297,7 +390,8 @@ function App() {
             productos={productos}
             usuarios={usuarios}
             usuarioActual={usuarioActual}
-            onVolver={volverModulo}
+            recargarProductos={recargarProductos}
+            onVolver={() => setSubvista("inventario")}
           />
         );
       }
@@ -332,7 +426,31 @@ function App() {
           productos={productos}
           setProductos={setProductos}
           recargarProductos={recargarProductos}
-          recargarVentas={recargarVentas}
+          recargarVentas={async () => {
+            await Promise.all([recargarVentas(), recargarCuentasCobrar()]);
+          }}
+          onVolver={volverMenuPrincipal}
+        />
+      );
+    }
+
+    // CUENTAS POR COBRAR (ADMIN Y CAJERO)
+    if (
+      vista === "cuentasCobrar" ||
+      vista === "cuentas" ||
+      vista === "deudas" ||
+      vista === "cobranzas"
+    ) {
+      return (
+        <CuentasPorCobrar
+          usuarioActual={usuarioActual}
+          recargarVentas={async () => {
+            await Promise.all([
+              recargarVentas(),
+              recargarProductos(),
+              recargarCuentasCobrar(),
+            ]);
+          }}
           onVolver={volverMenuPrincipal}
         />
       );
@@ -345,6 +463,7 @@ function App() {
         <Usuario
           usuarios={usuarios}
           setUsuarios={setUsuarios}
+          recargarUsuarios={recargarUsuarios}
           onVolver={volverMenuPrincipal}
         />
       );
@@ -382,6 +501,7 @@ function App() {
           <Categoria
             categorias={categorias}
             setCategorias={setCategorias}
+            recargarCategorias={recargarCategorias}
             familias={familias}
             onVolver={volverModulo}
           />
@@ -393,6 +513,7 @@ function App() {
           <Familia
             familias={familias}
             setFamilias={setFamilias}
+            recargarFamilias={recargarFamilias}
             onVolver={volverModulo}
           />
         );
@@ -419,9 +540,6 @@ function App() {
     );
   }
 
-  // =========================================================
-  // MARCO GENERAL CON DASHBOARD FIJO Y PANEL DERECHO ACTIVO
-  // =========================================================
   return (
     <div className="App">
       <Dashboard

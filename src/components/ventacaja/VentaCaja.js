@@ -1,42 +1,80 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import "./VentaCaja.css";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const BILLETES_GS = [20000, 50000, 100000];
+
+function extraerCorrelativo(texto = "") {
+  const match = String(texto || "").match(/(\d+)\s*$/);
+  return match ? Number(match[1]) : 0;
+}
+
+function generarNumeroComprobante(tipo, ventasExistentes = []) {
+  const esFactura = String(tipo || "").toUpperCase() === "FACTURA";
+  const filtradas = ventasExistentes.filter(
+    (v) =>
+      String(v.tipoComprobante || "TICKET").toUpperCase() ===
+      (esFactura ? "FACTURA" : "TICKET")
+  );
+  const maxCorr = filtradas.reduce(
+    (max, v) => Math.max(max, extraerCorrelativo(v.numeroComprobante)),
+    250
+  );
+  const siguiente = String(maxCorr + 1).padStart(7, "0");
+  return esFactura ? `001-001-${siguiente}` : `TKT-${siguiente}`;
+}
+
+function generarCodigoVenta(ventasExistentes = []) {
+  const maxCorr = ventasExistentes.reduce(
+    (max, v) => Math.max(max, extraerCorrelativo(v.codigo)),
+    0
+  );
+  return `VTA${String(maxCorr + 1).padStart(7, "0")}`;
+}
+
+function formatoGs(valor) {
+  return Number(valor || 0).toLocaleString("es-PY", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
 
 function VentaCaja({
   clientes = [],
   setClientes,
+  cuentasCobrar = [],
   usuarios = [],
+  usuarioActual = null,
   productos = [],
   setProductos,
   recargarProductos,
   recargarVentas,
   onVolver,
 }) {
-  // =====================================================
-  // ESTADOS DEL FORMULARIO DE VENTA Y COMPROBANTE
-  // =====================================================
   const [ventas, setVentas] = useState([]);
   const [clientesLocales, setClientesLocales] = useState(clientes);
-  const [modo, setModo] = useState("consulta"); // "consulta" | "nuevo"
+  const [vistaActiva, setVistaActiva] = useState("pos"); // "pos" | "historial"
   const [indiceSeleccionado, setIndiceSeleccionado] = useState(-1);
   const [ventaParaImprimir, setVentaParaImprimir] = useState(null);
 
+  // Buscadores rápidos
   const [busquedaCliente, setBusquedaCliente] = useState("");
+  const [mostrarListaClientes, setMostrarListaClientes] = useState(false);
+  const [busquedaProducto, setBusquedaProducto] = useState("");
+  const [filtroVentas, setFiltroVentas] = useState("");
+  const [filtroEstadoVenta, setFiltroEstadoVenta] = useState("TODOS");
+
+  // Venta actual
   const [codigo, setCodigo] = useState("");
   const [cliente, setCliente] = useState("");
-  const [usuario, setUsuario] = useState("");
   const [tipoComprobante, setTipoComprobante] = useState("TICKET");
   const [numeroComprobante, setNumeroComprobante] = useState("");
   const [formaPago, setFormaPago] = useState("EFECTIVO");
-  const [estado, setEstado] = useState("COMPLETADA");
-  const [totalVenta, setTotalVenta] = useState(0);
-
+  const [condicionVenta, setCondicionVenta] = useState("CONTADO");
+  const [montoRecibido, setMontoRecibido] = useState("");
   const [detalles, setDetalles] = useState([]);
-  const [productoDetalle, setProductoDetalle] = useState("");
-  const [cantidadDetalle, setCantidadDetalle] = useState("");
 
-  // ESTADOS MODAL NUEVO CLIENTE
+  // Modal nuevo cliente rápido
   const [modalClienteAbierto, setModalClienteAbierto] = useState(false);
   const [guardandoCliente, setGuardandoCliente] = useState(false);
   const [errorModalCliente, setErrorModalCliente] = useState("");
@@ -52,131 +90,315 @@ function VentaCaja({
     estado: "Sí",
   });
 
-  const [errores, setErrores] = useState({});
+  // Modal confirmación
+  const [confirmModal, setConfirmModal] = useState(null); // null | { tipo: "anular" | "limpiar" | "salir" }
+
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
+  const [guardandoVenta, setGuardandoVenta] = useState(false);
+
+  const buscarProdRef = useRef(null);
+  const comprobanteRef = useRef(null);
+  const mensajeTimerRef = useRef(null);
+  const fecha = useMemo(() => new Date().toLocaleDateString("es-PY"), []);
 
   useEffect(() => {
     setClientesLocales(clientes);
   }, [clientes]);
 
+  useEffect(() => {
+    return () => {
+      if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    };
+  }, []);
+
   const listaClientes =
     typeof setClientes === "function" ? clientes : clientesLocales;
 
+  const operadorActivo = useMemo(() => {
+    if (usuarioActual) {
+      return {
+        idUsuario: usuarioActual.idUsuario ?? usuarioActual.codigo ?? "",
+        nombre: usuarioActual.nombre || usuarioActual.usuario || "Operador SGCL",
+      };
+    }
+    const primeroActivo = usuarios.find((u) => u.estado !== "No");
+    if (primeroActivo) {
+      return {
+        idUsuario: primeroActivo.idUsuario ?? primeroActivo.codigo ?? "",
+        nombre:
+          primeroActivo.nombre || primeroActivo.usuario || "Operador SGCL",
+      };
+    }
+    return { idUsuario: "", nombre: "Operador SGCL" };
+  }, [usuarioActual, usuarios]);
+
   const mostrarMensaje = useCallback((texto, tipo = "exito") => {
     setMensajeSistema({ texto, tipo });
-    setTimeout(() => {
+    if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    mensajeTimerRef.current = setTimeout(() => {
       setMensajeSistema({ texto: "", tipo: "" });
-    }, 4000);
+    }, 3800);
   }, []);
 
-  // =====================================================
-  // REFERENCIAS Y CONTROL DE FOCO
-  // =====================================================
-  const codigoRef = useRef(null);
-  const clienteRef = useRef(null);
-  const usuarioRef = useRef(null);
-  const tipoComprobanteRef = useRef(null);
-  const numComprobanteRef = useRef(null);
-  const formaPagoRef = useRef(null);
-  const productoRef = useRef(null);
-  const cantidadRef = useRef(null);
-  const bloqueandoFocoRef = useRef(false);
-
-  const formularioActivo = modo === "nuevo";
-
-  const [fecha] = useState(new Date().toLocaleDateString("es-PY"));
-
-  const enfocarSinChoque = (ref) => {
-    bloqueandoFocoRef.current = true;
-    setTimeout(() => {
-      ref.current?.focus();
-      setTimeout(() => {
-        bloqueandoFocoRef.current = false;
-      }, 50);
-    }, 0);
-  };
-
-  // =====================================================
-  // CARGA INICIAL DESDE EL SERVIDOR
-  // =====================================================
-  const refrescarDatos = useCallback(async () => {
-    try {
-      const resVentas = await fetch(`${API_URL}/api/ventas`);
-      if (resVentas.ok) {
-        const datosVentas = await resVentas.json();
-        const lista = Array.isArray(datosVentas) ? datosVentas : [];
-        setVentas(lista);
-        if (typeof recargarVentas === "function") {
+  const refrescarDatos = useCallback(
+    async ({ notificarPadre = false } = {}) => {
+      try {
+        const resVentas = await fetch(`${API_URL}/api/ventas`);
+        if (resVentas.ok) {
+          const datosVentas = await resVentas.json();
+          setVentas(Array.isArray(datosVentas) ? datosVentas : []);
+        }
+        if (notificarPadre && typeof recargarVentas === "function") {
           await recargarVentas();
         }
-      }
-
-      if (typeof recargarProductos === "function") {
-        await recargarProductos();
-      } else if (typeof setProductos === "function") {
-        const resProds = await fetch(`${API_URL}/api/productos`);
-        if (resProds.ok) {
-          setProductos(await resProds.json());
+        if (typeof recargarProductos === "function") {
+          await recargarProductos();
+        } else if (typeof setProductos === "function") {
+          const resProds = await fetch(`${API_URL}/api/productos`);
+          if (resProds.ok) setProductos(await resProds.json());
         }
+      } catch (error) {
+        console.error("Error al cargar datos de ventas:", error);
       }
-    } catch (error) {
-      console.error("Error al cargar datos de ventas:", error);
-    }
-  }, [setProductos, recargarProductos, recargarVentas]);
+    },
+    [setProductos, recargarProductos, recargarVentas]
+  );
 
   useEffect(() => {
-    refrescarDatos();
+    refrescarDatos({ notificarPadre: false });
   }, [refrescarDatos]);
 
-  // =====================================================
-  // BÚSQUEDA DE CLIENTES POR NOMBRE O CI / CÓDIGO
-  // =====================================================
-  const clientesFiltrados = listaClientes.filter((c) => {
-    if (!busquedaCliente.trim()) return true;
-    const termino = busquedaCliente.trim().toLowerCase();
-    const codigoCli = String(c.codigo || "").toLowerCase();
-    const nombreCli = `${c.nombre || ""} ${c.apellido || ""}`.toLowerCase();
-    const rucCli = String(c.ruc || "").toLowerCase();
-    return (
-      codigoCli.includes(termino) ||
-      nombreCli.includes(termino) ||
-      rucCli.includes(termino)
+  // Preparar correlativos al tener ventas cargadas si aún están vacíos
+  useEffect(() => {
+    if (!codigo) setCodigo(generarCodigoVenta(ventas));
+    if (!numeroComprobante) {
+      setNumeroComprobante(generarNumeroComprobante(tipoComprobante, ventas));
+    }
+  }, [ventas, codigo, numeroComprobante, tipoComprobante]);
+
+  // ESC para cerrar modales
+  useEffect(() => {
+    if (!modalClienteAbierto && !confirmModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !guardandoCliente && !guardandoVenta) {
+        setModalClienteAbierto(false);
+        setErrorModalCliente("");
+        setConfirmModal(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modalClienteAbierto, confirmModal, guardandoCliente, guardandoVenta]);
+
+  // Totales de la venta en curso
+  const totalVenta = useMemo(() => {
+    const suma = detalles.reduce(
+      (acc, item) => acc + Number(item.subtotal || 0),
+      0
     );
-  });
+    return Number(suma.toFixed(2));
+  }, [detalles]);
 
-  // =====================================================
-  // MODAL NUEVO CLIENTE RÁPIDO
-  // =====================================================
-  const abrirModalNuevoCliente = () => {
-    setErrorModalCliente("");
-    setNuevoCliente({
-      codigo: "",
-      nombre: "",
-      apellido: "",
-      fechaNacimiento: "1995-01-01",
-      fechaIngreso: new Date().toISOString().split("T")[0],
-      telefono: "",
-      correo: "",
-      direccion: "",
-      estado: "Sí",
+  const saldoPendiente = condicionVenta === "CREDITO" ? totalVenta : 0;
+  const estadoVentaActual = condicionVenta === "CREDITO" ? "PENDIENTE" : "COMPLETADA";
+
+  const vueltoCalculado = useMemo(() => {
+    if (condicionVenta !== "CONTADO" || formaPago !== "EFECTIVO") return 0;
+    const recibido = Number(montoRecibido || 0);
+    if (!recibido || recibido < totalVenta) return 0;
+    return Number((recibido - totalVenta).toFixed(2));
+  }, [condicionVenta, formaPago, montoRecibido, totalVenta]);
+
+  const clienteObjeto = useMemo(
+    () => listaClientes.find((c) => String(c.codigo) === String(cliente)),
+    [listaClientes, cliente]
+  );
+
+  const deudaClienteSeleccionado = useMemo(() => {
+    if (!cliente || !Array.isArray(cuentasCobrar) || cuentasCobrar.length === 0) {
+      return 0;
+    }
+    const clave = String(cliente).trim().toUpperCase();
+    return cuentasCobrar.reduce((acc, cta) => {
+      const idCli = String(
+        cta.idCliente ?? cta.id_cliente ?? cta.cliente ?? cta.codigoCliente ?? ""
+      )
+        .trim()
+        .toUpperCase();
+      if (idCli !== clave) return acc;
+      const saldo = Number(
+        cta.saldoPendiente ?? cta.saldo_pendiente ?? cta.saldo ?? 0
+      );
+      return acc + (saldo > 0 ? saldo : 0);
+    }, 0);
+  }, [cliente, cuentasCobrar]);
+
+  // Sugerencias de clientes
+  const clientesSugeridos = useMemo(() => {
+    const q = busquedaCliente.trim().toLowerCase();
+    const base = !q
+      ? listaClientes
+      : listaClientes.filter((c) => {
+          const cod = String(c.codigo || "").toLowerCase();
+          const nom = `${c.nombre || ""} ${c.apellido || ""}`.toLowerCase();
+          return cod.includes(q) || nom.includes(q);
+        });
+    return base.slice(0, 8);
+  }, [listaClientes, busquedaCliente]);
+
+  // Catálogo rápido de productos
+  const productosCatalogo = useMemo(() => {
+    const base = productos.filter((p) => p.estado !== "No");
+    const q = busquedaProducto.trim().toLowerCase();
+    if (!q) return base.slice(0, 18);
+    return base
+      .filter((p) => {
+        const cod = String(p.codigo || "").toLowerCase();
+        const nom = String(p.nombre || "").toLowerCase();
+        return cod.includes(q) || nom.includes(q);
+      })
+      .slice(0, 24);
+  }, [productos, busquedaProducto]);
+
+  // KPIs y filtrado de historial
+  const kpisVentas = useMemo(() => {
+    let contado = 0;
+    let creditoPendiente = 0;
+    let anuladas = 0;
+
+    ventas.forEach((v) => {
+      const est = String(v.estado || "").toUpperCase();
+      const tot = Number(v.totalVenta || 0);
+      const saldo = Number(v.saldoPendiente || 0);
+      const esCred =
+        String(v.condicionVenta || "CONTADO").toUpperCase() === "CREDITO";
+
+      if (est === "ANULADA") {
+        anuladas += 1;
+        return;
+      }
+      if (esCred) creditoPendiente += saldo > 0 ? saldo : tot;
+      else contado += tot;
     });
-    setModalClienteAbierto(true);
+
+    return { cantidad: ventas.length, contado, creditoPendiente, anuladas };
+  }, [ventas]);
+
+  const ventasFiltradas = useMemo(() => {
+    const t = filtroVentas.trim().toLowerCase();
+    return ventas
+      .map((v, idx) => ({ v, idx }))
+      .filter(({ v }) => {
+        const est = String(v.estado || "").toUpperCase();
+        if (filtroEstadoVenta !== "TODOS" && est !== filtroEstadoVenta) {
+          return false;
+        }
+        if (!t) return true;
+        const texto = [
+          v.codigo,
+          v.nombreCliente,
+          v.cliente,
+          v.numeroComprobante,
+          v.estado,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return texto.includes(t);
+      });
+  }, [ventas, filtroVentas, filtroEstadoVenta]);
+
+  // Acciones de carrito (1 toque)
+  const sumarProductoAlCarrito = (prodObj) => {
+    if (!prodObj) return;
+    const stockDisp = Number(prodObj.stock ?? 0);
+    const yaEnDetalle = detalles.find((d) => d.producto === prodObj.codigo);
+    const cantActual = yaEnDetalle ? Number(yaEnDetalle.cantidad) : 0;
+
+    if (stockDisp <= cantActual) {
+      mostrarMensaje(
+        `Sin más stock para ${prodObj.nombre} (Disp: ${stockDisp}).`,
+        "error"
+      );
+      return;
+    }
+
+    const precioUnit = Number(prodObj.precio ?? prodObj.precioVenta ?? 0);
+    const nuevaCant = cantActual + 1;
+
+    if (yaEnDetalle) {
+      setDetalles((prev) =>
+        prev.map((d) =>
+          d.producto !== prodObj.codigo
+            ? d
+            : {
+                ...d,
+                cantidad: nuevaCant,
+                subtotal: Number((nuevaCant * precioUnit).toFixed(2)),
+              }
+        )
+      );
+    } else {
+      setDetalles((prev) => [
+        ...prev,
+        {
+          idDetalle: `${codigo || "VTA"}-${prodObj.codigo}-${Date.now()}`,
+          producto: prodObj.codigo,
+          nombreProducto: prodObj.nombre,
+          cantidad: 1,
+          precioUnitario: precioUnit,
+          subtotal: precioUnit,
+        },
+      ]);
+    }
   };
 
-  const cerrarModalCliente = () => {
-    if (guardandoCliente) return;
-    setModalClienteAbierto(false);
-    setErrorModalCliente("");
+  const cambiarCantidadFila = (indexFila, delta) => {
+    const item = detalles[indexFila];
+    if (!item) return;
+    const prodObj = productos.find((p) => p.codigo === item.producto);
+    const stockDisp = Number(prodObj?.stock ?? Infinity);
+    const nuevaCant = Number(item.cantidad) + delta;
+
+    if (nuevaCant <= 0) {
+      setDetalles((prev) => prev.filter((_, i) => i !== indexFila));
+      return;
+    }
+    if (nuevaCant > stockDisp) {
+      mostrarMensaje(`Stock máximo disponible: ${stockDisp}.`, "error");
+      return;
+    }
+
+    setDetalles((prev) =>
+      prev.map((d, i) =>
+        i !== indexFila
+          ? d
+          : {
+              ...d,
+              cantidad: nuevaCant,
+              subtotal: Number((nuevaCant * Number(d.precioUnitario)).toFixed(2)),
+            }
+      )
+    );
   };
 
-  const handleCambioNuevoCliente = (campo, valor) => {
-    setNuevoCliente((prev) => ({ ...prev, [campo]: valor }));
-    if (errorModalCliente) setErrorModalCliente("");
+  const limpiarCarritoActual = () => {
+    setDetalles([]);
+    setMontoRecibido("");
+    setBusquedaProducto("");
+    setCodigo(generarCodigoVenta(ventas));
+    setNumeroComprobante(generarNumeroComprobante(tipoComprobante, ventas));
+    buscarProdRef.current?.focus();
   };
 
+  const manejarCambioTipoComprobante = (nuevoTipo) => {
+    setTipoComprobante(nuevoTipo);
+    setNumeroComprobante(generarNumeroComprobante(nuevoTipo, ventas));
+  };
+
+  // Alta rápida de cliente
   const guardarNuevoClienteRapido = async (e) => {
     e.preventDefault();
-
     const payloadCliente = {
       codigo: nuevoCliente.codigo.trim(),
       nombre: nuevoCliente.nombre.trim(),
@@ -187,15 +409,11 @@ function VentaCaja({
       telefono: nuevoCliente.telefono.trim() || "000000",
       correo: nuevoCliente.correo.trim() || "sin-correo@ciclo.local",
       direccion: nuevoCliente.direccion.trim() || "Potrero Guazú",
-      estado: nuevoCliente.estado || "Sí",
+      estado: "Sí",
     };
 
-    if (!payloadCliente.codigo) {
-      setErrorModalCliente("Ingrese la Cédula / RUC / Código del cliente.");
-      return;
-    }
-    if (!payloadCliente.nombre) {
-      setErrorModalCliente("Ingrese el nombre del cliente.");
+    if (!payloadCliente.codigo || !payloadCliente.nombre) {
+      setErrorModalCliente("Completá Cédula/RUC y Nombre.");
       return;
     }
 
@@ -206,341 +424,56 @@ function VentaCaja({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payloadCliente),
       });
-
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorModalCliente(
-          datos.mensaje || "No se pudo registrar el cliente."
-        );
+        setErrorModalCliente(datos.mensaje || "No se pudo registrar.");
         return;
       }
-
       const cliCreado = datos.cliente || payloadCliente;
       if (typeof setClientes === "function") {
         setClientes((prev) => [...prev, cliCreado]);
       } else {
         setClientesLocales((prev) => [...prev, cliCreado]);
       }
-
       setCliente(cliCreado.codigo);
       setBusquedaCliente("");
-      setErrores((prev) => ({ ...prev, cliente: "" }));
+      setMostrarListaClientes(false);
       setModalClienteAbierto(false);
-      mostrarMensaje(
-        `Cliente "${cliCreado.nombre} ${
-          cliCreado.apellido || ""
-        }" registrado y seleccionado.`
-      );
-    } catch (error) {
-      console.error("Error al registrar cliente rápido:", error);
+      mostrarMensaje(`Cliente ${cliCreado.nombre} seleccionado.`);
+    } catch (err) {
+      console.error(err);
       setErrorModalCliente("Error de conexión con el servidor.");
     } finally {
       setGuardandoCliente(false);
     }
   };
 
-  // =====================================================
-  // VALIDACIONES Y CÁLCULOS DE VENTA
-  // =====================================================
-  const recalcularTotal = (lista) => {
-    const suma = lista.reduce(
-      (acc, item) => acc + Number(item.subtotal || 0),
-      0
-    );
-    setTotalVenta(Number(suma.toFixed(2)));
-  };
-
-  const codigoExiste = (valor) => {
-    return ventas.some(
-      (v) =>
-        String(v.codigo || "").toUpperCase().trim() ===
-        String(valor || "").toUpperCase().trim()
-    );
-  };
-
-  const manejarCodigo = (e) => {
-    const valor = e.target.value
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .slice(0, 10);
-    setCodigo(valor);
-    setErrores((prev) => ({ ...prev, codigo: "" }));
-  };
-
-  const validarCodigoParaMover = () => {
-    if (!formularioActivo) return true;
-    let mensaje = "";
-
-    if (!codigo.trim()) {
-      mensaje = "El código de venta es obligatorio.";
-    } else if (codigo.length > 10) {
-      mensaje = "El código de venta no puede superar 10 caracteres.";
-    } else if (codigoExiste(codigo)) {
-      mensaje = `El código de venta "${codigo}" ya existe.`;
-    }
-
-    if (mensaje) {
-      setErrores((prev) => ({ ...prev, codigo: mensaje }));
-      enfocarSinChoque(codigoRef);
-      return false;
-    }
-
-    setErrores((prev) => ({ ...prev, codigo: "" }));
-    return true;
-  };
-
-  const validarClienteParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarCodigoParaMover()) return false;
-
-    if (!cliente) {
-      setErrores((prev) => ({
-        ...prev,
-        cliente: "Debe seleccionar un cliente.",
-      }));
-      enfocarSinChoque(clienteRef);
-      return false;
-    }
-
-    setErrores((prev) => ({ ...prev, cliente: "" }));
-    return true;
-  };
-
-  const validarComprobanteParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarClienteParaMover()) return false;
-
-    if (!numeroComprobante.trim()) {
-      setErrores((prev) => ({
-        ...prev,
-        numeroComprobante: "Debe ingresar el número de comprobante.",
-      }));
-      enfocarSinChoque(numComprobanteRef);
-      return false;
-    }
-
-    setErrores((prev) => ({ ...prev, numeroComprobante: "" }));
-    return true;
-  };
-
-  const validarFormaPagoParaMover = () => {
-    if (!formularioActivo) return true;
-    if (!validarComprobanteParaMover()) return false;
-
-    if (!formaPago) {
-      setErrores((prev) => ({
-        ...prev,
-        formaPago: "Debe seleccionar una forma de pago.",
-      }));
-      enfocarSinChoque(formaPagoRef);
-      return false;
-    }
-
-    setErrores((prev) => ({ ...prev, formaPago: "" }));
-    return true;
-  };
-
-  const prevenirDesenfoque = (e) => {
-    if (!formularioActivo || bloqueandoFocoRef.current) return;
-    if (e.target.closest("button, input, select, textarea")) return;
-
-    const activo = document.activeElement;
-    if (activo === codigoRef.current) validarCodigoParaMover();
-    else if (activo === clienteRef.current) validarClienteParaMover();
-    else if (activo === numComprobanteRef.current) validarComprobanteParaMover();
-    else if (activo === formaPagoRef.current) validarFormaPagoParaMover();
-  };
-
-  const manejarIntentoCambio = (e, validadorPrevio) => {
-    if (!formularioActivo) return;
-    if (bloqueandoFocoRef.current) {
-      e.preventDefault();
-      return;
-    }
-    if (!validadorPrevio()) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  const manejarTecla = (e, validador, siguienteRef) => {
-    if (e.key === "Tab" || e.key === "Enter") {
-      if (!validador()) {
-        e.preventDefault();
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        setTimeout(() => siguienteRef?.current?.focus(), 0);
-      }
-    }
-  };
-
-  const agregarDetalle = () => {
-    if (!formularioActivo) return;
-
-    if (!productoDetalle) {
-      setErrores((prev) => ({ ...prev, producto: "Seleccione un producto." }));
-      enfocarSinChoque(productoRef);
-      return;
-    }
-
-    const cant = Number(cantidadDetalle);
-    if (!cantidadDetalle || !Number.isInteger(cant) || cant <= 0) {
-      setErrores((prev) => ({
-        ...prev,
-        cantidad: "Ingrese una cantidad entera mayor a 0.",
-      }));
-      enfocarSinChoque(cantidadRef);
-      return;
-    }
-
-    const prodObj = productos.find((p) => p.codigo === productoDetalle);
-    if (!prodObj) {
-      mostrarMensaje("Producto no encontrado.", "error");
-      return;
-    }
-
-    const stockDisp = Number(prodObj.stock ?? 0);
-    const yaEnDetalle = detalles.find((d) => d.producto === productoDetalle);
-    const cantidadTotalSolicitada =
-      (yaEnDetalle ? Number(yaEnDetalle.cantidad) : 0) + cant;
-
-    if (stockDisp < cantidadTotalSolicitada) {
-      setErrores((prev) => ({
-        ...prev,
-        cantidad: `Stock insuficiente (Disponible: ${stockDisp}).`,
-      }));
-      enfocarSinChoque(cantidadRef);
-      return;
-    }
-
-    const precioUnit = Number(prodObj.precio ?? prodObj.precioVenta ?? 0);
-    let nuevaLista;
-
-    if (yaEnDetalle) {
-      nuevaLista = detalles.map((d) => {
-        if (d.producto !== productoDetalle) return d;
-        const nuevaCant = Number(d.cantidad) + cant;
-        return {
-          ...d,
-          cantidad: nuevaCant,
-          subtotal: Number((nuevaCant * precioUnit).toFixed(2)),
-        };
-      });
-    } else {
-      nuevaLista = [
-        ...detalles,
-        {
-          idDetalle: `${codigo || "VTA"}-${Date.now()}`,
-          producto: prodObj.codigo,
-          nombreProducto: prodObj.nombre,
-          cantidad: cant,
-          precioUnitario: precioUnit,
-          subtotal: Number((cant * precioUnit).toFixed(2)),
-        },
-      ];
-    }
-
-    setDetalles(nuevaLista);
-    recalcularTotal(nuevaLista);
-    setProductoDetalle("");
-    setCantidadDetalle("");
-    setErrores((prev) => ({ ...prev, producto: "", cantidad: "" }));
-    enfocarSinChoque(productoRef);
-  };
-
-  const eliminarDetalle = (indexEliminar) => {
-    const nuevaLista = detalles.filter((_, idx) => idx !== indexEliminar);
-    setDetalles(nuevaLista);
-    recalcularTotal(nuevaLista);
-  };
-
-  // =====================================================
-  // CRUD, NAVEGACIÓN E IMPRESIÓN DE COMPROBANTE
-  // =====================================================
-  const limpiarFormulario = () => {
-    setCodigo("");
-    setCliente("");
-    setBusquedaCliente("");
-    setUsuario("");
-    setTipoComprobante("TICKET");
-    setNumeroComprobante("");
-    setFormaPago("EFECTIVO");
-    setEstado("COMPLETADA");
-    setTotalVenta(0);
-    setDetalles([]);
-    setProductoDetalle("");
-    setCantidadDetalle("");
-    setIndiceSeleccionado(-1);
-    setErrores({});
-  };
-
-  const nuevaVenta = () => {
-    limpiarFormulario();
-    setModo("nuevo");
-
-    setTimeout(() => {
-      codigoRef.current?.focus();
-    }, 100);
-  };
-
-  const cargarVenta = (indice) => {
-    if (formularioActivo) {
-      mostrarMensaje(
-        "Guarde o deshaga la venta actual antes de consultar otra.",
-        "error"
-      );
-      return;
-    }
-    if (indice < 0 || indice >= ventas.length) return;
-
-    const v = ventas[indice];
-    setCodigo(v.codigo || "");
-    setCliente(v.cliente || "");
-    setUsuario(v.idUsuario ?? v.id_usuario ?? "");
-    setTipoComprobante(v.tipoComprobante || "TICKET");
-    setNumeroComprobante(v.numeroComprobante || "");
-    setFormaPago(v.formaPago || "EFECTIVO");
-    setEstado(v.estado || "COMPLETADA");
-    setTotalVenta(Number(v.totalVenta || 0));
-    setDetalles(v.detalles || []);
-    setProductoDetalle("");
-    setCantidadDetalle("");
-    setIndiceSeleccionado(indice);
-    setErrores({});
-    setModo("consulta");
-  };
-
-  const deshacer = () => {
-    setErrores({});
-    if (modo === "nuevo") {
-      limpiarFormulario();
-      setModo("consulta");
-      return;
-    }
-    mostrarMensaje("No hay cambios pendientes para deshacer.", "error");
-  };
-
+  // Confirmar venta
   const guardarVenta = async (e) => {
     if (e) e.preventDefault();
-
-    if (!validarCodigoParaMover()) return;
-    if (!validarClienteParaMover()) return;
-    if (!validarComprobanteParaMover()) return;
-    if (!validarFormaPagoParaMover()) return;
-
+    if (!cliente) {
+      mostrarMensaje("Seleccioná o creá un cliente antes de cobrar.", "error");
+      return;
+    }
     if (detalles.length === 0) {
-      mostrarMensaje("Debe agregar al menos un producto a la venta.", "error");
-      enfocarSinChoque(productoRef);
+      mostrarMensaje("Agregá al menos un producto al ticket.", "error");
+      buscarProdRef.current?.focus();
       return;
     }
 
     const payload = {
-      codigo: codigo.trim().toUpperCase(),
+      codigo: (codigo || generarCodigoVenta(ventas)).trim().toUpperCase(),
       cliente,
-      idUsuario: usuario ? String(usuario).trim() : null,
+      idUsuario: operadorActivo.idUsuario || null,
+      nombreUsuario: operadorActivo.nombre,
       tipoComprobante,
-      numeroComprobante: numeroComprobante.trim().toUpperCase(),
+      numeroComprobante: (
+        numeroComprobante || generarNumeroComprobante(tipoComprobante, ventas)
+      )
+        .trim()
+        .toUpperCase(),
       formaPago,
+      condicionVenta,
       detalles: detalles.map((d) => ({
         producto: d.producto,
         cantidad: Number(d.cantidad),
@@ -549,175 +482,230 @@ function VentaCaja({
     };
 
     try {
+      setGuardandoVenta(true);
       const res = await fetch(`${API_URL}/api/ventas`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        mostrarMensaje(
-          datos.mensaje || "Error al registrar la venta.",
-          "error"
-        );
+        mostrarMensaje(datos.mensaje || "Error al registrar la venta.", "error");
         return;
       }
 
-      mostrarMensaje(
-        datos.mensaje ||
-          "Venta registrada y comprobante emitido correctamente.",
-        "exito"
-      );
-      limpiarFormulario();
-      setModo("consulta");
-      await refrescarDatos();
-    } catch (error) {
-      console.error("Error al guardar venta:", error);
+      mostrarMensaje(datos.mensaje || "Venta confirmada.", "exito");
+      setDetalles([]);
+      setMontoRecibido("");
+      setCodigo("");
+      setNumeroComprobante("");
+      await refrescarDatos({ notificarPadre: true });
+
+      const ventaCreada = datos.venta || {
+        ...payload,
+        fechaVenta: fecha,
+        nombreCliente: clienteObjeto
+          ? `${clienteObjeto.nombre} ${clienteObjeto.apellido || ""}`.trim()
+          : cliente,
+        totalVenta,
+        saldoPendiente,
+        estado: estadoVentaActual,
+        detalles,
+      };
+      setVentaParaImprimir(ventaCreada);
+    } catch (err) {
+      console.error(err);
       mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardandoVenta(false);
     }
   };
 
-  const anularVenta = async () => {
-    if (indiceSeleccionado === -1) {
-      mostrarMensaje(
-        "Seleccione una venta de la lista para anular.",
-        "error"
-      );
-      return;
-    }
-
+  // Anular venta
+  const ejecutarAnularVenta = async () => {
+    setConfirmModal(null);
+    if (indiceSeleccionado < 0) return;
     const ventaActual = ventas[indiceSeleccionado];
-    if (ventaActual.estado === "ANULADA") {
-      mostrarMensaje("Esta venta ya se encuentra ANULADA.", "error");
-      return;
-    }
+    if (!ventaActual || ventaActual.estado === "ANULADA") return;
 
     try {
       const res = await fetch(
-        `${API_URL}/api/ventas/${encodeURIComponent(
-          ventaActual.codigo
-        )}/anular`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-        }
+        `${API_URL}/api/ventas/${encodeURIComponent(ventaActual.codigo)}/anular`,
+        { method: "PUT", headers: { "Content-Type": "application/json" } }
       );
-
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        mostrarMensaje(
-          datos.mensaje || "No se pudo anular la venta.",
-          "error"
-        );
+        mostrarMensaje(datos.mensaje || "No se pudo anular.", "error");
         return;
       }
-
-      mostrarMensaje(
-        datos.mensaje || "Venta anulada y stock reintegrado.",
-        "exito"
-      );
-      setEstado("ANULADA");
-      await refrescarDatos();
-    } catch (error) {
-      console.error("Error al anular venta:", error);
-      mostrarMensaje("No se pudo conectar con el servidor.", "error");
+      mostrarMensaje("Venta anulada y stock reintegrado.", "exito");
+      await refrescarDatos({ notificarPadre: true });
+    } catch (err) {
+      console.error(err);
+      mostrarMensaje("Error de conexión.", "error");
     }
   };
 
-  const primero = () => ventas.length > 0 && cargarVenta(0);
-  const anterior = () =>
-    indiceSeleccionado > 0 && cargarVenta(indiceSeleccionado - 1);
-  const siguiente = () =>
-    indiceSeleccionado >= 0 &&
-    indiceSeleccionado < ventas.length - 1 &&
-    cargarVenta(indiceSeleccionado + 1);
-  const ultimo = () => ventas.length > 0 && cargarVenta(ventas.length - 1);
-
-  const imprimirComprobanteVenta = (ventaObj, index = -1) => {
+  // Impresión
+  const imprimirComprobante = (ventaObj) => {
     if (!ventaObj) return;
-    if (index >= 0) {
-      cargarVenta(index);
-    }
-    setVentaParaImprimir(ventaObj);
-    setTimeout(() => {
+    const esFactura =
+      String(ventaObj.tipoComprobante || "").toUpperCase() === "FACTURA";
+    const hoja = comprobanteRef.current?.querySelector(
+      esFactura ? ".factura-hoja" : ".ticket-papel"
+    );
+    if (!hoja) {
       window.print();
-    }, 140);
-  };
-
-  const imprimir = () => {
-    const objetivo =
-      indiceSeleccionado >= 0 ? ventas[indiceSeleccionado] : ventas[0] || null;
-
-    if (!objetivo) {
-      mostrarMensaje(
-        "No hay ninguna venta registrada para imprimir.",
-        "error"
-      );
       return;
     }
 
-    imprimirComprobanteVenta(
-      objetivo,
-      indiceSeleccionado >= 0 ? indiceSeleccionado : 0
-    );
+    const ventana = window.open("", "_blank", "width=920,height=720");
+    if (!ventana) {
+      window.print();
+      return;
+    }
+
+    const cssComprobante = esFactura
+      ? `
+        @page { size: A4 portrait; margin: 10mm; }
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Arial, sans-serif; color: #111827; margin: 0; background: #fff; }
+        .factura-hoja { width: 100%; padding: 6mm; border: 1px solid #000; }
+        .factura-top-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; margin-bottom: 12px; }
+        .factura-marca { font-size: 20px; font-weight: 800; color: #24381f; }
+        .factura-timbrado-box { border: 1px solid #000; padding: 10px; font-size: 12px; text-align: center; }
+        .factura-titulo-doc { margin: 6px 0; font-size: 16px; font-weight: 800; }
+        .factura-cliente-box { border: 1px solid #000; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+        .factura-cliente-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+        .factura-tabla { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 12px; }
+        .factura-tabla th, .factura-tabla td { border: 1px solid #000; padding: 6px 8px; }
+        .factura-tabla th { background: #eef3ec; text-align: left; }
+        .factura-tabla .col-cant, .factura-tabla .col-precio, .factura-tabla .col-iva { text-align: right; white-space: nowrap; }
+        .factura-totales-box { border: 1px solid #000; padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 8px; }
+        .factura-subtotales-linea, .factura-total-pagar, .factura-iva-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+        .factura-pie-legal { margin-top: 10px; font-size: 11px; text-align: right; }
+      `
+      : `
+        @page { size: 72mm auto; margin: 3mm; }
+        * { box-sizing: border-box; }
+        body { font-family: "Courier New", Courier, monospace; color: #000; margin: 0; background: #fff; }
+        .ticket-papel { width: 72mm; margin: 0 auto; padding: 2mm 1mm; font-size: 10.5px; line-height: 1.3; }
+        .ticket-cabecera-centrada { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 4px; margin-bottom: 4px; }
+        .ticket-negocio { font-weight: 700; font-size: 12.5px; }
+        .ticket-fila-doble { display: flex; justify-content: space-between; gap: 6px; font-size: 10px; }
+        .ticket-espaciado-top { margin-top: 5px; }
+        .ticket-items { border-top: 1px dashed #000; border-bottom: 1px dashed #000; margin: 5px 0; padding: 4px 0; }
+        .ticket-item-fila { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; margin-bottom: 3px; }
+        .ticket-item-desc { grid-column: 1 / -1; word-break: break-word; }
+        .ticket-item-unit { font-size: 9.5px; color: #333; }
+        .ticket-item-sub { text-align: right; font-weight: 700; white-space: nowrap; }
+        .ticket-total-bloque { margin-top: 4px; text-align: right; }
+        .ticket-total-linea { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; }
+        .ticket-pie-info { margin-top: 6px; text-align: center; font-size: 9.5px; }
+      `;
+
+    ventana.document.open();
+    ventana.document.write(`
+      <!DOCTYPE html>
+      <html lang="es">
+        <head>
+          <meta charset="UTF-8" />
+          <title>${ventaObj.numeroComprobante || ventaObj.codigo}</title>
+          <style>${cssComprobante}</style>
+        </head>
+        <body>
+          ${hoja.outerHTML}
+          <script>
+            window.addEventListener("load", function () {
+              setTimeout(function () { window.focus(); window.print(); }, 160);
+            });
+            window.addEventListener("afterprint", function () {
+              setTimeout(function () { window.close(); }, 120);
+            });
+          </script>
+        </body>
+      </html>
+    `);
+    ventana.document.close();
   };
 
-  const salir = () => {
-    if (formularioActivo) {
-      const confirmar = window.confirm(
-        "Hay una venta en curso sin guardar. ¿Desea salir de todas formas?"
-      );
-      if (!confirmar) return;
+  const abrirImpresion = (ventaObj) => {
+    setVentaParaImprimir(ventaObj);
+    requestAnimationFrame(() => {
+      setTimeout(() => imprimirComprobante(ventaObj), 130);
+    });
+  };
+
+  const solicitarSalida = () => {
+    if (detalles.length > 0) {
+      setConfirmModal({ tipo: "salir" });
+      return;
     }
     if (onVolver) onVolver();
   };
-
-  const formatoGs = (valor) =>
-    Number(valor || 0).toLocaleString("es-PY", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    });
 
   const obtenerDatosClienteFactura = (v) => {
     const encontrado = listaClientes.find(
       (c) => String(c.codigo) === String(v?.cliente || "")
     );
-    const nombreCompleto =
-      v?.nombreCliente ||
-      (encontrado
-        ? `${encontrado.nombre || ""} ${encontrado.apellido || ""}`.trim()
-        : v?.cliente || "-");
-
     return {
-      nombreRazon: nombreCompleto,
+      nombreRazon:
+        v?.nombreCliente ||
+        (encontrado
+          ? `${encontrado.nombre || ""} ${encontrado.apellido || ""}`.trim()
+          : v?.cliente || "-"),
       ruc: v?.rucCliente || encontrado?.codigo || v?.cliente || "-",
       direccion: v?.direccionCliente || encontrado?.direccion || "-",
     };
   };
 
-  const obtenerNombreUsuarioVenta = (v) => {
-    if (v?.nombreUsuario) return v.nombreUsuario;
-    const idUsr = v?.idUsuario ?? v?.id_usuario ?? "";
-    if (!idUsr) return "-";
-    const encontrado = usuarios.find(
-      (u) => String(u.idUsuario ?? u.codigo ?? "") === String(idUsr)
-    );
-    return encontrado ? encontrado.nombre || encontrado.usuario || idUsr : idUsr;
-  };
-
   const esFacturaImpresion =
-    String(ventaParaImprimir?.tipoComprobante || "").toUpperCase() ===
-    "FACTURA";
-
+    String(ventaParaImprimir?.tipoComprobante || "").toUpperCase() === "FACTURA";
   const totalFacturaNum = Number(ventaParaImprimir?.totalVenta || 0);
   const iva10Factura = Math.round(totalFacturaNum / 11);
 
   return (
-    <div className="venta-caja-container" onMouseDown={prevenirDesenfoque}>
-      {/* FORMULARIO DE VENTA Y COMPROBANTE */}
+    <div className="venta-caja-container">
+      {/* CABECERA */}
       <div className="venta-formulario">
-        <h2>Registro de Ventas y Comprobantes</h2>
+        <div className="vc-header-bar">
+          <div>
+            <h2>Caja · Punto de Venta</h2>
+            <p className="vc-subtitle">
+              {operadorActivo.nombre} · {fecha}
+            </p>
+          </div>
+
+          <div className="vc-header-actions">
+            <div className="vc-tabs">
+              <button
+                type="button"
+                className={vistaActiva === "pos" ? "activa" : ""}
+                onClick={() => setVistaActiva("pos")}
+              >
+                <span className="material-symbols-outlined">point_of_sale</span>
+                <span>Vender ({detalles.length})</span>
+              </button>
+              <button
+                type="button"
+                className={vistaActiva === "historial" ? "activa" : ""}
+                onClick={() => setVistaActiva("historial")}
+              >
+                <span className="material-symbols-outlined">receipt_long</span>
+                <span>Historial ({ventas.length})</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="vc-btn-danger"
+              onClick={solicitarSalida}
+            >
+              <span className="material-symbols-outlined">logout</span>
+              <span>Salir</span>
+            </button>
+          </div>
+        </div>
 
         {mensajeSistema.texto && (
           <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
@@ -728,476 +716,422 @@ function VentaCaja({
           </div>
         )}
 
-        <form onSubmit={guardarVenta}>
-          <div className="form-grid">
-            {/* CÓDIGO DE VENTA */}
-            <div className="form-group">
-              <label htmlFor="codigo-venta">Código de Venta *</label>
-              <input
-                id="codigo-venta"
-                ref={codigoRef}
-                type="text"
-                maxLength={10}
-                value={codigo}
-                disabled={!formularioActivo}
-                placeholder="Ej: VTA0000001"
-                onChange={manejarCodigo}
-                onBlur={validarCodigoParaMover}
-                onKeyDown={(e) =>
-                  manejarTecla(e, validarCodigoParaMover, clienteRef)
-                }
-                className={errores.codigo ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.codigo && (
-                <small className="error">⚠ {errores.codigo}</small>
-              )}
-              {formularioActivo && (
-                <small className="contador">{codigo.length}/10</small>
-              )}
+        {/* FLUJO POS DIRECTO */}
+        {vistaActiva === "pos" && (
+          <form onSubmit={guardarVenta} className="vc-pos-grid">
+            {/* IZQUIERDA: CATÁLOGO RÁPIDO + TICKET */}
+            <div className="vc-pos-carrito">
+              <div className="vc-search-bar">
+                <input
+                  ref={buscarProdRef}
+                  type="text"
+                  className="cliente-buscador-input"
+                  placeholder="Buscar producto por código o nombre (tocá para sumar)..."
+                  value={busquedaProducto}
+                  onChange={(e) => setBusquedaProducto(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && productosCatalogo[0]) {
+                      e.preventDefault();
+                      sumarProductoAlCarrito(productosCatalogo[0]);
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="vc-catalogo-grid">
+                {productosCatalogo.map((p) => {
+                  const precio = p.precio ?? p.precioVenta ?? 0;
+                  const stock = Number(p.stock ?? 0);
+                  const sinStock = stock <= 0;
+                  return (
+                    <button
+                      key={p.codigo}
+                      type="button"
+                      className={`vc-prod-tile ${sinStock ? "agotado" : ""}`}
+                      disabled={sinStock}
+                      onClick={() => sumarProductoAlCarrito(p)}
+                    >
+                      <span className="vc-prod-nombre">{p.nombre}</span>
+                      <span className="vc-prod-meta">
+                        <strong>{formatoGs(precio)} Gs.</strong>
+                        <small>Stock: {stock}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="detalle-section">
+                <div className="vc-ticket-head">
+                  <h3>Ticket actual</h3>
+                  {detalles.length > 0 && (
+                    <button
+                      type="button"
+                      className="vc-btn-secondary"
+                      onClick={() => setConfirmModal({ tipo: "limpiar" })}
+                    >
+                      Vaciar
+                    </button>
+                  )}
+                </div>
+
+                {detalles.length === 0 ? (
+                  <p className="sin-detalles">
+                    Elegí un producto del catálogo para empezar la venta.
+                  </p>
+                ) : (
+                  <div className="tabla-detalle">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Producto</th>
+                          <th>Cant.</th>
+                          <th>Subtotal</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detalles.map((d, idx) => (
+                          <tr key={d.idDetalle || idx}>
+                            <td>
+                              <strong>{d.nombreProducto}</strong>
+                              <div className="vc-sub-code">
+                                {d.producto} · {formatoGs(d.precioUnitario)} Gs.
+                              </div>
+                            </td>
+                            <td>
+                              <div className="vc-qty-controls">
+                                <button
+                                  type="button"
+                                  onClick={() => cambiarCantidadFila(idx, -1)}
+                                >
+                                  −
+                                </button>
+                                <span>{d.cantidad}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => cambiarCantidadFila(idx, 1)}
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </td>
+                            <td>
+                              <strong>{formatoGs(d.subtotal)}</strong>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn-eliminar"
+                                onClick={() => cambiarCantidadFila(idx, -d.cantidad)}
+                              >
+                                ×
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* CLIENTE CON BUSCADOR POR NOMBRE O CI + ATAJO NUEVO CLIENTE */}
-            <div className="form-group cliente-campo-avanzado">
-              <div className="cliente-label-fila">
-                <label htmlFor="cliente-venta">Cliente *</label>
-                {formularioActivo && (
+            {/* DERECHA: CLIENTE + COBRO RÁPIDO */}
+            <div className="vc-pos-cobro">
+              <div className="cliente-campo-avanzado">
+                <div className="cliente-label-fila">
+                  <label>Cliente</label>
                   <button
                     type="button"
                     className="btn-nuevo-cliente-mini"
-                    onClick={abrirModalNuevoCliente}
+                    onClick={() => {
+                      setErrorModalCliente("");
+                      setModalClienteAbierto(true);
+                    }}
                   >
                     <span className="material-symbols-outlined">person_add</span>
-                    <span>Nuevo Cliente</span>
+                    <span>Nuevo</span>
                   </button>
-                )}
-              </div>
+                </div>
 
-              {formularioActivo && (
-                <input
-                  type="text"
-                  className="cliente-buscador-input"
-                  placeholder="Buscar cliente por nombre o CI / código..."
-                  value={busquedaCliente}
-                  onChange={(e) => {
-                    const texto = e.target.value;
-                    setBusquedaCliente(texto);
-                    if (texto.trim()) {
-                      const t = texto.trim().toLowerCase();
-                      const coincidencia = listaClientes.filter((c) => {
-                        const cod = String(c.codigo || "").toLowerCase();
-                        const nom = `${c.nombre || ""} ${
-                          c.apellido || ""
-                        }`.toLowerCase();
-                        return cod.includes(t) || nom.includes(t);
-                      });
-                      if (coincidencia.length === 1) {
-                        setCliente(coincidencia[0].codigo);
-                        setErrores((prev) => ({ ...prev, cliente: "" }));
-                      }
-                    }
-                  }}
-                />
-              )}
-
-              <select
-                id="cliente-venta"
-                ref={clienteRef}
-                value={cliente}
-                disabled={!formularioActivo}
-                onChange={(e) => {
-                  setCliente(e.target.value);
-                  setErrores((prev) => ({ ...prev, cliente: "" }));
-                }}
-                onBlur={validarClienteParaMover}
-                onMouseDown={(e) =>
-                  manejarIntentoCambio(e, validarCodigoParaMover)
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(e, validarClienteParaMover, usuarioRef)
-                }
-                className={errores.cliente ? "campo-error" : ""}
-              >
-                <option value="">
-                  {clientesFiltrados.length === 0
-                    ? "Sin coincidencias de cliente"
-                    : "Seleccione un cliente"}
-                </option>
-                {clientesFiltrados.map((c) => (
-                  <option key={c.codigo} value={c.codigo}>
-                    {c.codigo} - {c.nombre} {c.apellido || ""}
-                  </option>
-                ))}
-              </select>
-              {formularioActivo && errores.cliente && (
-                <small className="error">⚠ {errores.cliente}</small>
-              )}
-            </div>
-
-            {/* USUARIO RESPONSABLE (OPCIONAL) */}
-            <div className="form-group">
-              <label htmlFor="usuario-venta">Atendido por</label>
-              <select
-                id="usuario-venta"
-                ref={usuarioRef}
-                value={usuario}
-                disabled={!formularioActivo}
-                onChange={(e) => setUsuario(e.target.value)}
-                onKeyDown={(e) =>
-                  manejarTecla(e, () => true, tipoComprobanteRef)
-                }
-              >
-                <option value="">Sin asignar</option>
-                {usuarios
-                  .filter((u) => u.estado !== "No")
-                  .map((u) => {
-                    const idVal = u.idUsuario ?? u.codigo;
-                    return (
-                      <option key={idVal} value={idVal}>
-                        {u.nombre} {u.rol ? `(${u.rol})` : ""}
-                      </option>
-                    );
-                  })}
-              </select>
-            </div>
-
-            {/* TIPO DE COMPROBANTE */}
-            <div className="form-group">
-              <label htmlFor="tipo-comprobante">Tipo de Comprobante</label>
-              <select
-                id="tipo-comprobante"
-                ref={tipoComprobanteRef}
-                value={tipoComprobante}
-                disabled={!formularioActivo}
-                onChange={(e) => setTipoComprobante(e.target.value)}
-                onMouseDown={(e) =>
-                  manejarIntentoCambio(e, validarClienteParaMover)
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(e, () => true, numComprobanteRef)
-                }
-              >
-                <option value="TICKET">TICKET</option>
-                <option value="FACTURA">FACTURA</option>
-              </select>
-            </div>
-
-            {/* NÚMERO DE COMPROBANTE */}
-            <div className="form-group">
-              <label htmlFor="numero-comprobante">
-                Número de Comprobante *
-              </label>
-              <input
-                id="numero-comprobante"
-                ref={numComprobanteRef}
-                type="text"
-                maxLength={50}
-                value={numeroComprobante}
-                disabled={!formularioActivo}
-                placeholder="Ej: 001-001-0000251"
-                onChange={(e) => {
-                  setNumeroComprobante(e.target.value.toUpperCase());
-                  setErrores((prev) => ({ ...prev, numeroComprobante: "" }));
-                }}
-                onBlur={validarComprobanteParaMover}
-                onMouseDown={(e) =>
-                  manejarIntentoCambio(e, validarClienteParaMover)
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(e, validarComprobanteParaMover, formaPagoRef)
-                }
-                className={errores.numeroComprobante ? "campo-error" : ""}
-              />
-              {formularioActivo && errores.numeroComprobante && (
-                <small className="error">⚠ {errores.numeroComprobante}</small>
-              )}
-            </div>
-
-            {/* FORMA DE PAGO */}
-            <div className="form-group">
-              <label htmlFor="forma-pago">Forma de Pago *</label>
-              <select
-                id="forma-pago"
-                ref={formaPagoRef}
-                value={formaPago}
-                disabled={!formularioActivo}
-                onChange={(e) => {
-                  setFormaPago(e.target.value);
-                  setErrores((prev) => ({ ...prev, formaPago: "" }));
-                }}
-                onBlur={validarFormaPagoParaMover}
-                onMouseDown={(e) =>
-                  manejarIntentoCambio(e, validarComprobanteParaMover)
-                }
-                onKeyDown={(e) =>
-                  manejarTecla(e, validarFormaPagoParaMover, productoRef)
-                }
-                className={errores.formaPago ? "campo-error" : ""}
-              >
-                <option value="EFECTIVO">EFECTIVO</option>
-                <option value="TRANSFERENCIA">TRANSFERENCIA</option>
-              </select>
-              {formularioActivo && errores.formaPago && (
-                <small className="error">⚠ {errores.formaPago}</small>
-              )}
-            </div>
-
-            {/* TOTAL Y ESTADO */}
-            <div className="form-group">
-              <label>Total de Venta (Gs.) · Estado: {estado}</label>
-              <input
-                type="text"
-                value={`${formatoGs(totalVenta)} Gs.`}
-                disabled
-              />
-            </div>
-          </div>
-
-          {/* DETALLE DE VENTA */}
-          <div className="detalle-section">
-            <h3>Detalle de Venta (Productos)</h3>
-
-            <div className="detalle-form">
-              <div className="form-group">
-                <label htmlFor="prod-venta">Producto</label>
-                <select
-                  id="prod-venta"
-                  ref={productoRef}
-                  value={productoDetalle}
-                  disabled={!formularioActivo}
-                  onChange={(e) => {
-                    setProductoDetalle(e.target.value);
-                    setErrores((prev) => ({ ...prev, producto: "" }));
-                  }}
-                  onMouseDown={(e) =>
-                    manejarIntentoCambio(e, validarFormaPagoParaMover)
-                  }
-                  onKeyDown={(e) => manejarTecla(e, () => true, cantidadRef)}
-                  className={errores.producto ? "campo-error" : ""}
-                >
-                  <option value="">Seleccione un producto</option>
-                  {productos
-                    .filter((p) => p.estado !== "No")
-                    .map((p) => {
-                      const precio = p.precio ?? p.precioVenta ?? 0;
-                      const stock = p.stock ?? 0;
-                      return (
-                        <option key={p.codigo} value={p.codigo}>
-                          {p.codigo} - {p.nombre} ({formatoGs(precio)} Gs. ·
-                          Stock: {stock})
-                        </option>
-                      );
-                    })}
-                </select>
-                {formularioActivo && errores.producto && (
-                  <small className="error">⚠ {errores.producto}</small>
-                )}
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="cant-venta">Cantidad</label>
-                <input
-                  id="cant-venta"
-                  ref={cantidadRef}
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={cantidadDetalle}
-                  disabled={!formularioActivo}
-                  placeholder="Ej: 2"
-                  onChange={(e) => {
-                    setCantidadDetalle(e.target.value);
-                    setErrores((prev) => ({ ...prev, cantidad: "" }));
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      agregarDetalle();
-                    }
-                  }}
-                  className={errores.cantidad ? "campo-error" : ""}
-                />
-                {formularioActivo && errores.cantidad && (
-                  <small className="error">⚠ {errores.cantidad}</small>
-                )}
-              </div>
-
-              <div className="detalle-boton">
-                <button
-                  type="button"
-                  onClick={agregarDetalle}
-                  disabled={!formularioActivo}
-                >
-                  <span className="material-symbols-outlined">
-                    add_shopping_cart
-                  </span>{" "}
-                  Agregar
-                </button>
-              </div>
-            </div>
-
-            {detalles.length === 0 ? (
-              <p className="sin-detalles">
-                No hay productos agregados a la venta.
-              </p>
-            ) : (
-              <div className="tabla-detalle">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Producto</th>
-                      <th>Cant.</th>
-                      <th>Precio Unit. (Gs.)</th>
-                      <th>Subtotal (Gs.)</th>
-                      {formularioActivo && <th>Acción</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detalles.map((d, idx) => (
-                      <tr key={d.idDetalle || idx}>
-                        <td>{idx + 1}</td>
-                        <td>
-                          {d.producto} - {d.nombreProducto}
-                        </td>
-                        <td>{d.cantidad}</td>
-                        <td>{formatoGs(d.precioUnitario)}</td>
-                        <td>{formatoGs(d.subtotal)}</td>
-                        {formularioActivo && (
-                          <td>
+                {clienteObjeto ? (
+                  <div className="vc-cliente-chip">
+                    <div>
+                      <strong>
+                        {clienteObjeto.nombre} {clienteObjeto.apellido || ""}
+                      </strong>
+                      <span>CI/RUC: {clienteObjeto.codigo}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCliente("");
+                        setMostrarListaClientes(true);
+                      }}
+                    >
+                      Cambiar
+                    </button>
+                  </div>
+                ) : (
+                  <div className="vc-autocomplete-wrap">
+                    <input
+                      type="text"
+                      className="cliente-buscador-input"
+                      placeholder="Buscar cliente por nombre o CI..."
+                      value={busquedaCliente}
+                      onFocus={() => setMostrarListaClientes(true)}
+                      onChange={(e) => {
+                        setBusquedaCliente(e.target.value);
+                        setMostrarListaClientes(true);
+                      }}
+                    />
+                    {mostrarListaClientes && (
+                      <div className="vc-autocomplete-list">
+                        {clientesSugeridos.length === 0 ? (
+                          <div className="vc-autocomplete-empty">
+                            Sin coincidencias
+                          </div>
+                        ) : (
+                          clientesSugeridos.map((c) => (
                             <button
+                              key={c.codigo}
                               type="button"
-                              className="btn-eliminar"
-                              onClick={() => eliminarDetalle(idx)}
+                              onClick={() => {
+                                setCliente(c.codigo);
+                                setBusquedaCliente("");
+                                setMostrarListaClientes(false);
+                              }}
                             >
-                              Quitar
+                              <strong>
+                                {c.nombre} {c.apellido || ""}
+                              </strong>
+                              <span>{c.codigo}</span>
                             </button>
-                          </td>
+                          ))
                         )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {deudaClienteSeleccionado > 0 && (
+                  <div className="vc-deuda-aviso">
+                    ⚠ Deuda pendiente:{" "}
+                    <strong>{formatoGs(deudaClienteSeleccionado)} Gs.</strong>
+                  </div>
+                )}
               </div>
-            )}
+
+              <div className="vc-cobro-row">
+                <div className="form-group">
+                  <label>Comprobante</label>
+                  <select
+                    value={tipoComprobante}
+                    onChange={(e) =>
+                      manejarCambioTipoComprobante(e.target.value)
+                    }
+                  >
+                    <option value="TICKET">Ticket</option>
+                    <option value="FACTURA">Factura</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Condición</label>
+                  <select
+                    value={condicionVenta}
+                    onChange={(e) => setCondicionVenta(e.target.value)}
+                  >
+                    <option value="CONTADO">Contado</option>
+                    <option value="CREDITO">Crédito / Deuda</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label>Medio de pago</label>
+                <div className="vc-seg-buttons">
+                  <button
+                    type="button"
+                    className={formaPago === "EFECTIVO" ? "activo" : ""}
+                    onClick={() => setFormaPago("EFECTIVO")}
+                  >
+                    Efectivo
+                  </button>
+                  <button
+                    type="button"
+                    className={formaPago === "TRANSFERENCIA" ? "activo" : ""}
+                    onClick={() => setFormaPago("TRANSFERENCIA")}
+                  >
+                    Transferencia
+                  </button>
+                </div>
+              </div>
+
+              {condicionVenta === "CONTADO" && formaPago === "EFECTIVO" && (
+                <div className="vc-efectivo-box">
+                  <div className="vc-cobro-row">
+                    <div className="form-group">
+                      <label>Recibido (Gs.)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={montoRecibido}
+                        onChange={(e) => setMontoRecibido(e.target.value)}
+                        placeholder={String(totalVenta)}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label>Vuelto</label>
+                      <input
+                        type="text"
+                        value={`${formatoGs(vueltoCalculado)} Gs.`}
+                        disabled
+                      />
+                    </div>
+                  </div>
+                  <div className="vc-billetes-row">
+                    <button
+                      type="button"
+                      onClick={() => setMontoRecibido(String(totalVenta))}
+                    >
+                      Exacto
+                    </button>
+                    {BILLETES_GS.map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => setMontoRecibido(String(b))}
+                      >
+                        {formatoGs(b)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="vc-resumen-caja">
+                {condicionVenta === "CREDITO" && (
+                  <div>
+                    <span>Saldo a deuda:</span>
+                    <strong>{formatoGs(saldoPendiente)} Gs.</strong>
+                  </div>
+                )}
+                <div className="vc-total-final">
+                  <span>Total</span>
+                  <strong>{formatoGs(totalVenta)} Gs.</strong>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="vc-btn-confirmar-full"
+                disabled={guardandoVenta || detalles.length === 0 || !cliente}
+              >
+                <span className="material-symbols-outlined">check_circle</span>
+                <span>{guardandoVenta ? "Cobrando..." : "Cobrar y emitir"}</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* HISTORIAL */}
+      {vistaActiva === "historial" && (
+        <div className="venta-listado">
+          <div className="vc-kpis">
+            <button
+              type="button"
+              className={`vc-kpi ${filtroEstadoVenta === "TODOS" ? "activa" : ""}`}
+              onClick={() => setFiltroEstadoVenta("TODOS")}
+            >
+              <span>Total</span>
+              <strong>{kpisVentas.cantidad}</strong>
+            </button>
+            <button
+              type="button"
+              className={`vc-kpi ok ${
+                filtroEstadoVenta === "COMPLETADA" ? "activa" : ""
+              }`}
+              onClick={() => setFiltroEstadoVenta("COMPLETADA")}
+            >
+              <span>Contado</span>
+              <strong>{formatoGs(kpisVentas.contado)}</strong>
+            </button>
+            <button
+              type="button"
+              className={`vc-kpi deuda ${
+                filtroEstadoVenta === "PENDIENTE" ? "activa" : ""
+              }`}
+              onClick={() => setFiltroEstadoVenta("PENDIENTE")}
+            >
+              <span>Deudas</span>
+              <strong>{formatoGs(kpisVentas.creditoPendiente)}</strong>
+            </button>
+            <button
+              type="button"
+              className={`vc-kpi off ${
+                filtroEstadoVenta === "ANULADA" ? "activa" : ""
+              }`}
+              onClick={() => setFiltroEstadoVenta("ANULADA")}
+            >
+              <span>Anuladas</span>
+              <strong>{kpisVentas.anuladas}</strong>
+            </button>
           </div>
-        </form>
-      </div>
 
-      {/* NAVEGACIÓN */}
-      <div className="botones-navegacion">
-        <button
-          type="button"
-          onClick={primero}
-          disabled={ventas.length === 0 || indiceSeleccionado === 0}
-        >
-          <span className="material-symbols-outlined">first_page</span> Primero
-        </button>
-        <button
-          type="button"
-          onClick={anterior}
-          disabled={indiceSeleccionado <= 0}
-        >
-          <span className="material-symbols-outlined">navigate_before</span>{" "}
-          Anterior
-        </button>
-        <button
-          type="button"
-          onClick={siguiente}
-          disabled={
-            indiceSeleccionado === -1 ||
-            indiceSeleccionado >= ventas.length - 1
-          }
-        >
-          Siguiente{" "}
-          <span className="material-symbols-outlined">navigate_next</span>
-        </button>
-        <button
-          type="button"
-          onClick={ultimo}
-          disabled={
-            ventas.length === 0 || indiceSeleccionado === ventas.length - 1
-          }
-        >
-          Último <span className="material-symbols-outlined">last_page</span>
-        </button>
-      </div>
+          <div className="vc-listado-head">
+            <h3>Ventas registradas</h3>
+            <div className="vc-listado-controles">
+              <input
+                type="text"
+                className="cliente-buscador-input vc-filtro-ventas"
+                placeholder="Buscar por código, cliente o comprobante..."
+                value={filtroVentas}
+                onChange={(e) => setFiltroVentas(e.target.value)}
+              />
+              <button
+                type="button"
+                className="vc-btn-danger-sm"
+                disabled={
+                  indiceSeleccionado < 0 ||
+                  ventas[indiceSeleccionado]?.estado === "ANULADA"
+                }
+                onClick={() => setConfirmModal({ tipo: "anular" })}
+              >
+                Anular seleccionada
+              </button>
+            </div>
+          </div>
 
-      {/* OPERACIONES */}
-      <div className="botones-operacion">
-        <button type="button" onClick={nuevaVenta} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">point_of_sale</span> Nueva
-          Venta
-        </button>
-        <button type="button" onClick={guardarVenta} disabled={!formularioActivo}>
-          <span className="material-symbols-outlined">save</span> Confirmar
-          Venta
-        </button>
-        <button type="button" onClick={deshacer} disabled={!formularioActivo}>
-          <span className="material-symbols-outlined">undo</span> Deshacer
-        </button>
-        <button
-          type="button"
-          onClick={anularVenta}
-          disabled={
-            indiceSeleccionado === -1 ||
-            formularioActivo ||
-            ventas[indiceSeleccionado]?.estado === "ANULADA"
-          }
-        >
-          <span className="material-symbols-outlined">cancel</span> Anular Venta
-        </button>
-        <button type="button" onClick={imprimir} disabled={formularioActivo}>
-          <span className="material-symbols-outlined">print</span> Imprimir
-        </button>
-        <button type="button" className="btn-salir" onClick={salir}>
-          <span className="material-symbols-outlined">logout</span> Salir
-        </button>
-      </div>
-
-      {/* LISTADO DE VENTAS */}
-      <div className="venta-listado">
-        <h3>Ventas Registradas y Comprobantes</h3>
-
-        {ventas.length === 0 ? (
-          <p className="sin-registros">No hay ventas registradas todavía.</p>
-        ) : (
           <div className="tabla-container">
             <table>
               <thead>
                 <tr>
-                  <th>#</th>
                   <th>Código</th>
                   <th>Fecha</th>
                   <th>Cliente</th>
-                  <th>Atendido por</th>
                   <th>Comprobante</th>
-                  <th>Pago</th>
-                  <th>Total (Gs.)</th>
+                  <th>Total</th>
+                  <th>Saldo</th>
                   <th>Estado</th>
-                  <th>Imprimir</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
-                {ventas.map((v, index) => (
+                {ventasFiltradas.map(({ v, idx }) => (
                   <tr
-                    key={v.codigo || index}
-                    className={
-                      indiceSeleccionado === index ? "fila-seleccionada" : ""
-                    }
-                    onClick={() => cargarVenta(index)}
+                    key={v.codigo || idx}
+                    className={indiceSeleccionado === idx ? "fila-seleccionada" : ""}
+                    onClick={() => setIndiceSeleccionado(idx)}
                   >
-                    <td>{index + 1}</td>
                     <td>{v.codigo}</td>
                     <td>{v.fechaVenta || "-"}</td>
                     <td>{v.nombreCliente || v.cliente}</td>
-                    <td>{obtenerNombreUsuarioVenta(v)}</td>
-                    <td>
-                      {v.tipoComprobante
-                        ? `${v.tipoComprobante} ${v.numeroComprobante || ""}`
-                        : "-"}
-                    </td>
-                    <td>{v.formaPago || "EFECTIVO"}</td>
+                    <td>{v.numeroComprobante || "-"}</td>
                     <td>{formatoGs(v.totalVenta)}</td>
+                    <td>{formatoGs(v.saldoPendiente ?? 0)}</td>
                     <td>
                       <span
                         className={`estado-venta ${String(
@@ -1211,11 +1145,10 @@ function VentaCaja({
                       <button
                         type="button"
                         className="btn-imprimir-fila"
-                        onClick={() => imprimirComprobanteVenta(v, index)}
-                        title="Imprimir comprobante"
+                        onClick={() => abrirImpresion(v)}
                       >
-                        <span className="material-symbols-outlined">print</span>{" "}
-                        Imprimir
+                        <span className="material-symbols-outlined">print</span>
+                        <span>Imprimir</span>
                       </button>
                     </td>
                   </tr>
@@ -1223,361 +1156,262 @@ function VentaCaja({
               </tbody>
             </table>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* VISTA PREVIA / COMPROBANTE PARA IMPRESIÓN (TICKET O FACTURA) */}
-        {ventaParaImprimir &&
-          (() => {
-            const datosCli = obtenerDatosClienteFactura(ventaParaImprimir);
+      {/* COMPROBANTE PARA IMPRESIÓN */}
+      {ventaParaImprimir &&
+        (() => {
+          const datosCli = obtenerDatosClienteFactura(ventaParaImprimir);
+          return (
+            <div
+              ref={comprobanteRef}
+              className="comprobante-impresion-wrapper"
+              data-print-mode={esFacturaImpresion ? "factura" : "ticket"}
+            >
+              <div className="ticket-acciones-no-print">
+                <button
+                  type="button"
+                  className="btn-caja-abrir"
+                  onClick={() => imprimirComprobante(ventaParaImprimir)}
+                >
+                  <span className="material-symbols-outlined">print</span>
+                  <span>Imprimir</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-secundario"
+                  onClick={() => setVentaParaImprimir(null)}
+                >
+                  Cerrar
+                </button>
+              </div>
 
-            if (esFacturaImpresion) {
-              return (
-                <div className="comprobante-impresion-wrapper">
-                  <div className="ticket-acciones-no-print">
-                    <button
-                      type="button"
-                      className="btn-caja-abrir"
-                      onClick={() => window.print()}
-                    >
-                      <span className="material-symbols-outlined">print</span>{" "}
-                      Imprimir Factura
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secundario"
-                      onClick={() => setVentaParaImprimir(null)}
-                    >
-                      Cerrar
-                    </button>
+              {esFacturaImpresion ? (
+                <div className="factura-hoja">
+                  <div className="factura-top-grid">
+                    <div>
+                      <div className="factura-marca">Librería Ciclo</div>
+                      <div>De: Francisco Isoler Ocampos López</div>
+                      <div>Cía. Potrero Guazu - Caazapá - Paraguay</div>
+                    </div>
+                    <div className="factura-timbrado-box">
+                      <div><strong>R.U.C.:</strong> 1.767.457 - 3</div>
+                      <div><strong>TIMBRADO N°:</strong> 18961024</div>
+                      <div className="factura-titulo-doc">FACTURA</div>
+                      <div>{ventaParaImprimir.numeroComprobante}</div>
+                    </div>
                   </div>
-
-                  <div className="factura-hoja">
-                    <div className="factura-top-grid">
-                      <div className="factura-emisor">
-                        <div className="factura-marca">Librería Ciclo</div>
-                        <div className="factura-de">
-                          De: <strong>Francisco Isoler Ocampos López</strong>
-                        </div>
-                        <div className="factura-rubros">
-                          Comercio al por menor de libros, periódicos y
-                          artículos de papelería · Calzados, prendas de vestir y
-                          mercaderías · Servicios de impresión.
-                        </div>
-                        <div className="factura-contacto">
-                          Tel.: (021) 228 921 · Cía. Potrero Guazu - Caazapá -
-                          Paraguay
-                        </div>
-                      </div>
-
-                      <div className="factura-timbrado-box">
-                        <div>
-                          <strong>R.U.C.:</strong> 1.767.457 - 3
-                        </div>
-                        <div>
-                          <strong>TIMBRADO N°:</strong> 18961024
-                        </div>
-                        <div className="factura-titulo-doc">FACTURA</div>
-                        <div className="factura-vigencia">
-                          Vigencia: 02/07/2026 al 31/07/2027
-                        </div>
-                        <div className="factura-nro-doc">
-                          {ventaParaImprimir.numeroComprobante ||
-                            "001-001-0000251"}
-                        </div>
-                      </div>
+                  <div className="factura-cliente-box">
+                    <div className="factura-cliente-row">
+                      <span><strong>Cliente:</strong> {datosCli.nombreRazon}</span>
+                      <span><strong>RUC/CI:</strong> {datosCli.ruc}</span>
                     </div>
-
-                    <div className="factura-cliente-box">
-                      <div className="factura-cliente-row">
-                        <div>
-                          <strong>Fecha de Emisión:</strong>{" "}
-                          {ventaParaImprimir.fechaVenta || fecha}
-                        </div>
-                        <div>
-                          <strong>Condición / Pago:</strong> Contado (
-                          {ventaParaImprimir.formaPago || "EFECTIVO"})
-                        </div>
-                      </div>
-                      <div className="factura-cliente-row">
-                        <div>
-                          <strong>Nombre o Razón Social:</strong>{" "}
-                          {datosCli.nombreRazon}
-                        </div>
-                        <div>
-                          <strong>R.U.C. / Cédula:</strong> {datosCli.ruc}
-                        </div>
-                      </div>
-                      <div className="factura-cliente-row">
-                        <div>
-                          <strong>Dirección:</strong> {datosCli.direccion}
-                        </div>
-                        <div>
-                          <strong>Venta N°:</strong> {ventaParaImprimir.codigo} ·{" "}
-                          <strong>Estado:</strong> {ventaParaImprimir.estado}
-                        </div>
-                      </div>
+                    <div className="factura-cliente-row">
+                      <span><strong>Fecha:</strong> {ventaParaImprimir.fechaVenta || fecha}</span>
+                      <span><strong>Condición:</strong> {ventaParaImprimir.condicionVenta}</span>
                     </div>
-
-                    <table className="factura-tabla">
-                      <thead>
-                        <tr>
-                          <th className="col-cant">Cant.</th>
-                          <th className="col-desc">Descripción</th>
-                          <th className="col-precio">Precio Unitario</th>
-                          <th className="col-iva">EXENTAS</th>
-                          <th className="col-iva">IVA 5%</th>
-                          <th className="col-iva">IVA 10%</th>
+                  </div>
+                  <table className="factura-tabla">
+                    <thead>
+                      <tr>
+                        <th className="col-cant">Cant.</th>
+                        <th>Descripción</th>
+                        <th className="col-precio">Unitario</th>
+                        <th className="col-iva">IVA 10%</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(ventaParaImprimir.detalles || []).map((item, i) => (
+                        <tr key={item.idDetalle || i}>
+                          <td className="col-cant">{item.cantidad}</td>
+                          <td>{item.nombreProducto || item.producto}</td>
+                          <td className="col-precio">{formatoGs(item.precioUnitario)}</td>
+                          <td className="col-iva">{formatoGs(item.subtotal)}</td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {(ventaParaImprimir.detalles || []).map((item, i) => (
-                          <tr key={item.idDetalle || i}>
-                            <td className="col-cant">{item.cantidad}</td>
-                            <td className="col-desc">
-                              {item.nombreProducto || item.producto}
-                            </td>
-                            <td className="col-precio">
-                              {formatoGs(item.precioUnitario)}
-                            </td>
-                            <td className="col-iva">0</td>
-                            <td className="col-iva">0</td>
-                            <td className="col-iva">
-                              {formatoGs(item.subtotal)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-
-                    <div className="factura-totales-box">
-                      <div className="factura-subtotales-linea">
-                        <span>SUB-TOTALES:</span>
-                        <span>0</span>
-                        <span>0</span>
-                        <strong>{formatoGs(totalFacturaNum)}</strong>
-                      </div>
-
-                      <div className="factura-total-pagar">
-                        <span>TOTAL A PAGAR Gs.:</span>
-                        <strong>{formatoGs(totalFacturaNum)} Gs.</strong>
-                      </div>
-
-                      <div className="factura-iva-pie">
-                        <span>LIQUIDACIÓN DEL IVA: (5%) 0</span>
-                        <span>(10%) {formatoGs(iva10Factura)}</span>
-                        <strong>TOTAL IVA: {formatoGs(iva10Factura)} Gs.</strong>
-                      </div>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div className="factura-totales-box">
+                    <div className="factura-total-pagar">
+                      <span>TOTAL A PAGAR:</span>
+                      <strong>{formatoGs(totalFacturaNum)} Gs.</strong>
                     </div>
-
-                    <div className="factura-pie-legal">
-                      Atendido por: {obtenerNombreUsuarioVenta(ventaParaImprimir)}{" "}
-                      · Imprenta Pyxel - Caazapá - Paraguay
+                    <div className="factura-iva-pie">
+                      <span>IVA 10%: {formatoGs(iva10Factura)} Gs.</span>
                     </div>
                   </div>
                 </div>
-              );
-            }
-
-            return (
-              <div className="comprobante-impresion-wrapper">
-                <div className="ticket-acciones-no-print">
-                  <button
-                    type="button"
-                    className="btn-caja-abrir"
-                    onClick={() => window.print()}
-                  >
-                    <span className="material-symbols-outlined">print</span>{" "}
-                    Imprimir Ticket
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secundario"
-                    onClick={() => setVentaParaImprimir(null)}
-                  >
-                    Cerrar
-                  </button>
-                </div>
-
+              ) : (
                 <div className="ticket-papel">
                   <div className="ticket-cabecera-centrada">
                     <div className="ticket-negocio">SGCL · LIBRERÍA CICLO</div>
-                    <div className="ticket-sucursal">
-                      Potrero Guazú - Caazapá
-                    </div>
-                    <div className="ticket-cliente-linea">
-                      Cliente: {datosCli.nombreRazon}
-                    </div>
+                    <div>Potrero Guazú - Caazapá</div>
+                    <div>Cliente: {datosCli.nombreRazon}</div>
                   </div>
-
                   <div className="ticket-fila-doble ticket-espaciado-top">
-                    <span>
-                      {ventaParaImprimir.tipoComprobante || "Ticket"} N°{" "}
-                      {ventaParaImprimir.numeroComprobante ||
-                        ventaParaImprimir.codigo}
-                    </span>
-                    <span>{ventaParaImprimir.fechaVenta || ""}</span>
+                    <span>{ventaParaImprimir.numeroComprobante}</span>
+                    <span>{ventaParaImprimir.fechaVenta || fecha}</span>
                   </div>
-
-                  <div className="ticket-fila-doble">
-                    <span>Venta: {ventaParaImprimir.codigo}</span>
-                    <span>Pago: {ventaParaImprimir.formaPago || "EFECTIVO"}</span>
-                  </div>
-
                   <div className="ticket-items">
                     {(ventaParaImprimir.detalles || []).map((item, i) => (
                       <div className="ticket-item-fila" key={item.idDetalle || i}>
                         <span className="ticket-item-desc">
                           {item.cantidad}x {item.nombreProducto || item.producto}
                         </span>
-                        <span className="ticket-item-unit">
-                          a {formatoGs(item.precioUnitario)}
-                        </span>
-                        <span className="ticket-item-moneda">Gs.</span>
                         <span className="ticket-item-sub">
-                          {formatoGs(item.subtotal)}
+                          Gs. {formatoGs(item.subtotal)}
                         </span>
                       </div>
                     ))}
                   </div>
-
                   <div className="ticket-total-bloque">
-                    <div className="ticket-guiones-total">----------------</div>
                     <div className="ticket-total-linea">
-                      <span className="ticket-total-label">Total :</span>
-                      <span className="ticket-total-moneda">Gs.</span>
-                      <span className="ticket-total-monto">
-                        {formatoGs(ventaParaImprimir.totalVenta)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="ticket-pie-info">
-                    <div>
-                      Atendido por: {obtenerNombreUsuarioVenta(ventaParaImprimir)}
-                    </div>
-                    <div className="ticket-datos-pie">
-                      <div>
-                        Comprobante:{" "}
-                        {ventaParaImprimir.idComprobante ||
-                          ventaParaImprimir.codigo}{" "}
-                        · {ventaParaImprimir.estado}
-                      </div>
-                      <div>¡Gracias por su compra!</div>
+                      <span>TOTAL:</span>
+                      <span>Gs. {formatoGs(totalFacturaNum)}</span>
                     </div>
                   </div>
                 </div>
-              </div>
-            );
-          })()}
-      </div>
+              )}
+            </div>
+          );
+        })()}
 
-      {/* MODAL ACCESO RÁPIDO: NUEVO CLIENTE */}
-      {modalClienteAbierto && (
-        <div className="vc-modal-backdrop" onClick={cerrarModalCliente}>
+      {/* MODAL CONFIRMACIÓN */}
+      {confirmModal && (
+        <div className="vc-modal-backdrop" onClick={() => setConfirmModal(null)}>
           <div className="vc-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="vc-modal-header">
               <div>
-                <h3>Registrar Nuevo Cliente</h3>
-                <p>Alta rápida desde Ventas · Librería Ciclo</p>
+                <h3>
+                  {confirmModal.tipo === "anular"
+                    ? "Anular venta"
+                    : confirmModal.tipo === "limpiar"
+                    ? "Vaciar ticket"
+                    : "Salir de caja"}
+                </h3>
+                <p>
+                  {confirmModal.tipo === "anular"
+                    ? `¿Anular ${ventas[indiceSeleccionado]?.codigo} y devolver stock?`
+                    : confirmModal.tipo === "limpiar"
+                    ? "Se quitarán todos los productos agregados."
+                    : "Tenés productos en el ticket actual. ¿Querés salir?"}
+                </p>
               </div>
               <button
                 type="button"
                 className="vc-modal-close"
-                onClick={cerrarModalCliente}
-                aria-label="Cerrar"
+                onClick={() => setConfirmModal(null)}
               >
                 ×
               </button>
             </div>
+            <div className="vc-modal-footer">
+              <button
+                type="button"
+                className="vc-btn-cancelar"
+                onClick={() => setConfirmModal(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="vc-btn-guardar"
+                onClick={() => {
+                  if (confirmModal.tipo === "anular") ejecutarAnularVenta();
+                  else if (confirmModal.tipo === "limpiar") {
+                    setConfirmModal(null);
+                    limpiarCarritoActual();
+                  } else {
+                    setConfirmModal(null);
+                    if (onVolver) onVolver();
+                  }
+                }}
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
+      {/* MODAL NUEVO CLIENTE */}
+      {modalClienteAbierto && (
+        <div
+          className="vc-modal-backdrop"
+          onClick={() => !guardandoCliente && setModalClienteAbierto(false)}
+        >
+          <div className="vc-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="vc-modal-header">
+              <div>
+                <h3>Nuevo cliente</h3>
+                <p>Alta rápida desde caja</p>
+              </div>
+              <button
+                type="button"
+                className="vc-modal-close"
+                onClick={() => setModalClienteAbierto(false)}
+              >
+                ×
+              </button>
+            </div>
             <form onSubmit={guardarNuevoClienteRapido}>
               {errorModalCliente && (
-                <div className="vc-modal-error">
-                  <span className="material-symbols-outlined">error</span>
-                  <span>{errorModalCliente}</span>
-                </div>
+                <div className="vc-modal-error">{errorModalCliente}</div>
               )}
-
               <div className="vc-modal-grid">
                 <div className="vc-campo">
-                  <label>Cédula / RUC / Código *</label>
+                  <label>Cédula / RUC *</label>
                   <input
                     type="text"
                     value={nuevoCliente.codigo}
                     onChange={(e) =>
-                      handleCambioNuevoCliente("codigo", e.target.value)
+                      setNuevoCliente((p) => ({ ...p, codigo: e.target.value }))
                     }
-                    placeholder="Ej: 4123456"
                   />
                 </div>
-
                 <div className="vc-campo">
                   <label>Nombre *</label>
                   <input
                     type="text"
                     value={nuevoCliente.nombre}
                     onChange={(e) =>
-                      handleCambioNuevoCliente("nombre", e.target.value)
+                      setNuevoCliente((p) => ({ ...p, nombre: e.target.value }))
                     }
-                    placeholder="Ej: Ana"
                   />
                 </div>
-
                 <div className="vc-campo">
                   <label>Apellido</label>
                   <input
                     type="text"
                     value={nuevoCliente.apellido}
                     onChange={(e) =>
-                      handleCambioNuevoCliente("apellido", e.target.value)
+                      setNuevoCliente((p) => ({
+                        ...p,
+                        apellido: e.target.value,
+                      }))
                     }
-                    placeholder="Ej: Gómez"
                   />
                 </div>
-
                 <div className="vc-campo">
                   <label>Teléfono</label>
                   <input
                     type="text"
                     value={nuevoCliente.telefono}
                     onChange={(e) =>
-                      handleCambioNuevoCliente("telefono", e.target.value)
+                      setNuevoCliente((p) => ({
+                        ...p,
+                        telefono: e.target.value,
+                      }))
                     }
-                    placeholder="Ej: 0981123456"
-                  />
-                </div>
-
-                <div className="vc-campo">
-                  <label>Correo</label>
-                  <input
-                    type="email"
-                    value={nuevoCliente.correo}
-                    onChange={(e) =>
-                      handleCambioNuevoCliente("correo", e.target.value)
-                    }
-                    placeholder="Ej: cliente@correo.com"
-                  />
-                </div>
-
-                <div className="vc-campo vc-campo-full">
-                  <label>Dirección</label>
-                  <input
-                    type="text"
-                    value={nuevoCliente.direccion}
-                    onChange={(e) =>
-                      handleCambioNuevoCliente("direccion", e.target.value)
-                    }
-                    placeholder="Ej: Potrero Guazú - Caazapá"
                   />
                 </div>
               </div>
-
               <div className="vc-modal-footer">
                 <button
                   type="button"
                   className="vc-btn-cancelar"
-                  onClick={cerrarModalCliente}
-                  disabled={guardandoCliente}
+                  onClick={() => setModalClienteAbierto(false)}
                 >
                   Cancelar
                 </button>
@@ -1586,10 +1420,7 @@ function VentaCaja({
                   className="vc-btn-guardar"
                   disabled={guardandoCliente}
                 >
-                  <span className="material-symbols-outlined">save</span>
-                  <span>
-                    {guardandoCliente ? "Guardando..." : "Guardar Cliente"}
-                  </span>
+                  {guardandoCliente ? "Guardando..." : "Guardar y elegir"}
                 </button>
               </div>
             </form>

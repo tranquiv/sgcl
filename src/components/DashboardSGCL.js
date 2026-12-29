@@ -56,6 +56,7 @@ function DashboardSGCL({
 }) {
   const [seccionActiva, setSeccionActiva] = useState("dashboard");
   const [periodo, setPeriodo] = useState("semanal");
+  const [tabOperativa, setTabOperativa] = useState("deudores"); // "deudores" | "ventas"
   const [ahora, setAhora] = useState(() => new Date());
   const [indiceUsuarioActivo, setIndiceUsuarioActivo] = useState(0);
 
@@ -71,10 +72,7 @@ function DashboardSGCL({
     if (Array.isArray(usuarios) && usuarios.length > 0) {
       return usuarios[indiceUsuarioActivo] || usuarios[0];
     }
-    return {
-      nombre: "Operador SGCL",
-      rol: "admin",
-    };
+    return { nombre: "Operador SGCL", rol: "admin" };
   }, [usuarioActual, usuarios, indiceUsuarioActivo]);
 
   const nombreUsuarioActivo = `${usuarioActivo?.nombre || "Usuario"} ${
@@ -112,6 +110,11 @@ function DashboardSGCL({
         vistaActiva === "ventasCaja" ||
         vistaActiva === "ventas"
       ? "ventasCaja"
+      : vistaActiva === "cuentasCobrar" ||
+        vistaActiva === "cuentas" ||
+        vistaActiva === "deudas" ||
+        vistaActiva === "cobranzas"
+      ? "cuentasCobrar"
       : vistaActiva === "clientesProveedores" || vistaActiva === "clientes"
       ? "clientes"
       : vistaActiva === "ajustes"
@@ -121,15 +124,8 @@ function DashboardSGCL({
   const formatoGs = (valor) =>
     Number(valor || 0).toLocaleString("es-PY", {
       minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
+      maximumFractionDigits: 0,
     });
-
-  const totalClientes = clientes.length;
-  const totalProductos = productos.length;
-  const stockTotalUnidades = useMemo(
-    () => productos.reduce((acc, p) => acc + Number(p.stock || 0), 0),
-    [productos]
-  );
 
   const ventasVigentes = useMemo(
     () =>
@@ -139,16 +135,92 @@ function DashboardSGCL({
     [ventas]
   );
 
-  const montoTotalVentas = useMemo(
-    () =>
-      ventasVigentes.reduce(
-        (acc, v) => acc + Number(v.totalVenta ?? v.total ?? 0),
-        0
-      ),
-    [ventasVigentes]
-  );
+  const metricas = useMemo(() => {
+    let montoTotal = 0;
+    let saldoPendienteTotal = 0;
+    let cuentasPendientes = 0;
+    let efectivoTotal = 0;
+    let transferenciaTotal = 0;
 
-  const totalVentasCount = ventasVigentes.length;
+    const porCliente = new Map();
+
+    ventasVigentes.forEach((v) => {
+      const total = Number(v.totalVenta ?? v.total ?? 0);
+      const saldo = Number(v.saldoPendiente ?? v.saldo_pendiente ?? 0);
+      const abonado = Math.max(0, total - saldo);
+      const medio = String(v.formaPago || "EFECTIVO").toUpperCase();
+
+      montoTotal += total;
+      if (medio === "TRANSFERENCIA") {
+        transferenciaTotal += abonado;
+      } else {
+        efectivoTotal += abonado;
+      }
+
+      if (saldo > 0) {
+        saldoPendienteTotal += saldo;
+        cuentasPendientes += 1;
+
+        const keyCli = String(v.cliente || v.idCliente || "SIN-ID");
+        const actual = porCliente.get(keyCli) || {
+          codigo: keyCli,
+          nombre: v.nombreCliente || keyCli,
+          ventasPendientes: 0,
+          saldo: 0,
+        };
+        actual.ventasPendientes += 1;
+        actual.saldo += saldo;
+        porCliente.set(keyCli, actual);
+      }
+    });
+
+    const topDeudores = Array.from(porCliente.values())
+      .sort((a, b) => b.saldo - a.saldo)
+      .slice(0, 5);
+
+    const cobradoReal = Math.max(0, montoTotal - saldoPendienteTotal);
+    const ticketPromedio =
+      ventasVigentes.length > 0 ? montoTotal / ventasVigentes.length : 0;
+
+    return {
+      montoTotal,
+      cobradoReal,
+      saldoPendienteTotal,
+      cuentasPendientes,
+      efectivoTotal,
+      transferenciaTotal,
+      ticketPromedio,
+      topDeudores,
+    };
+  }, [ventasVigentes]);
+
+  const stockResumen = useMemo(() => {
+    let unidades = 0;
+    const criticos = [];
+
+    productos.forEach((p) => {
+      const cant = Number(p.stock || 0);
+      const min = Number(p.stockMinimo ?? p.stock_minimo ?? 5);
+      unidades += cant;
+      if (p.estado !== "No" && cant <= min) {
+        criticos.push({
+          codigo: p.codigo,
+          nombre: p.nombre,
+          stock: cant,
+          minimo: min,
+        });
+      }
+    });
+
+    criticos.sort((a, b) => a.stock - b.stock);
+
+    return {
+      totalProductos: productos.length,
+      unidades,
+      criticos: criticos.slice(0, 5),
+      totalCriticos: criticos.length,
+    };
+  }, [productos]);
 
   const actividadDashboard = useMemo(() => {
     const base =
@@ -168,6 +240,12 @@ function DashboardSGCL({
             { key: 3, etiqueta: "Abr", monto: 0, comprobantes: 0 },
             { key: 4, etiqueta: "May", monto: 0, comprobantes: 0 },
             { key: 5, etiqueta: "Jun", monto: 0, comprobantes: 0 },
+            { key: 6, etiqueta: "Jul", monto: 0, comprobantes: 0 },
+            { key: 7, etiqueta: "Ago", monto: 0, comprobantes: 0 },
+            { key: 8, etiqueta: "Sep", monto: 0, comprobantes: 0 },
+            { key: 9, etiqueta: "Oct", monto: 0, comprobantes: 0 },
+            { key: 10, etiqueta: "Nov", monto: 0, comprobantes: 0 },
+            { key: 11, etiqueta: "Dic", monto: 0, comprobantes: 0 },
           ];
 
     ventasVigentes.forEach((v) => {
@@ -181,36 +259,25 @@ function DashboardSGCL({
         base[idx].comprobantes += 1;
       } else {
         const mes = fecha ? fecha.getMonth() : 0;
-        const idx = mes < base.length ? mes : base.length - 1;
+        const idx = mes >= 0 && mes < base.length ? mes : 0;
         base[idx].monto += monto;
         base[idx].comprobantes += 1;
       }
     });
 
     const maxMonto = Math.max(...base.map((b) => b.monto), 0);
-    const maxComprobantes = Math.max(...base.map((b) => b.comprobantes), 0);
-
-    const series = base.map((b) => ({
-      ...b,
-      pctMonto:
-        maxMonto > 0
-          ? Math.max(
-              b.monto > 0 ? 12 : 0,
-              Math.round((b.monto / maxMonto) * 100)
-            )
-          : 0,
-      pctComprobantes:
-        maxComprobantes > 0
-          ? Math.max(
-              b.comprobantes > 0 ? 12 : 0,
-              Math.round((b.comprobantes / maxComprobantes) * 100)
-            )
-          : 0,
-    }));
+    const maxComp = Math.max(...base.map((b) => b.comprobantes), 0);
 
     return {
-      series,
-      maxMonto,
+      series: base.map((b) => ({
+        ...b,
+        pctMonto:
+          maxMonto > 0 ? Math.max(b.monto > 0 ? 10 : 0, (b.monto / maxMonto) * 100) : 0,
+        pctComp:
+          maxComp > 0
+            ? Math.max(b.comprobantes > 0 ? 10 : 0, (b.comprobantes / maxComp) * 100)
+            : 0,
+      })),
       totalMonto: base.reduce((acc, b) => acc + b.monto, 0),
       totalComprobantes: base.reduce((acc, b) => acc + b.comprobantes, 0),
     };
@@ -247,16 +314,18 @@ function DashboardSGCL({
       {/* BARRA LATERAL */}
       <aside className="sgcl-sidebar">
         <div className="sgcl-brand-box">
-          <span className="sgcl-brand-logo">SGCL</span>
-          <span className="sgcl-brand-sub">Ciclo Librería</span>
+          <div className="sgcl-brand-mark">SG</div>
+          <div className="sgcl-brand-text">
+            <span className="sgcl-brand-logo">SGCL</span>
+            <span className="sgcl-brand-sub">Ciclo Librería</span>
+          </div>
         </div>
 
         <nav className="sgcl-nav">
+          <span className="sgcl-nav-group">Operación</span>
           <button
             type="button"
-            className={`sgcl-nav-item ${
-              seccionResaltada === "dashboard" ? "activa" : ""
-            }`}
+            className={`sgcl-nav-item ${seccionResaltada === "dashboard" ? "activa" : ""}`}
             onClick={() => irModulo("dashboard", "menu")}
           >
             <span className="material-symbols-outlined">dashboard</span>
@@ -265,20 +334,29 @@ function DashboardSGCL({
 
           <button
             type="button"
-            className={`sgcl-nav-item ${
-              seccionResaltada === "ventasCaja" ? "activa" : ""
-            }`}
+            className={`sgcl-nav-item ${seccionResaltada === "ventasCaja" ? "activa" : ""}`}
             onClick={() => irModulo("ventasCaja", "ventasCaja")}
           >
             <span className="material-symbols-outlined">point_of_sale</span>
-            <span>Ventas</span>
+            <span>Ventas y Caja</span>
           </button>
 
           <button
             type="button"
-            className={`sgcl-nav-item ${
-              seccionResaltada === "productos" ? "activa" : ""
-            }`}
+            className={`sgcl-nav-item ${seccionResaltada === "cuentasCobrar" ? "activa" : ""}`}
+            onClick={() => irModulo("cuentasCobrar", "cuentasCobrar")}
+          >
+            <span className="material-symbols-outlined">account_balance_wallet</span>
+            <span>Cuentas por Cobrar</span>
+            {metricas.cuentasPendientes > 0 && (
+              <span className="sgcl-nav-pill">{metricas.cuentasPendientes}</span>
+            )}
+          </button>
+
+          <span className="sgcl-nav-group">Catálogo</span>
+          <button
+            type="button"
+            className={`sgcl-nav-item ${seccionResaltada === "productos" ? "activa" : ""}`}
             onClick={() => irModulo("productos", "productos")}
           >
             <span className="material-symbols-outlined">inventory_2</span>
@@ -287,9 +365,7 @@ function DashboardSGCL({
 
           <button
             type="button"
-            className={`sgcl-nav-item ${
-              seccionResaltada === "inventario" ? "activa" : ""
-            }`}
+            className={`sgcl-nav-item ${seccionResaltada === "inventario" ? "activa" : ""}`}
             onClick={() => irModulo("inventario", "inventario")}
           >
             <span className="material-symbols-outlined">inventory</span>
@@ -298,9 +374,7 @@ function DashboardSGCL({
 
           <button
             type="button"
-            className={`sgcl-nav-item ${
-              seccionResaltada === "clientes" ? "activa" : ""
-            }`}
+            className={`sgcl-nav-item ${seccionResaltada === "clientes" ? "activa" : ""}`}
             onClick={() => irModulo("clientes", "clientes")}
           >
             <span className="material-symbols-outlined">group</span>
@@ -309,11 +383,10 @@ function DashboardSGCL({
 
           {esAdmin && (
             <>
+              <span className="sgcl-nav-group">Administración</span>
               <button
                 type="button"
-                className={`sgcl-nav-item ${
-                  seccionResaltada === "reposicion" ? "activa" : ""
-                }`}
+                className={`sgcl-nav-item ${seccionResaltada === "reposicion" ? "activa" : ""}`}
                 onClick={() => irModulo("reposicion", "reposicion")}
               >
                 <span className="material-symbols-outlined">add_box</span>
@@ -322,9 +395,7 @@ function DashboardSGCL({
 
               <button
                 type="button"
-                className={`sgcl-nav-item ${
-                  seccionResaltada === "ajustes" ? "activa" : ""
-                }`}
+                className={`sgcl-nav-item ${seccionResaltada === "ajustes" ? "activa" : ""}`}
                 onClick={() => irModulo("ajustes", "ajustes")}
               >
                 <span className="material-symbols-outlined">settings</span>
@@ -333,14 +404,10 @@ function DashboardSGCL({
 
               <button
                 type="button"
-                className={`sgcl-nav-item ${
-                  seccionResaltada === "usuarios" ? "activa" : ""
-                }`}
+                className={`sgcl-nav-item ${seccionResaltada === "usuarios" ? "activa" : ""}`}
                 onClick={() => irModulo("usuarios", "usuarios")}
               >
-                <span className="material-symbols-outlined">
-                  manage_accounts
-                </span>
+                <span className="material-symbols-outlined">manage_accounts</span>
                 <span>Usuarios</span>
               </button>
             </>
@@ -349,42 +416,42 @@ function DashboardSGCL({
 
         <div className="sgcl-sidebar-footer">
           <span className="material-symbols-outlined">storefront</span>
-          <span>Potrero Guazú · Caazapá</span>
+          <div>
+            <strong>Potrero Guazú</strong>
+            <small>Caazapá · Paraguay</small>
+          </div>
         </div>
       </aside>
 
-      {/* CONTENIDO PRINCIPAL (PANEL DERECHO) */}
+      {/* PANEL DERECHO */}
       <div className="sgcl-content">
-        {/* PANEL SUPERIOR FIJO CON FECHA, HORA Y USUARIO */}
-        <div className="sgcl-fixed-header">
+        <header className="sgcl-fixed-header">
           <div className="sgcl-fixed-left">
-            <span className="material-symbols-outlined">storefront</span>
-            <span>SGCL · Librería</span>
+            <span className="sgcl-live-dot" />
+            <span>SGCL · Gestión Comercial</span>
           </div>
 
           <div className="sgcl-fixed-datetime">
             <span className="sgcl-fixed-fecha">{fechaFormateada}</span>
-            <span className="sgcl-fixed-sep">•</span>
+            <span className="sgcl-fixed-sep">·</span>
             <strong className="sgcl-fixed-hora">{horaFormateada}</strong>
           </div>
 
           <div className="sgcl-fixed-user">
-            {Array.isArray(usuarios) &&
-              usuarios.length > 1 &&
-              !usuarioActual && (
-                <select
-                  aria-label="Cambiar usuario activo"
-                  className="sgcl-user-switch"
-                  value={indiceUsuarioActivo}
-                  onChange={(e) => setIndiceUsuarioActivo(Number(e.target.value))}
-                >
-                  {usuarios.map((u, idx) => (
-                    <option key={u.idUsuario ?? u.usuario ?? idx} value={idx}>
-                      {u.nombre}
-                    </option>
-                  ))}
-                </select>
-              )}
+            {Array.isArray(usuarios) && usuarios.length > 1 && !usuarioActual && (
+              <select
+                aria-label="Cambiar usuario activo"
+                className="sgcl-user-switch"
+                value={indiceUsuarioActivo}
+                onChange={(e) => setIndiceUsuarioActivo(Number(e.target.value))}
+              >
+                {usuarios.map((u, idx) => (
+                  <option key={u.idUsuario ?? u.usuario ?? idx} value={idx}>
+                    {u.nombre}
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="sgcl-user-meta">
               <strong className="sgcl-user-name">{nombreUsuarioActivo}</strong>
               <span className="sgcl-user-role">{rolUsuarioActivo}</span>
@@ -402,220 +469,387 @@ function DashboardSGCL({
               </button>
             )}
           </div>
-        </div>
+        </header>
 
         {children ? (
           <div className="sgcl-module-body">{children}</div>
         ) : (
-          <>
-            {/* TOPBAR */}
-            <header className="sgcl-topbar">
+          <main className="sgcl-main-canvas">
+            {/* CABECERA DE MÓDULO */}
+            <div className="sgcl-topbar">
               <div>
-                <h1 className="sgcl-page-title">Dashboard</h1>
+                <h1 className="sgcl-page-title">Resumen Ejecutivo</h1>
                 <p className="sgcl-page-subtitle">
-                  Panel general de gestión · Ciclo Librería
+                  Ventas, cobranzas, inventario y cartera de clientes en tiempo real
                 </p>
               </div>
 
               <div className="sgcl-topbar-actions">
                 <button
                   type="button"
-                  className="sgcl-btn-verde"
+                  className="sgcl-btn-primario"
                   onClick={() => irModulo("ventasCaja", "ventasCaja")}
                 >
-                  <span className="material-symbols-outlined">
-                    point_of_sale
-                  </span>
-                  <span>Ventas y Caja</span>
+                  <span className="material-symbols-outlined">point_of_sale</span>
+                  <span>Nueva Venta</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="sgcl-btn-secundario"
+                  onClick={() => irModulo("cuentasCobrar", "cuentasCobrar")}
+                >
+                  <span className="material-symbols-outlined">payments</span>
+                  <span>Cobrar Deudas</span>
                 </button>
 
                 {esAdmin && (
                   <button
                     type="button"
-                    className="sgcl-btn-verde"
+                    className="sgcl-btn-secundario"
                     onClick={() => irModulo("reposicion", "reposicion")}
                   >
                     <span className="material-symbols-outlined">add_box</span>
-                    <span>Reposición</span>
+                    <span>Reponer Stock</span>
                   </button>
                 )}
               </div>
-            </header>
+            </div>
 
-            {/* TARJETAS KPI */}
-            <section className="sgcl-kpi-row">
-              <article className="sgcl-kpi-card">
-                <div className="sgcl-kpi-header">
-                  <span>Ventas Vigentes</span>
-                  <span className="sgcl-kpi-badge positivo">
-                    {formatoGs(montoTotalVentas)} Gs.
-                  </span>
+            {/* KPIs PRINCIPALES */}
+            <section className="sgcl-kpi-grid">
+              <article className="sgcl-kpi-card accent-verde">
+                <div className="sgcl-kpi-top">
+                  <span>Facturación Vigente</span>
+                  <span className="material-symbols-outlined">trending_up</span>
                 </div>
-                <div className="sgcl-kpi-body">
-                  <strong className="sgcl-kpi-num">{totalVentasCount}</strong>
-                  <svg className="sgcl-sparkline" viewBox="0 0 90 32">
-                    <polyline
-                      fill="none"
-                      stroke="#4e7a3e"
-                      strokeWidth="2.5"
-                      points="2,24 20,18 38,21 56,11 74,14 88,5"
-                    />
-                  </svg>
+                <strong className="sgcl-kpi-value">
+                  {formatoGs(metricas.montoTotal)} <small>Gs.</small>
+                </strong>
+                <div className="sgcl-kpi-foot">
+                  <span>{ventasVigentes.length} comprobantes</span>
+                  <span>Prom: {formatoGs(metricas.ticketPromedio)} Gs.</span>
                 </div>
               </article>
 
-              <article className="sgcl-kpi-card">
-                <div className="sgcl-kpi-header">
-                  <span>Stock Disponible</span>
-                  <span className="sgcl-kpi-badge positivo">
-                    {totalProductos} productos
-                  </span>
+              <article className="sgcl-kpi-card accent-alerta">
+                <div className="sgcl-kpi-top">
+                  <span>Cuentas por Cobrar</span>
+                  <span className="material-symbols-outlined">schedule</span>
                 </div>
-                <div className="sgcl-kpi-body">
-                  <strong className="sgcl-kpi-num">
-                    {formatoGs(stockTotalUnidades)}
-                  </strong>
-                  <svg className="sgcl-sparkline" viewBox="0 0 90 32">
-                    <polyline
-                      fill="none"
-                      stroke="#30462a"
-                      strokeWidth="2.5"
-                      points="2,26 22,20 40,15 58,17 76,8 88,6"
-                    />
-                  </svg>
+                <strong className="sgcl-kpi-value">
+                  {formatoGs(metricas.saldoPendienteTotal)} <small>Gs.</small>
+                </strong>
+                <div className="sgcl-kpi-foot">
+                  <span>{metricas.cuentasPendientes} venta(s) pendiente(s)</span>
+                  <button
+                    type="button"
+                    className="sgcl-link-btn"
+                    onClick={() => irModulo("cuentasCobrar", "cuentasCobrar")}
+                  >
+                    Ver cartera
+                  </button>
                 </div>
               </article>
 
-              <article className="sgcl-kpi-card">
-                <div className="sgcl-kpi-header">
-                  <span>Clientes Registrados</span>
-                  <span className="sgcl-kpi-badge positivo">
-                    Catálogo activo
-                  </span>
+              <article className="sgcl-kpi-card accent-bosque">
+                <div className="sgcl-kpi-top">
+                  <span>Cobrado Estimado</span>
+                  <span className="material-symbols-outlined">account_balance</span>
                 </div>
-                <div className="sgcl-kpi-body">
-                  <strong className="sgcl-kpi-num">{totalClientes}</strong>
-                  <svg className="sgcl-sparkline" viewBox="0 0 90 32">
-                    <polyline
-                      fill="none"
-                      stroke="#6b9b59"
-                      strokeWidth="2.5"
-                      points="2,22 18,24 36,16 54,12 72,13 88,7"
-                    />
-                  </svg>
+                <strong className="sgcl-kpi-value">
+                  {formatoGs(metricas.cobradoReal)} <small>Gs.</small>
+                </strong>
+                <div className="sgcl-kpi-foot">
+                  <span>Efec: {formatoGs(metricas.efectivoTotal)}</span>
+                  <span>Transf: {formatoGs(metricas.transferenciaTotal)}</span>
+                </div>
+              </article>
+
+              <article className="sgcl-kpi-card accent-neutro">
+                <div className="sgcl-kpi-top">
+                  <span>Inventario y Clientes</span>
+                  <span className="material-symbols-outlined">inventory_2</span>
+                </div>
+                <strong className="sgcl-kpi-value">
+                  {formatoGs(stockResumen.unidades)} <small>uds.</small>
+                </strong>
+                <div className="sgcl-kpi-foot">
+                  <span>{stockResumen.totalProductos} ítems</span>
+                  <span>{clientes.length} clientes</span>
                 </div>
               </article>
             </section>
 
-            {/* GRÁFICO CENTRAL DE ACTIVIDAD */}
-            <section className="sgcl-panel">
-              <div className="sgcl-panel-head">
-                <div>
-                  <h2>Actividad de Ventas</h2>
-                  <span className="sgcl-panel-desc">
-                    Total tramo: {formatoGs(actividadDashboard.totalMonto)} Gs. ·{" "}
-                    {actividadDashboard.totalComprobantes} comprobante(s)
-                  </span>
-                </div>
-
-                <select
-                  className="sgcl-select-periodo"
-                  value={periodo}
-                  onChange={(e) => setPeriodo(e.target.value)}
-                >
-                  <option value="semanal">Actividad semanal (Lun–Sáb)</option>
-                  <option value="mensual">Primer semestre (Ene–Jun)</option>
-                </select>
-              </div>
-
-              <div className="sgcl-chart-box">
-                {actividadDashboard.series.map((item) => (
-                  <div className="sgcl-chart-col" key={item.etiqueta}>
-                    <div className="sgcl-bars-group">
-                      <div
-                        className="sgcl-bar principal"
-                        style={{ height: `${item.pctMonto}%` }}
-                        title={`${item.etiqueta} · Monto: ${formatoGs(
-                          item.monto
-                        )} Gs. (${item.comprobantes} venta(s))`}
-                      />
-                      <div
-                        className="sgcl-bar secundario"
-                        style={{ height: `${item.pctComprobantes}%` }}
-                        title={`${item.etiqueta} · Comprobantes: ${item.comprobantes}`}
-                      />
-                    </div>
-                    <span className="sgcl-chart-label">{item.etiqueta}</span>
+            {/* GRÁFICO + ALERTAS DE STOCK */}
+            <section className="sgcl-grid-2-1">
+              <div className="sgcl-panel">
+                <div className="sgcl-panel-head">
+                  <div>
+                    <h2>Actividad de Ventas</h2>
+                    <span className="sgcl-panel-desc">
+                      {formatoGs(actividadDashboard.totalMonto)} Gs. ·{" "}
+                      {actividadDashboard.totalComprobantes} comprobante(s)
+                    </span>
                   </div>
-                ))}
-              </div>
 
-              <div className="sgcl-chart-legend">
-                <span>
-                  <i className="dot principal" /> Monto facturado (Gs.)
-                </span>
-                <span>
-                  <i className="dot secundario" /> Comprobantes emitidos
-                </span>
-              </div>
-            </section>
+                  <div className="sgcl-segmented">
+                    <button
+                      type="button"
+                      className={periodo === "semanal" ? "activo" : ""}
+                      onClick={() => setPeriodo("semanal")}
+                    >
+                      Semanal
+                    </button>
+                    <button
+                      type="button"
+                      className={periodo === "mensual" ? "activo" : ""}
+                      onClick={() => setPeriodo("mensual")}
+                    >
+                      Anual
+                    </button>
+                  </div>
+                </div>
 
-            {/* TABLA INFERIOR DE USUARIOS */}
-            <section className="sgcl-panel">
-              <div className="sgcl-panel-head">
-                <div>
-                  <h2>Usuarios de Acceso</h2>
-                  <span className="sgcl-panel-desc">
-                    Cuentas habilitadas en la librería
+                <div className="sgcl-chart-wrap">
+                  <div className="sgcl-chart-gridlines" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+
+                  <div className="sgcl-chart-box">
+                    {actividadDashboard.series.map((item) => (
+                      <div className="sgcl-chart-col" key={item.etiqueta}>
+                        <div className="sgcl-bars-group">
+                          <div
+                            className="sgcl-bar principal"
+                            style={{ height: `${item.pctMonto}%` }}
+                            title={`${item.etiqueta}: ${formatoGs(item.monto)} Gs.`}
+                          />
+                          <div
+                            className="sgcl-bar secundario"
+                            style={{ height: `${item.pctComp}%` }}
+                            title={`${item.etiqueta}: ${item.comprobantes} venta(s)`}
+                          />
+                        </div>
+                        <span className="sgcl-chart-label">{item.etiqueta}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="sgcl-chart-legend">
+                  <span>
+                    <i className="dot principal" /> Monto facturado (Gs.)
+                  </span>
+                  <span>
+                    <i className="dot secundario" /> Comprobantes emitidos
                   </span>
                 </div>
               </div>
 
-              <div className="sgcl-table-wrap">
-                <table className="sgcl-table">
-                  <thead>
-                    <tr>
-                      <th>Nombre</th>
-                      <th>Rol</th>
-                      <th>Estado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filasUsuarios.length > 0 ? (
-                      filasUsuarios.map((fila, idx) => (
-                        <tr key={idx}>
-                          <td>
-                            <div className="sgcl-user-cell">
-                              <span className="sgcl-mini-avatar">
-                                {fila.iniciales}
-                              </span>
-                              <span>{fila.nombre}</span>
-                            </div>
-                          </td>
-                          <td>{fila.rol}</td>
-                          <td>
-                            <span
-                              className={`sgcl-status-pill ${
-                                fila.estado === "Activo"
-                                  ? "activo"
-                                  : "inactivo"
-                              }`}
-                            >
-                              {fila.estado}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan="3">No hay usuarios registrados.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+              <div className="sgcl-panel">
+                <div className="sgcl-panel-head">
+                  <div>
+                    <h2>Reposición Urgente</h2>
+                    <span className="sgcl-panel-desc">
+                      {stockResumen.totalCriticos} producto(s) en o bajo mínimo
+                    </span>
+                  </div>
+                </div>
+
+                {stockResumen.criticos.length === 0 ? (
+                  <div className="sgcl-empty-state">
+                    <span className="material-symbols-outlined">verified</span>
+                    <p>Todo el catálogo tiene stock saludable.</p>
+                  </div>
+                ) : (
+                  <ul className="sgcl-alert-list">
+                    {stockResumen.criticos.map((item) => (
+                      <li key={item.codigo} className="sgcl-alert-item">
+                        <div>
+                          <strong>{item.nombre}</strong>
+                          <small>{item.codigo} · Mín: {item.minimo}</small>
+                        </div>
+                        <span className="sgcl-stock-tag">{item.stock} uds.</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {esAdmin && (
+                  <button
+                    type="button"
+                    className="sgcl-panel-footer-btn"
+                    onClick={() => irModulo("reposicion", "reposicion")}
+                  >
+                    Ir a Reposición de Stock
+                  </button>
+                )}
               </div>
             </section>
-          </>
+
+            {/* CARTERA / ÚLTIMAS VENTAS + USUARIOS */}
+            <section className="sgcl-grid-12">
+              <div className="sgcl-panel span-7">
+                <div className="sgcl-panel-head">
+                  <div>
+                    <h2>Control Operativo</h2>
+                    <span className="sgcl-panel-desc">
+                      Seguimiento rápido de deudores y movimientos
+                    </span>
+                  </div>
+
+                  <div className="sgcl-segmented">
+                    <button
+                      type="button"
+                      className={tabOperativa === "deudores" ? "activo" : ""}
+                      onClick={() => setTabOperativa("deudores")}
+                    >
+                      Mayores Deudores
+                    </button>
+                    <button
+                      type="button"
+                      className={tabOperativa === "ventas" ? "activo" : ""}
+                      onClick={() => setTabOperativa("ventas")}
+                    >
+                      Últimas Ventas
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sgcl-table-wrap">
+                  {tabOperativa === "deudores" ? (
+                    <table className="sgcl-table">
+                      <thead>
+                        <tr>
+                          <th>Cliente</th>
+                          <th>Pendientes</th>
+                          <th className="num">Saldo</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {metricas.topDeudores.length > 0 ? (
+                          metricas.topDeudores.map((d) => (
+                            <tr key={d.codigo}>
+                              <td>
+                                <strong>{d.nombre}</strong>
+                                <small className="sgcl-subcell">{d.codigo}</small>
+                              </td>
+                              <td>{d.ventasPendientes}</td>
+                              <td className="num deuda">{formatoGs(d.saldo)} Gs.</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan="3">No hay cuentas pendientes de cobro.</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table className="sgcl-table">
+                      <thead>
+                        <tr>
+                          <th>Código</th>
+                          <th>Cliente</th>
+                          <th>Condición</th>
+                          <th className="num">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ventasVigentes.slice(0, 5).length > 0 ? (
+                          ventasVigentes.slice(0, 5).map((v, idx) => (
+                            <tr key={v.codigo || idx}>
+                              <td>{v.codigo}</td>
+                              <td>{v.nombreCliente || v.cliente}</td>
+                              <td>
+                                <span
+                                  className={`sgcl-cond-pill ${
+                                    String(v.condicionVenta || "").toUpperCase() ===
+                                    "CREDITO"
+                                      ? "credito"
+                                      : "contado"
+                                  }`}
+                                >
+                                  {String(v.condicionVenta || "CONTADO").toUpperCase() ===
+                                  "CREDITO"
+                                    ? "Deuda"
+                                    : "Contado"}
+                                </span>
+                              </td>
+                              <td className="num">
+                                {formatoGs(v.totalVenta ?? v.total)} Gs.
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan="4">Sin ventas registradas todavía.</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+
+              <div className="sgcl-panel span-5">
+                <div className="sgcl-panel-head">
+                  <div>
+                    <h2>Equipo Activo</h2>
+                    <span className="sgcl-panel-desc">
+                      Operadores habilitados en caja
+                    </span>
+                  </div>
+                </div>
+
+                <div className="sgcl-table-wrap">
+                  <table className="sgcl-table">
+                    <thead>
+                      <tr>
+                        <th>Usuario</th>
+                        <th>Rol</th>
+                        <th>Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filasUsuarios.length > 0 ? (
+                        filasUsuarios.map((fila, idx) => (
+                          <tr key={idx}>
+                            <td>
+                              <div className="sgcl-user-cell">
+                                <span className="sgcl-mini-avatar">
+                                  {fila.iniciales}
+                                </span>
+                                <span>{fila.nombre}</span>
+                              </div>
+                            </td>
+                            <td>{fila.rol}</td>
+                            <td>
+                              <span
+                                className={`sgcl-status-pill ${
+                                  fila.estado === "Activo" ? "activo" : "inactivo"
+                                }`}
+                              >
+                                {fila.estado}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan="3">No hay usuarios registrados.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          </main>
         )}
       </div>
     </div>

@@ -1,12 +1,20 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import "./ReposicionStock.css";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
+function formatoGs(valor) {
+  return Number(valor || 0).toLocaleString("es-PY", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
 
 function ReposicionStock({
   productos = [],
   setProductos,
   recargarProductos,
+  usuarioActual = null,
   onVolver,
 }) {
   const [busquedaProd, setBusquedaProd] = useState("");
@@ -17,22 +25,41 @@ function ReposicionStock({
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState({});
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
+  const [historialSesion, setHistorialSesion] = useState([]);
 
   const cantidadRef = useRef(null);
   const precioCompraRef = useRef(null);
   const precioVentaRef = useRef(null);
+  const mensajeTimerRef = useRef(null);
 
-  const mostrarMensaje = (texto, tipo = "exito") => {
+  const mostrarMensaje = useCallback((texto, tipo = "exito") => {
     setMensajeSistema({ texto, tipo });
-    setTimeout(() => {
+    if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    mensajeTimerRef.current = setTimeout(() => {
       setMensajeSistema({ texto: "", tipo: "" });
     }, 4000);
-  };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    };
+  }, []);
+
+  const productosCriticos = useMemo(
+    () =>
+      productos.filter(
+        (p) =>
+          p.estado !== "No" &&
+          Number(p.stock ?? 0) <= Number(p.stockMinimo ?? 0)
+      ),
+    [productos]
+  );
 
   const productosDisponibles = useMemo(() => {
     const q = busquedaProd.trim().toLowerCase();
+    if (!q) return productos;
     return productos.filter((p) => {
-      if (!q) return true;
       const cod = String(p.codigo || "").toLowerCase();
       const nom = String(p.nombre || "").toLowerCase();
       return cod.includes(q) || nom.includes(q);
@@ -50,14 +77,29 @@ function ReposicionStock({
   const stockActual = productoSeleccionado
     ? Number(productoSeleccionado.stock || 0)
     : 0;
-  const cantNum = Number(cantidadComprada);
+  const stockMinimoActual = productoSeleccionado
+    ? Number(productoSeleccionado.stockMinimo || 0)
+    : 0;
+
+  const cantTrim = String(cantidadComprada).trim();
+  const cantNum = Number(cantTrim);
   const cantidadValida =
-    /^\d+$/.test(String(cantidadComprada).trim()) &&
-    Number.isInteger(cantNum) &&
-    cantNum > 0;
+    /^\d+$/.test(cantTrim) && Number.isInteger(cantNum) && cantNum > 0;
   const nuevoStockCalculado = cantidadValida
     ? stockActual + cantNum
     : stockActual;
+
+  const margenInfo = useMemo(() => {
+    const pv = Number(precioVentaNuevo);
+    if (!precioVentaNuevo || Number.isNaN(pv) || pv <= 0) return null;
+    if (precioCompraNuevo === "" || Number.isNaN(Number(precioCompraNuevo))) {
+      return null;
+    }
+    const pc = Number(precioCompraNuevo);
+    const diff = pv - pc;
+    const pct = pc > 0 ? ((diff / pc) * 100).toFixed(1) : null;
+    return { diff, pct, negativo: diff < 0 };
+  }, [precioCompraNuevo, precioVentaNuevo]);
 
   const seleccionarProducto = (cod) => {
     const limpio = String(cod || "").toUpperCase();
@@ -80,7 +122,7 @@ function ReposicionStock({
           ? String(prod.precio)
           : ""
       );
-      setTimeout(() => cantidadRef.current?.focus(), 50);
+      requestAnimationFrame(() => cantidadRef.current?.focus());
     } else {
       setPrecioCompraNuevo("");
       setPrecioVentaNuevo("");
@@ -127,15 +169,15 @@ function ReposicionStock({
     setErrores(nuevosErrores);
 
     if (nuevosErrores.cantidad) {
-      setTimeout(() => cantidadRef.current?.focus(), 0);
+      requestAnimationFrame(() => cantidadRef.current?.focus());
       return false;
     }
     if (nuevosErrores.precioCompra) {
-      setTimeout(() => precioCompraRef.current?.focus(), 0);
+      requestAnimationFrame(() => precioCompraRef.current?.focus());
       return false;
     }
     if (nuevosErrores.precioVenta) {
-      setTimeout(() => precioVentaRef.current?.focus(), 0);
+      requestAnimationFrame(() => precioVentaRef.current?.focus());
       return false;
     }
 
@@ -146,25 +188,24 @@ function ReposicionStock({
     if (e) e.preventDefault();
     if (!validarFormulario() || !productoSeleccionado) return;
 
+    const prodBase = productoSeleccionado;
     const payload = {
-      codigo: productoSeleccionado.codigo,
-      nombre: productoSeleccionado.nombre,
-      descripcion: productoSeleccionado.descripcion || productoSeleccionado.nombre,
+      codigo: prodBase.codigo,
+      nombre: prodBase.nombre,
+      descripcion: prodBase.descripcion || prodBase.nombre,
       precioCompra:
         precioCompraNuevo !== "" ? Number(precioCompraNuevo) : null,
       precio: Number(precioVentaNuevo),
       stock: nuevoStockCalculado,
-      stockMinimo: Number(productoSeleccionado.stockMinimo || 0),
-      categoria: productoSeleccionado.categoria,
-      estado: productoSeleccionado.estado || "Sí",
+      stockMinimo: Number(prodBase.stockMinimo || 0),
+      categoria: prodBase.categoria,
+      estado: prodBase.estado || "Sí",
     };
 
     try {
       setGuardando(true);
       const respuesta = await fetch(
-        `${API_URL}/api/productos/${encodeURIComponent(
-          productoSeleccionado.codigo
-        )}`,
+        `${API_URL}/api/productos/${encodeURIComponent(prodBase.codigo)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -188,15 +229,33 @@ function ReposicionStock({
         setProductos((prev) =>
           prev.map((p) =>
             String(p.codigo).toUpperCase() ===
-            String(productoSeleccionado.codigo).toUpperCase()
+            String(prodBase.codigo).toUpperCase()
               ? actualizado
               : p
           )
         );
       }
 
+      setHistorialSesion((prev) => [
+        {
+          id: `${prodBase.codigo}-${Date.now()}`,
+          codigo: prodBase.codigo,
+          nombre: prodBase.nombre,
+          sumado: cantNum,
+          stockFinal: nuevoStockCalculado,
+          precioVenta: Number(precioVentaNuevo),
+          operador:
+            usuarioActual?.nombre || usuarioActual?.usuario || "Admin",
+          hora: new Date().toLocaleTimeString("es-PY", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        },
+        ...prev,
+      ]);
+
       mostrarMensaje(
-        `Stock de "${productoSeleccionado.nombre}" actualizado a ${nuevoStockCalculado} unidades (+${cantNum}).`,
+        `Stock de "${prodBase.nombre}" actualizado a ${nuevoStockCalculado} unidades (+${cantNum}).`,
         "exito"
       );
       limpiar();
@@ -208,16 +267,34 @@ function ReposicionStock({
     }
   };
 
-  const formatoGs = (valor) =>
-    Number(valor || 0).toLocaleString("es-PY", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    });
-
   return (
     <div className="producto-container">
       <div className="producto-formulario">
         <h2>Reposición de Stock y Precios</h2>
+
+        {productosCriticos.length > 0 && (
+          <div className="repo-criticos-box">
+            <strong>
+              Stock bajo o crítico ({productosCriticos.length}):
+            </strong>
+            <div className="repo-criticos-chips">
+              {productosCriticos.slice(0, 8).map((p) => (
+                <button
+                  key={p.codigo}
+                  type="button"
+                  className={`repo-chip ${
+                    codigoProducto === String(p.codigo).toUpperCase()
+                      ? "activo"
+                      : ""
+                  }`}
+                  onClick={() => seleccionarProducto(p.codigo)}
+                >
+                  {p.nombre} ({Number(p.stock || 0)}/{Number(p.stockMinimo || 0)})
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {mensajeSistema.texto && (
           <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
@@ -269,7 +346,7 @@ function ReposicionStock({
 
             {/* STOCK ACTUAL */}
             <div className="campo">
-              <label>Stock Actual</label>
+              <label>Stock Actual (Mín: {stockMinimoActual})</label>
               <input
                 type="text"
                 value={productoSeleccionado ? `${stockActual} unid.` : "-"}
@@ -320,7 +397,7 @@ function ReposicionStock({
               />
             </div>
 
-            {/* PRECIO DE COMPRA (EDITABLE SI VARÍA) */}
+            {/* PRECIO DE COMPRA */}
             <div className="campo">
               <label htmlFor="pc-repo">
                 Precio de Compra (Gs.){" "}
@@ -354,7 +431,7 @@ function ReposicionStock({
               )}
             </div>
 
-            {/* PRECIO DE VENTA (EDITABLE SI VARÍA) */}
+            {/* PRECIO DE VENTA */}
             <div className="campo">
               <label htmlFor="pv-repo">
                 Precio de Venta (Gs.) *{" "}
@@ -379,6 +456,15 @@ function ReposicionStock({
               />
               {errores.precioVenta && (
                 <small className="error">⚠ {errores.precioVenta}</small>
+              )}
+              {margenInfo && (
+                <small
+                  className={margenInfo.negativo ? "error" : "repo-margen-ok"}
+                >
+                  {margenInfo.negativo ? "⚠ Margen negativo: " : "Margen: "}
+                  {formatoGs(margenInfo.diff)} Gs.
+                  {margenInfo.pct !== null ? ` (${margenInfo.pct}%)` : ""}
+                </small>
               )}
             </div>
           </div>
@@ -414,6 +500,42 @@ function ReposicionStock({
           </button>
         )}
       </div>
+
+      {historialSesion.length > 0 && (
+        <div className="producto-listado">
+          <div className="listado-header">
+            <h2>Reposiciones de esta sesión</h2>
+          </div>
+          <div className="tabla-contenedor">
+            <table>
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>Código</th>
+                  <th>Producto</th>
+                  <th>Sumado</th>
+                  <th>Stock Final</th>
+                  <th>P. Venta</th>
+                  <th>Operador</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historialSesion.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.hora}</td>
+                    <td>{item.codigo}</td>
+                    <td>{item.nombre}</td>
+                    <td>+{item.sumado}</td>
+                    <td>{item.stockFinal}</td>
+                    <td>{formatoGs(item.precioVenta)} Gs.</td>
+                    <td>{item.operador}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

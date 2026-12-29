@@ -1,85 +1,112 @@
-.inventario-container {
-  width: 95%;
-  max-width: 1120px;
-  margin: 8px auto;
-  font-family: "Segoe UI", Arial, sans-serif;
-  color: #333;
-}
-
-/* ENCABEZADO */
-.inventario-container .form-header {
-  display: grid;
-  grid-template-columns: 2fr 1.5fr 1fr 1fr;
-  gap: 8px;
-  padding: 8px;
-  background: #c5e0b3;
-  border: 1px solid #a9c99a;
-  border-radius: 8px 8px 0 0;
-}
-
-.inventario-container .form-header div {
-  background: white;
-  padding: 7px 9px;
-  border-radius: 5px;
-  min-height: 38px;
+/* =========================================================
+   INVENTARIO · SGCL LIBRERÍA CICLO
+   ========================================================= */
+.inventario-container,
+.inventario-container * {
   box-sizing: border-box;
 }
 
-.inventario-container .form-header strong {
-  display: block;
-  font-size: 12px;
-  margin-bottom: 2px;
-}
-
-.inventario-container .form-header p {
-  margin: 0;
-  font-size: 12px;
-  color: #555;
+.inventario-container {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: #243320;
 }
 
 /* PANEL PRINCIPAL */
 .inventario-panel {
   background: #ffffff;
-  padding: 16px 20px;
+  padding: 20px 22px;
   border: 1px solid #d5e4ce;
-  border-top: none;
-  border-radius: 0 0 8px 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(34, 51, 30, 0.05);
 }
 
+/* ENCABEZADO */
 .inventario-top-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
 }
 
 .inventario-top-bar h2 {
   margin: 0;
-  font-size: 19px;
-  color: #24381f;
+  font-size: 20px;
+  font-weight: 800;
+  color: #1f331b;
 }
 
 .inventario-subtitulo {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
   font-size: 12.5px;
   color: #5d7257;
+}
+
+.inv-top-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* SWITCH TABLA / TARJETAS */
+.inv-view-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+  background-color: #edf3ea;
+  border: 1px solid #d5e3ce;
+  gap: 2px;
+}
+
+.inv-view-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #465a41;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.inv-view-switch button .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.inv-view-switch button.activo {
+  background-color: #ffffff;
+  color: #1d3019;
+  box-shadow: 0 1px 3px rgba(24, 39, 20, 0.12);
 }
 
 .btn-nuevo-producto-inv {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
-  border-radius: 7px;
-  border: 1px solid #9fbd91;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid #8eb180;
   background-color: #c5e0b3;
-  color: #24381f;
+  color: #1f331b;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.15s ease;
+}
+
+.btn-nuevo-producto-inv .material-symbols-outlined {
+  font-size: 19px;
 }
 
 .btn-nuevo-producto-inv:hover:not(:disabled) {
@@ -96,8 +123,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 12px;
@@ -119,8 +146,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
   background-color: #fff8e6;
   border: 1px solid #f0d084;
   color: #7c5800;
@@ -128,10 +155,10 @@
   margin-bottom: 14px;
 }
 
-/* TARJETAS RESUMEN */
+/* TARJETAS RESUMEN (4 KPIs) */
 .inv-resumen-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 14px;
 }
@@ -142,58 +169,96 @@
   align-items: flex-start;
   gap: 4px;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid #d5e4ce;
+  border-top: 3px solid #6b8f5e;
   background-color: #f9fbf7;
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.inv-resumen-card:hover {
+  background-color: #f1f7ed;
 }
 
 .inv-resumen-card.activa {
-  border-color: #5b8c47;
-  background-color: #eef6e9;
+  border-color: #4f7e3c;
+  background-color: #eaf4e4;
+  box-shadow: 0 2px 6px rgba(48, 70, 42, 0.08);
+}
+
+.inv-resumen-card.normal {
+  border-top-color: #2e7d32;
+}
+
+.inv-resumen-card.bajo {
+  border-top-color: #c27803;
+}
+
+.inv-resumen-card.agotado {
+  border-top-color: #b42318;
 }
 
 .inv-resumen-label {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: #53674e;
 }
 
 .inv-resumen-valor {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 800;
-  color: #24381f;
+  color: #1f331b;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-resumen-card.normal .inv-resumen-valor {
+  color: #1e6f35;
 }
 
 .inv-resumen-card.bajo .inv-resumen-valor {
+  color: #92400e;
+}
+
+.inv-resumen-card.agotado .inv-resumen-valor {
   color: #b42318;
 }
 
-/* FILTROS */
+/* BARRA DE FILTROS */
 .inv-filtros-bar {
   display: grid;
-  grid-template-columns: 1.8fr 1fr auto;
+  grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(145px, 1fr)) auto;
   gap: 10px;
   margin-bottom: 14px;
 }
 
 .inv-filtros-bar input,
 .inv-filtros-bar select {
-  padding: 8px 10px;
-  border-radius: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 7px;
   border: 1px solid #b7cca9;
   font-size: 13px;
+  color: #22331e;
   background: #ffffff;
+}
+
+.inv-filtros-bar input:focus,
+.inv-filtros-bar select:focus {
+  outline: none;
+  border-color: #5b8c47;
+  box-shadow: 0 0 0 3px rgba(197, 224, 179, 0.45);
 }
 
 .btn-limpiar-inv {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 8px 12px;
-  border-radius: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 7px;
   border: 1px solid #c5d4be;
   background-color: #f4f7f2;
   color: #354730;
@@ -202,14 +267,18 @@
   cursor: pointer;
 }
 
-/* FICHA RÁPIDA */
+.btn-limpiar-inv:hover {
+  background-color: #e7efe2;
+}
+
+/* FICHA RÁPIDA DEL PRODUCTO SELECCIONADO */
 .inv-ficha-seleccionado {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  padding: 10px 14px;
+  padding: 12px 14px;
   margin-bottom: 14px;
-  border-radius: 7px;
+  border-radius: 9px;
   background-color: #f3f8ef;
   border: 1px solid #c8dec0;
 }
@@ -217,19 +286,60 @@
 .inv-ficha-seleccionado small {
   display: block;
   font-size: 11px;
+  font-weight: 600;
   color: #5b6f55;
+  margin-bottom: 2px;
 }
 
 .inv-ficha-seleccionado strong {
-  font-size: 13px;
-  color: #24381f;
+  font-size: 13.5px;
+  color: #1f331b;
 }
 
-/* TABLA */
+/* PILL DE CÓDIGO */
+.inv-codigo-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background-color: #eef4eb;
+  border: 1px solid #d5e3ce;
+  color: #2c4126;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* BADGES DE ESTADO DE STOCK */
+.badge-stock {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge-stock.normal {
+  background-color: #e6f4ea;
+  color: #1e6f35;
+}
+
+.badge-stock.bajo {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.badge-stock.agotado {
+  background-color: #fce8e6;
+  color: #b42318;
+}
+
+/* VISTA TABLA */
 .inv-tabla-wrapper {
   overflow-x: auto;
   border: 1px solid #dce8d6;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .inv-tabla {
@@ -240,19 +350,30 @@
 
 .inv-tabla th,
 .inv-tabla td {
-  padding: 9px 11px;
+  padding: 10px 12px;
   border-bottom: 1px solid #e6efe2;
   text-align: left;
+  vertical-align: middle;
 }
 
 .inv-tabla th {
   background-color: #eaf3e4;
   color: #24381f;
   font-weight: 700;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.inv-tabla th.num,
+.inv-tabla td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .inv-tabla tbody tr {
   cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 
 .inv-tabla tbody tr:hover {
@@ -265,48 +386,131 @@
 
 .inv-sin-datos {
   text-align: center !important;
-  padding: 18px !important;
+  padding: 24px !important;
   color: #6b7d66;
 }
 
-.badge-stock {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
+/* VISTA TARJETAS */
+.inv-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 12px;
+}
+
+.inv-prod-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid #d5e4ce;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.inv-prod-card:hover {
+  border-color: #8eb180;
+  box-shadow: 0 4px 12px rgba(34, 51, 30, 0.08);
+  transform: translateY(-1px);
+}
+
+.inv-prod-card.seleccionada {
+  border-color: #4f7e3c;
+  background-color: #f1f7ed;
+}
+
+.inv-prod-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inv-prod-title {
+  margin: 0;
+  font-size: 14.5px;
   font-weight: 700;
+  color: #1f331b;
+  line-height: 1.25;
 }
 
-.badge-stock.normal {
-  background-color: #e6f4ea;
-  color: #1e6f35;
+.inv-prod-cat {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #63765e;
 }
 
-.badge-stock.bajo {
-  background-color: #fce8e6;
-  color: #b42318;
+.inv-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background-color: #e8efe4;
+  overflow: hidden;
+  margin-top: 2px;
 }
 
-/* BOTONES NAVEGACIÓN */
+.inv-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.inv-bar-fill.normal {
+  background-color: #2e7d32;
+}
+
+.inv-bar-fill.bajo {
+  background-color: #d97706;
+}
+
+.inv-bar-fill.agotado {
+  background-color: #b42318;
+}
+
+.inv-prod-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #eef4eb;
+  font-size: 12px;
+  color: #4b5e46;
+}
+
+.inv-sin-datos-card {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 28px 16px;
+  border-radius: 10px;
+  border: 1px dashed #c6d9bc;
+  background-color: #f9fbf7;
+  color: #63765e;
+  font-size: 13px;
+}
+
+/* BOTONES INFERIORES */
 .inventario-container .botones-navegacion {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .inventario-container .botones-navegacion button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 7px 12px;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
   border: 1px solid #c3d3bb;
-  border-radius: 6px;
+  border-radius: 7px;
   background: #ffffff;
   color: #2f4229;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -437,8 +641,9 @@
 }
 
 .inv-btn-cancelar {
-  padding: 8px 14px;
-  border-radius: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
   border: 1px solid #c5d4be;
   background-color: #f4f7f2;
   color: #354730;
@@ -447,8 +652,30 @@
   cursor: pointer;
 }
 
-@media (max-width: 768px) {
-  .inventario-container .form-header,
+/* RESPONSIVE */
+@media (max-width: 1100px) {
+  .inv-filtros-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inv-filtros-bar input {
+    grid-column: 1 / -1;
+  }
+
+  .inv-resumen-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inv-ficha-seleccionado {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .inventario-panel {
+    padding: 14px 16px;
+  }
+
   .inv-resumen-grid,
   .inv-filtros-bar,
   .inv-ficha-seleccionado,
@@ -457,11 +684,7 @@
   }
 }
 
-@media print {
-  .btn-nuevo-producto-inv,
-  .inv-filtros-bar,
-  .botones-navegacion,
-  .barra-navegacion {
-    display: none !important;
-  }
+/* OCULTO EN PANTALLA (se imprime desde imprimirReporte.js) */
+.inv-print-sheet {
+  display: none;
 }

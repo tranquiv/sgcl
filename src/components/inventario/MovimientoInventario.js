@@ -1,30 +1,49 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import "./MovimientoInventario.css";
 
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
+const esMovimientoAutomatico = (mov) => {
+  if (!mov) return false;
+  const motivo = String(mov.motivo || "").trim().toLowerCase();
+  const codigo = String(mov.codigo || "").trim().toUpperCase();
+  return (
+    /^(venta |compra |anulación |anulacion |reversa |cancelación |cancelacion |reactivación |reactivacion |ajuste\/repos|stock inicial)/.test(
+      motivo
+    ) || /^(ENT|SAL|AJU)\d{10,}$/.test(codigo)
+  );
+};
+
 function MovimientoInventario({
-  movimientos,
+  movimientos = [],
   setMovimientos,
-  productos,
-  empleados,
+  productos = [],
+  usuarios = [],
+  empleados = [],
+  usuarioActual = null,
+  recargarProductos,
   onVolver,
 }) {
-  const [modo, setModo] = useState("consulta");
-  const [indiceSeleccionado, setIndiceSeleccionado] =
-    useState(null);
-  const [codigoOriginal, setCodigoOriginal] =
-    useState("");
+  const [modo, setModo] = useState("consulta"); // "consulta" | "nuevo" | "editar"
+  const [indiceSeleccionado, setIndiceSeleccionado] = useState(-1);
+  const [codigoOriginal, setCodigoOriginal] = useState("");
 
   const [codigo, setCodigo] = useState("");
   const [producto, setProducto] = useState("");
-  const [tipoMovimiento, setTipoMovimiento] =
-    useState("");
+  const [tipoMovimiento, setTipoMovimiento] = useState("");
   const [cantidad, setCantidad] = useState("");
   const [motivo, setMotivo] = useState("");
   const [empleado, setEmpleado] = useState("");
-  const [fechaMovimiento, setFechaMovimiento] =
-    useState("");
+  const [fechaMovimiento, setFechaMovimiento] = useState("");
 
   const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [confirmModal, setConfirmModal] = useState(null); // null | { tipo: "salir" }
+  const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
+
+  const [busquedaTexto, setBusquedaTexto] = useState("");
+  const [filtroTipo, setFiltroTipo] = useState("TODOS");
+  const [filtroProducto, setFiltroProducto] = useState("TODOS");
 
   const codigoRef = useRef(null);
   const productoRef = useRef(null);
@@ -32,30 +51,70 @@ function MovimientoInventario({
   const cantidadRef = useRef(null);
   const motivoRef = useRef(null);
   const empleadoRef = useRef(null);
+  const mensajeTimerRef = useRef(null);
 
-  const formularioActivo =
-    modo === "nuevo" || modo === "editar";
+  const fechaHoy = useMemo(() => new Date().toLocaleDateString("es-PY"), []);
+  const formularioActivo = modo === "nuevo" || modo === "editar";
 
-  /* =========================================================
-     FECHA Y HORA
-  ========================================================= */
+  const operadorActivo = useMemo(() => {
+    if (usuarioActual) {
+      return {
+        id: String(
+          usuarioActual.idUsuario ??
+            usuarioActual.codigo ??
+            usuarioActual.usuario ??
+            ""
+        ),
+        nombre: usuarioActual.nombre || usuarioActual.usuario || "Operador SGCL",
+      };
+    }
+    const activo = usuarios.find((u) => u.estado !== "No");
+    return {
+      id: String(activo?.idUsuario ?? activo?.codigo ?? activo?.usuario ?? ""),
+      nombre: activo?.nombre || activo?.usuario || "Operador SGCL",
+    };
+  }, [usuarioActual, usuarios]);
+
+  const responsables = useMemo(() => {
+    const fuente =
+      Array.isArray(empleados) && empleados.length > 0 ? empleados : usuarios;
+    return (fuente || []).map((item) => {
+      const id = String(
+        item.codigo ?? item.idUsuario ?? item.id_usuario ?? item.usuario ?? ""
+      );
+      const nombre = `${item.nombre || item.usuario || ""} ${
+        item.apellido || ""
+      }`.trim();
+      return { id, etiqueta: id ? `${id} - ${nombre}` : nombre };
+    });
+  }, [empleados, usuarios]);
+
+  const mostrarMensaje = useCallback((texto, tipo = "exito") => {
+    setMensajeSistema({ texto, tipo });
+    if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    mensajeTimerRef.current = setTimeout(() => {
+      setMensajeSistema({ texto: "", tipo: "" });
+    }, 3800);
+  }, []);
+
+  useEffect(() => () => clearTimeout(mensajeTimerRef.current), []);
+
+  useEffect(() => {
+    if (!confirmModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !guardando) setConfirmModal(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmModal, guardando]);
 
   const obtenerFechaHora = () => {
     const ahora = new Date();
-
-    return (
-      ahora.toLocaleDateString("es-PY") +
-      " " +
-      ahora.toLocaleTimeString("es-PY", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    );
+    return `${ahora.toLocaleDateString("es-PY")} ${ahora.toLocaleTimeString(
+      "es-PY",
+      { hour: "2-digit", minute: "2-digit" }
+    )}`;
   };
-
-  /* =========================================================
-     LIMPIAR FORMULARIO
-  ========================================================= */
 
   const limpiarFormulario = () => {
     setCodigo("");
@@ -65,1842 +124,727 @@ function MovimientoInventario({
     setMotivo("");
     setEmpleado("");
     setFechaMovimiento("");
-
-    setIndiceSeleccionado(null);
     setCodigoOriginal("");
     setErrores({});
   };
 
-  /* =========================================================
-     CARGAR MOVIMIENTO
-  ========================================================= */
-
-  const cargarMovimiento = (indice) => {
-    const movimiento = movimientos[indice];
-
-    if (!movimiento) return;
-
+  const seleccionarFila = (indice) => {
+    const mov = movimientos[indice];
+    if (!mov) return;
     setIndiceSeleccionado(indice);
-
-    setCodigo(
-      movimiento.codigo || ""
-    );
-
-    setCodigoOriginal(
-      movimiento.codigo || ""
-    );
-
-    setProducto(
-      movimiento.producto || ""
-    );
-
-    setTipoMovimiento(
-      movimiento.tipoMovimiento || ""
-    );
-
-    setCantidad(
-      String(movimiento.cantidad ?? "")
-    );
-
-    setMotivo(
-      movimiento.motivo || ""
-    );
-
-    setEmpleado(
-      movimiento.empleado || ""
-    );
-
-    setFechaMovimiento(
-      movimiento.fechaMovimiento || ""
-    );
-
     setErrores({});
-    setModo("consulta");
+    if (modo === "editar") {
+      setModo("consulta");
+    }
   };
 
-  /* =========================================================
-     EXISTENCIA DE CÓDIGO
-  ========================================================= */
-
-  const existeCodigo = (
-    valor,
-    indiceExcluir = null
-  ) => {
-    return movimientos.some(
+  const existeCodigo = (valor, indiceExcluir = -1) =>
+    movimientos.some(
       (item, index) =>
-        String(item.codigo)
-          .toUpperCase() ===
-          String(valor)
-            .toUpperCase() &&
-        index !== indiceExcluir
+        index !== indiceExcluir &&
+        String(item.codigo || "").toUpperCase().trim() ===
+          String(valor || "").toUpperCase().trim()
     );
-  };
 
-  /* =========================================================
-     EXISTENCIA DE PRODUCTO
-  ========================================================= */
-
-  const productoEsValido = () => {
-    return productos.some(
-      (item) =>
-        String(item.codigo) ===
-          String(producto) &&
-        item.estado !== "No"
-    );
-  };
-
-  /* =========================================================
-     EXISTENCIA DE EMPLEADO
-  ========================================================= */
-
-  const empleadoEsValido = () => {
-    return empleados.some(
-      (item) =>
-        String(item.codigo) ===
-        String(empleado)
-    );
-  };
-
-  /* =========================================================
-     VALIDAR CÓDIGO
-  ========================================================= */
-
-  const validarCodigoParaMover = () => {
-    if (!formularioActivo) return true;
-
-    const codigoLimpio =
-      codigo.trim().toUpperCase();
-
-    if (!codigoLimpio) {
-      setErrores((prev) => ({
-        ...prev,
-        codigo:
-          "El código del movimiento es obligatorio.",
-      }));
-
-      return false;
-    }
-
-    if (codigoLimpio.length > 15) {
-      setErrores((prev) => ({
-        ...prev,
-        codigo:
-          "El código no puede superar los 15 caracteres.",
-      }));
-
-      return false;
-    }
-
-    if (
-      existeCodigo(
-        codigoLimpio,
-        modo === "editar"
-          ? indiceSeleccionado
-          : null
-      )
-    ) {
-      setErrores((prev) => ({
-        ...prev,
-        codigo:
-          `El código "${codigoLimpio}" ya existe.`,
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      codigo: "",
-    }));
-
-    return true;
-  };
-
-  const validarCodigoAlSalir = () => {
-    validarCodigoParaMover();
-  };
-
-  /* =========================================================
-     VALIDAR PRODUCTO
-  ========================================================= */
-
-  const validarProductoParaMover = () => {
-    if (!formularioActivo) return true;
-
-    if (!producto) {
-      setErrores((prev) => ({
-        ...prev,
-        producto:
-          "El producto es obligatorio.",
-      }));
-
-      return false;
-    }
-
-    if (!productoEsValido()) {
-      setErrores((prev) => ({
-        ...prev,
-        producto:
-          "El producto seleccionado no existe o está inactivo.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      producto: "",
-    }));
-
-    return true;
-  };
-
-  const validarProductoAlSalir = () => {
-    validarProductoParaMover();
-  };
-
-  /* =========================================================
-     VALIDAR TIPO DE MOVIMIENTO
-  ========================================================= */
-
-  const validarTipoParaMover = () => {
-    if (!formularioActivo) return true;
-
-    if (!tipoMovimiento) {
-      setErrores((prev) => ({
-        ...prev,
-        tipoMovimiento:
-          "El tipo de movimiento es obligatorio.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      tipoMovimiento: "",
-    }));
-
-    return true;
-  };
-
-  const validarTipoAlSalir = () => {
-    validarTipoParaMover();
-  };
-
-  /* =========================================================
-     VALIDAR CANTIDAD
-  ========================================================= */
-
-  const validarCantidadParaMover = () => {
-    if (!formularioActivo) return true;
-
-    if (cantidad === "") {
-      setErrores((prev) => ({
-        ...prev,
-        cantidad:
-          "La cantidad es obligatoria.",
-      }));
-
-      return false;
-    }
-
-    const cantidadNumero =
-      Number(cantidad);
-
-    if (
-      !Number.isInteger(
-        cantidadNumero
-      ) ||
-      cantidadNumero <= 0
-    ) {
-      setErrores((prev) => ({
-        ...prev,
-        cantidad:
-          "La cantidad debe ser un número entero mayor a 0.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      cantidad: "",
-    }));
-
-    return true;
-  };
-
-  const validarCantidadAlSalir = () => {
-    validarCantidadParaMover();
-  };
-
-  /* =========================================================
-     VALIDAR MOTIVO
-  ========================================================= */
-
-  const validarMotivoParaMover = () => {
-    if (!formularioActivo) return true;
-
-    if (!motivo.trim()) {
-      setErrores((prev) => ({
-        ...prev,
-        motivo:
-          "El motivo del movimiento es obligatorio.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      motivo: "",
-    }));
-
-    return true;
-  };
-
-  const validarMotivoAlSalir = () => {
-    validarMotivoParaMover();
-  };
-
-  /* =========================================================
-     VALIDAR EMPLEADO
-  ========================================================= */
-
-  const validarEmpleadoParaMover = () => {
-    if (!formularioActivo) return true;
-
-    if (!empleado) {
-      setErrores((prev) => ({
-        ...prev,
-        empleado:
-          "El empleado responsable es obligatorio.",
-      }));
-
-      return false;
-    }
-
-    if (!empleadoEsValido()) {
-      setErrores((prev) => ({
-        ...prev,
-        empleado:
-          "El empleado seleccionado no existe.",
-      }));
-
-      return false;
-    }
-
-    setErrores((prev) => ({
-      ...prev,
-      empleado: "",
-    }));
-
-    return true;
-  };
-
-  const validarEmpleadoAlSalir = () => {
-    validarEmpleadoParaMover();
-  };
-
-  /* =========================================================
-     OBTENER CAMPO ACTUAL
-     
-     IMPORTANTE:
-     No existe orden entre los campos.
-     
-     Solo importa cuál campo tiene actualmente
-     el foco.
-  ========================================================= */
-
-  const obtenerCampoActual = () => {
-    const activo =
-      document.activeElement;
-
-    if (
-      activo === codigoRef.current
-    ) {
-      return {
-        validar:
-          validarCodigoParaMover,
-        ref: codigoRef,
-      };
-    }
-
-    if (
-      activo === productoRef.current
-    ) {
-      return {
-        validar:
-          validarProductoParaMover,
-        ref: productoRef,
-      };
-    }
-
-    if (
-      activo === tipoRef.current
-    ) {
-      return {
-        validar:
-          validarTipoParaMover,
-        ref: tipoRef,
-      };
-    }
-
-    if (
-      activo === cantidadRef.current
-    ) {
-      return {
-        validar:
-          validarCantidadParaMover,
-        ref: cantidadRef,
-      };
-    }
-
-    if (
-      activo === motivoRef.current
-    ) {
-      return {
-        validar:
-          validarMotivoParaMover,
-        ref: motivoRef,
-      };
-    }
-
-    if (
-      activo === empleadoRef.current
-    ) {
-      return {
-        validar:
-          validarEmpleadoParaMover,
-        ref: empleadoRef,
-      };
-    }
-
-    return null;
-  };
-
-  /* =========================================================
-     BLOQUEAR CAMBIO DE CAMPO
-     
-     REGLA:
-     
-     Campo actual inválido
-       ↓
-     se cancela el clic
-       ↓
-     el foco permanece en ese campo
-     
-     Campo actual válido
-       ↓
-     se permite ir a CUALQUIER otro campo
-  ========================================================= */
-
-  const bloquearCambioDeCampo = (e) => {
-    if (!formularioActivo) return;
-
-    const campoActual =
-      obtenerCampoActual();
-
-    if (!campoActual) return;
-
-    const valido =
-      campoActual.validar();
-
-    if (!valido) {
+  const productoSeleccionado = useMemo(
+    () =>
+      productos.find(
+        (item) =>
+          String(item.codigo) === String(producto) && item.estado !== "No"
+      ) || null,
+    [productos, producto]
+  );
+
+  const stockActual = productoSeleccionado
+    ? Number(productoSeleccionado.stock ?? 0)
+    : null;
+  const cantNum = Number(cantidad);
+  const cantidadValida =
+    cantidad !== "" && Number.isInteger(cantNum) && cantNum > 0;
+
+  const stockProyectado = useMemo(() => {
+    if (stockActual === null || !cantidadValida || !tipoMovimiento) return null;
+    if (tipoMovimiento === "ENTRADA") return stockActual + cantNum;
+    if (tipoMovimiento === "SALIDA") return stockActual - cantNum;
+    return cantNum;
+  }, [stockActual, cantidadValida, tipoMovimiento, cantNum]);
+
+  const manejarTecla = (e, siguienteRef) => {
+    if (e.key === "Enter") {
       e.preventDefault();
-
-      setTimeout(() => {
-        campoActual.ref.current?.focus();
-      }, 0);
+      requestAnimationFrame(() => siguienteRef?.current?.focus());
     }
   };
-
-  /* =========================================================
-     MANEJADORES DE CLIC
-     
-     Todos usan exactamente la misma lógica.
-  ========================================================= */
-
-  const manejarIntentoCodigo = (e) => {
-    bloquearCambioDeCampo(e);
-  };
-
-  const manejarIntentoProducto = (e) => {
-    bloquearCambioDeCampo(e);
-  };
-
-  const manejarIntentoTipo = (e) => {
-    bloquearCambioDeCampo(e);
-  };
-
-  const manejarIntentoCantidad = (e) => {
-    bloquearCambioDeCampo(e);
-  };
-
-  const manejarIntentoMotivo = (e) => {
-    bloquearCambioDeCampo(e);
-  };
-
-  const manejarIntentoEmpleado = (e) => {
-    bloquearCambioDeCampo(e);
-  };
-
-  /* =========================================================
-     TECLADO
-     
-     Tab / Enter validan SOLO el campo actual.
-  ========================================================= */
-
-  const manejarTeclaCampo = (
-    e,
-    validarCampo,
-    ref,
-    mensaje
-  ) => {
-    if (
-      e.key !== "Tab" &&
-      e.key !== "Enter"
-    ) {
-      return;
-    }
-
-    if (!validarCampo()) {
-      e.preventDefault();
-
-      alert(mensaje);
-
-      setTimeout(() => {
-        ref.current?.focus();
-      }, 0);
-    }
-  };
-
-  const validarCodigo = (e) => {
-    manejarTeclaCampo(
-      e,
-      validarCodigoParaMover,
-      codigoRef,
-      !codigo
-        ? "Ingrese el código del movimiento."
-        : existeCodigo(
-            codigo.trim().toUpperCase(),
-            modo === "editar"
-              ? indiceSeleccionado
-              : null
-          )
-        ? `El código "${codigo}" ya existe.`
-        : "El código no puede superar los 15 caracteres."
-    );
-  };
-
-  const validarProducto = (e) => {
-    manejarTeclaCampo(
-      e,
-      validarProductoParaMover,
-      productoRef,
-      !producto
-        ? "Seleccione un producto."
-        : "El producto seleccionado no existe o está inactivo."
-    );
-  };
-
-  const validarTipo = (e) => {
-    manejarTeclaCampo(
-      e,
-      validarTipoParaMover,
-      tipoRef,
-      "Seleccione el tipo de movimiento."
-    );
-  };
-
-  const validarCantidad = (e) => {
-    manejarTeclaCampo(
-      e,
-      validarCantidadParaMover,
-      cantidadRef,
-      "La cantidad debe ser un número entero mayor a 0."
-    );
-  };
-
-  const validarMotivo = (e) => {
-    manejarTeclaCampo(
-      e,
-      validarMotivoParaMover,
-      motivoRef,
-      "Ingrese el motivo del movimiento."
-    );
-  };
-
-  const validarEmpleado = (e) => {
-    manejarTeclaCampo(
-      e,
-      validarEmpleadoParaMover,
-      empleadoRef,
-      !empleado
-        ? "Seleccione el empleado responsable."
-        : "El empleado seleccionado no existe."
-    );
-  };
-
-  /* =========================================================
-     VALIDACIÓN COMPLETA
-     
-     Se utiliza exclusivamente para Guardar.
-  ========================================================= */
 
   const validarFormulario = () => {
-    const erroresValidacion = {};
-
-    const codigoLimpio =
-      codigo.trim().toUpperCase();
-
-    const cantidadNumero =
-      Number(cantidad);
-
-    /* CÓDIGO */
+    const nuevosErrores = {};
+    const codigoLimpio = codigo.trim().toUpperCase();
 
     if (!codigoLimpio) {
-      erroresValidacion.codigo =
-        "El código del movimiento es obligatorio.";
+      nuevosErrores.codigo = "El código es obligatorio.";
     } else if (
-      codigoLimpio.length > 15
+      existeCodigo(codigoLimpio, modo === "editar" ? indiceSeleccionado : -1)
     ) {
-      erroresValidacion.codigo =
-        "El código no puede superar los 15 caracteres.";
-    } else if (
-      existeCodigo(
-        codigoLimpio,
-        modo === "editar"
-          ? indiceSeleccionado
-          : null
-      )
-    ) {
-      erroresValidacion.codigo =
-        `El código "${codigoLimpio}" ya existe.`;
+      nuevosErrores.codigo = `El código "${codigoLimpio}" ya existe.`;
     }
-
-    /* PRODUCTO */
-
-    if (!producto) {
-      erroresValidacion.producto =
-        "El producto es obligatorio.";
-    } else if (!productoEsValido()) {
-      erroresValidacion.producto =
-        "El producto seleccionado no existe o está inactivo.";
+    if (!productoSeleccionado) {
+      nuevosErrores.producto = "Seleccione un producto activo.";
     }
-
-    /* TIPO */
-
     if (!tipoMovimiento) {
-      erroresValidacion.tipoMovimiento =
-        "El tipo de movimiento es obligatorio.";
+      nuevosErrores.tipoMovimiento = "Seleccione un tipo.";
     }
-
-    /* CANTIDAD */
-
-    if (cantidad === "") {
-      erroresValidacion.cantidad =
-        "La cantidad es obligatoria.";
+    if (!cantidadValida) {
+      nuevosErrores.cantidad = "Ingrese un entero mayor a 0.";
     } else if (
-      !Number.isInteger(
-        cantidadNumero
-      ) ||
-      cantidadNumero <= 0
+      tipoMovimiento === "SALIDA" &&
+      stockActual !== null &&
+      cantNum > stockActual
     ) {
-      erroresValidacion.cantidad =
-        "La cantidad debe ser un número entero mayor a 0.";
+      nuevosErrores.cantidad = `Stock insuficiente (disp: ${stockActual}).`;
     }
-
-    /* MOTIVO */
-
     if (!motivo.trim()) {
-      erroresValidacion.motivo =
-        "El motivo del movimiento es obligatorio.";
+      nuevosErrores.motivo = "El motivo es obligatorio.";
     }
 
-    /* EMPLEADO */
-
-    if (!empleado) {
-      erroresValidacion.empleado =
-        "El empleado responsable es obligatorio.";
-    } else if (!empleadoEsValido()) {
-      erroresValidacion.empleado =
-        "El empleado seleccionado no existe.";
+    const respValido =
+      responsables.length === 0
+        ? Boolean(empleado.trim())
+        : responsables.some(
+            (r) => r.id.toUpperCase() === String(empleado).toUpperCase()
+          );
+    if (!empleado.trim() || !respValido) {
+      nuevosErrores.empleado = "Seleccione un responsable válido.";
     }
 
-    setErrores(
-      erroresValidacion
-    );
-
-    if (
-      Object.keys(
-        erroresValidacion
-      ).length > 0
-    ) {
-      if (
-        erroresValidacion.codigo
-      ) {
-        codigoRef.current?.focus();
-      } else if (
-        erroresValidacion.producto
-      ) {
-        productoRef.current?.focus();
-      } else if (
-        erroresValidacion.tipoMovimiento
-      ) {
-        tipoRef.current?.focus();
-      } else if (
-        erroresValidacion.cantidad
-      ) {
-        cantidadRef.current?.focus();
-      } else if (
-        erroresValidacion.motivo
-      ) {
-        motivoRef.current?.focus();
-      } else if (
-        erroresValidacion.empleado
-      ) {
-        empleadoRef.current?.focus();
+    setErrores(nuevosErrores);
+    const refs = [
+      ["codigo", codigoRef],
+      ["producto", productoRef],
+      ["tipoMovimiento", tipoRef],
+      ["cantidad", cantidadRef],
+      ["motivo", motivoRef],
+      ["empleado", empleadoRef],
+    ];
+    for (const [campo, ref] of refs) {
+      if (nuevosErrores[campo]) {
+        requestAnimationFrame(() => ref.current?.focus());
+        return false;
       }
-
-      return false;
     }
-
     return true;
   };
 
-  /* =========================================================
-     GUARDAR MOVIMIENTO
-  ========================================================= */
+  const guardarMovimiento = async (e) => {
+    if (e) e.preventDefault();
+    if (!validarFormulario()) return;
 
-  const guardarMovimiento = async () => {
-    if (!validarFormulario()) {
-      return;
-    }
-
-    const movimiento = {
-      codigo:
-        codigo.trim().toUpperCase(),
+    const payload = {
+      codigo: codigo.trim().toUpperCase(),
       producto,
       tipoMovimiento,
       cantidad: Number(cantidad),
       motivo: motivo.trim(),
-      empleado,
+      idUsuario: empleado.trim(),
+      empleado: empleado.trim(),
     };
 
+    const esEdicion = modo === "editar";
+    const url = esEdicion
+      ? `${API_URL}/api/movimientos-inventario/${encodeURIComponent(codigoOriginal)}`
+      : `${API_URL}/api/movimientos-inventario`;
+
     try {
-      /* =====================================================
-         NUEVO
-      ===================================================== */
-
-      if (modo === "nuevo") {
-        const respuesta = await fetch(
-          "http://localhost:5000/api/movimientos-inventario",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-            body: JSON.stringify(
-              movimiento
-            ),
-          }
+      setGuardando(true);
+      const respuesta = await fetch(url, {
+        method: esEdicion ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const datos = await respuesta.json().catch(() => ({}));
+      if (!respuesta.ok) {
+        mostrarMensaje(
+          datos.mensaje || datos.error || "No se pudo guardar.",
+          "error"
         );
-
-        const texto =
-          await respuesta.text();
-
-        let datos = {};
-
-        try {
-          datos =
-            JSON.parse(texto);
-        } catch {
-          datos = {};
-        }
-
-        if (!respuesta.ok) {
-          alert(
-            datos.mensaje ||
-              "Error al registrar el movimiento de inventario."
-          );
-          return;
-        }
-
-        const nuevoMovimiento = {
-          codigo:
-            datos.movimiento.codigo,
-
-          producto:
-            datos.movimiento.producto,
-
-          nombreProducto:
-            productos.find(
-              (item) =>
-                item.codigo ===
-                datos.movimiento
-                  .producto
-            )?.nombre ||
-            datos.movimiento
-              .producto,
-
-          tipoMovimiento:
-            datos.movimiento
-              .tipoMovimiento,
-
-          cantidad:
-            Number(
-              datos.movimiento
-                .cantidad
-            ),
-
-          motivo:
-            datos.movimiento
-              .motivo,
-
-          empleado:
-            datos.movimiento
-              .empleado,
-
-          nombreEmpleado:
-            empleados.find(
-              (item) =>
-                item.codigo ===
-                datos.movimiento
-                  .empleado
-            )?.nombre ||
-            datos.movimiento
-              .empleado,
-
-          fechaMovimiento:
-            datos.movimiento
-              .fechaMovimiento,
-        };
-
-        setMovimientos([
-          ...movimientos,
-          nuevoMovimiento,
-        ]);
-
-        alert(
-          "Movimiento de inventario registrado correctamente."
-        );
-
-        limpiarFormulario();
-        setModo("consulta");
+        return;
       }
 
-      /* =====================================================
-         EDITAR
-      ===================================================== */
+      const movApi = datos.movimiento || payload;
+      const normalizado = {
+        codigo: movApi.codigo || payload.codigo,
+        producto: movApi.producto || payload.producto,
+        tipoMovimiento: movApi.tipoMovimiento || payload.tipoMovimiento,
+        cantidad: Number(movApi.cantidad ?? payload.cantidad),
+        motivo: movApi.motivo || payload.motivo,
+        idUsuario: movApi.idUsuario ?? payload.idUsuario,
+        empleado: movApi.idUsuario ?? movApi.empleado ?? payload.empleado,
+        fechaMovimiento: movApi.fechaMovimiento || obtenerFechaHora(),
+      };
 
-      if (modo === "editar") {
-        const respuesta = await fetch(
-          `http://localhost:5000/api/movimientos-inventario/${codigoOriginal}`,
-          {
-            method: "PUT",
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-            body: JSON.stringify(
-              movimiento
-            ),
-          }
+      if (typeof setMovimientos === "function") {
+        setMovimientos((prev) =>
+          esEdicion && indiceSeleccionado >= 0
+            ? prev.map((item, idx) =>
+                idx === indiceSeleccionado ? normalizado : item
+              )
+            : [normalizado, ...prev]
         );
-
-        const texto =
-          await respuesta.text();
-
-        let datos = {};
-
-        try {
-          datos =
-            JSON.parse(texto);
-        } catch {
-          datos = {};
-        }
-
-        if (!respuesta.ok) {
-          alert(
-            datos.mensaje ||
-              "Error al actualizar el movimiento de inventario."
-          );
-          return;
-        }
-
-        const movimientoActualizado = {
-          codigo:
-            datos.movimiento.codigo,
-
-          producto:
-            datos.movimiento.producto,
-
-          nombreProducto:
-            productos.find(
-              (item) =>
-                item.codigo ===
-                datos.movimiento
-                  .producto
-            )?.nombre ||
-            datos.movimiento
-              .producto,
-
-          tipoMovimiento:
-            datos.movimiento
-              .tipoMovimiento,
-
-          cantidad:
-            Number(
-              datos.movimiento
-                .cantidad
-            ),
-
-          motivo:
-            datos.movimiento
-              .motivo,
-
-          empleado:
-            datos.movimiento
-              .empleado,
-
-          nombreEmpleado:
-            empleados.find(
-              (item) =>
-                item.codigo ===
-                datos.movimiento
-                  .empleado
-            )?.nombre ||
-            datos.movimiento
-              .empleado,
-
-          fechaMovimiento:
-            datos.movimiento
-              .fechaMovimiento,
-        };
-
-        const movimientosActualizados =
-          [...movimientos];
-
-        movimientosActualizados[
-          indiceSeleccionado
-        ] = movimientoActualizado;
-
-        setMovimientos(
-          movimientosActualizados
-        );
-
-        setCodigoOriginal(
-          movimientoActualizado.codigo
-        );
-
-        alert(
-          "Movimiento de inventario actualizado correctamente."
-        );
-
-        setErrores({});
-        setModo("consulta");
       }
+      if (typeof recargarProductos === "function") {
+        await recargarProductos();
+      }
+
+      mostrarMensaje(
+        esEdicion ? "Movimiento actualizado." : "Movimiento registrado.",
+        "exito"
+      );
+      limpiarFormulario();
+      setIndiceSeleccionado(-1);
+      setModo("consulta");
     } catch (error) {
       console.error(error);
-
-      alert(
-        "No se pudo conectar con el servidor."
-      );
+      mostrarMensaje("No se pudo conectar con el servidor.", "error");
+    } finally {
+      setGuardando(false);
     }
   };
-
-  /* =========================================================
-     NUEVO
-  ========================================================= */
 
   const nuevoMovimiento = () => {
     limpiarFormulario();
-
-    setFechaMovimiento(
-      obtenerFechaHora()
-    );
-
+    setIndiceSeleccionado(-1);
+    if (operadorActivo.id) setEmpleado(operadorActivo.id);
+    setFechaMovimiento(obtenerFechaHora());
     setModo("nuevo");
-
-    setTimeout(() => {
-      codigoRef.current?.focus();
-    }, 100);
+    requestAnimationFrame(() => codigoRef.current?.focus());
   };
 
-  /* =========================================================
-     EDITAR
-  ========================================================= */
+  const movimientoSeleccionado =
+    indiceSeleccionado >= 0 ? movimientos[indiceSeleccionado] : null;
+  const seleccionadoEsAuto = esMovimientoAutomatico(movimientoSeleccionado);
 
   const editarMovimiento = () => {
-    if (indiceSeleccionado === null) {
-      alert(
-        "Seleccione un movimiento para editar."
-      );
+    if (!movimientoSeleccionado) {
+      mostrarMensaje("Seleccione un movimiento para editar.", "error");
       return;
     }
-
-    setCodigoOriginal(
-      movimientos[indiceSeleccionado]
-        .codigo
+    if (seleccionadoEsAuto) {
+      mostrarMensaje("Los movimientos automáticos son de solo lectura.", "error");
+      return;
+    }
+    setCodigo(movimientoSeleccionado.codigo || "");
+    setCodigoOriginal(movimientoSeleccionado.codigo || "");
+    setProducto(movimientoSeleccionado.producto || "");
+    setTipoMovimiento(movimientoSeleccionado.tipoMovimiento || "");
+    setCantidad(String(movimientoSeleccionado.cantidad ?? ""));
+    setMotivo(movimientoSeleccionado.motivo || "");
+    setEmpleado(
+      movimientoSeleccionado.idUsuario ?? movimientoSeleccionado.empleado ?? ""
     );
-
+    setFechaMovimiento(movimientoSeleccionado.fechaMovimiento || "");
     setErrores({});
     setModo("editar");
-
-    setTimeout(() => {
-      codigoRef.current?.focus();
-    }, 100);
+    requestAnimationFrame(() => codigoRef.current?.focus());
   };
 
-  /* =========================================================
-     DESHACER
-  ========================================================= */
+  const cancelarFormulario = () => {
+    limpiarFormulario();
+    setModo("consulta");
+  };
 
-  const deshacer = () => {
-    if (
-      modo === "editar" &&
-      indiceSeleccionado !== null
-    ) {
-      cargarMovimiento(
-        indiceSeleccionado
-      );
+  const solicitarSalida = () => {
+    if (formularioActivo) {
+      setConfirmModal({ tipo: "salir" });
       return;
     }
+    if (onVolver) onVolver();
+  };
 
-    if (modo === "nuevo") {
-      limpiarFormulario();
-      setModo("consulta");
-      return;
-    }
+  const productoNombre = useCallback(
+    (codigoProducto) => {
+      const encontrado = productos.find((item) => item.codigo === codigoProducto);
+      return encontrado
+        ? `${encontrado.codigo} - ${encontrado.nombre}`
+        : codigoProducto;
+    },
+    [productos]
+  );
 
-    if (indiceSeleccionado !== null) {
-      cargarMovimiento(
-        indiceSeleccionado
+  const responsableNombre = useCallback(
+    (mov) => {
+      const codigoResp = mov?.idUsuario ?? mov?.empleado ?? "";
+      if (mov?.nombreUsuario) {
+        return codigoResp
+          ? `${codigoResp} - ${mov.nombreUsuario}`
+          : mov.nombreUsuario;
+      }
+      const encontrado = responsables.find(
+        (r) => r.id.toUpperCase() === String(codigoResp || "").toUpperCase()
       );
-    } else {
-      limpiarFormulario();
-      setModo("consulta");
-    }
-  };
+      return encontrado ? encontrado.etiqueta : codigoResp || "Sistema";
+    },
+    [responsables]
+  );
 
-  /* =========================================================
-     NAVEGACIÓN
-  ========================================================= */
+  const kpis = useMemo(
+    () =>
+      movimientos.reduce(
+        (acc, m) => {
+          acc.total += 1;
+          if (m.tipoMovimiento === "ENTRADA") acc.entradas += 1;
+          else if (m.tipoMovimiento === "SALIDA") acc.salidas += 1;
+          else if (m.tipoMovimiento === "AJUSTE") acc.ajustes += 1;
+          return acc;
+        },
+        { total: 0, entradas: 0, salidas: 0, ajustes: 0 }
+      ),
+    [movimientos]
+  );
 
-  const primero = () => {
-    if (movimientos.length === 0)
-      return;
-
-    cargarMovimiento(0);
-  };
-
-  const anterior = () => {
-    if (movimientos.length === 0)
-      return;
-
-    if (indiceSeleccionado === null) {
-      cargarMovimiento(0);
-      return;
-    }
-
-    const nuevoIndice =
-      Math.max(
-        0,
-        indiceSeleccionado - 1
-      );
-
-    cargarMovimiento(
-      nuevoIndice
-    );
-  };
-
-  const siguiente = () => {
-    if (movimientos.length === 0)
-      return;
-
-    if (indiceSeleccionado === null) {
-      cargarMovimiento(0);
-      return;
-    }
-
-    const nuevoIndice =
-      Math.min(
-        movimientos.length - 1,
-        indiceSeleccionado + 1
-      );
-
-    cargarMovimiento(
-      nuevoIndice
-    );
-  };
-
-  const ultimo = () => {
-    if (movimientos.length === 0)
-      return;
-
-    cargarMovimiento(
-      movimientos.length - 1
-    );
-  };
-
-  /* =========================================================
-     SELECCIONAR
-  ========================================================= */
-
-  const seleccionarMovimiento = (
-    indice
-  ) => {
-    cargarMovimiento(indice);
-  };
-
-  /* =========================================================
-     IMPRIMIR
-  ========================================================= */
-
-  const imprimir = () => {
-    window.print();
-  };
-
-  const puedeEditar =
-    indiceSeleccionado !== null;
-
-  /* =========================================================
-     NOMBRES
-  ========================================================= */
-
-  const productoNombre = (
-    codigoProducto
-  ) => {
-    const productoEncontrado =
-      productos.find(
-        (item) =>
-          item.codigo ===
-          codigoProducto
-      );
-
-    return productoEncontrado
-      ? `${productoEncontrado.codigo} - ${productoEncontrado.nombre}`
-      : codigoProducto;
-  };
-
-  const empleadoNombre = (
-    codigoEmpleado
-  ) => {
-    const empleadoEncontrado =
-      empleados.find(
-        (item) =>
-          item.codigo ===
-          codigoEmpleado
-      );
-
-    if (!empleadoEncontrado) {
-      return codigoEmpleado;
-    }
-
-    return `${empleadoEncontrado.codigo} - ${
-      empleadoEncontrado.nombre
-    } ${
-      empleadoEncontrado.apellido ||
-      ""
-    }`.trim();
-  };
-
-  /* =========================================================
-     FECHA AUTOMÁTICA
-  ========================================================= */
-
-  useEffect(() => {
-    if (modo === "nuevo") {
-      setFechaMovimiento(
-        obtenerFechaHora()
-      );
-    }
-  }, [modo]);
-
-  /* =========================================================
-     RENDER
-  ========================================================= */
+  const movimientosFiltrados = useMemo(() => {
+    const q = busquedaTexto.trim().toLowerCase();
+    return movimientos
+      .map((item, indiceOriginal) => ({ item, indiceOriginal }))
+      .filter(({ item }) => {
+        const coincideTexto =
+          !q ||
+          String(item.codigo || "").toLowerCase().includes(q) ||
+          String(item.motivo || "").toLowerCase().includes(q) ||
+          productoNombre(item.producto).toLowerCase().includes(q) ||
+          String(item.idUsuario ?? item.empleado ?? "")
+            .toLowerCase()
+            .includes(q);
+        const coincideTipo =
+          filtroTipo === "TODOS" || item.tipoMovimiento === filtroTipo;
+        const coincideProd =
+          filtroProducto === "TODOS" || item.producto === filtroProducto;
+        return coincideTexto && coincideTipo && coincideProd;
+      });
+  }, [movimientos, busquedaTexto, filtroTipo, filtroProducto, productoNombre]);
 
   return (
     <div className="movimiento-inventario-container">
-
-      {/* =====================================================
-          ENCABEZADO
-      ===================================================== */}
-
-      <div className="form-header">
-
-        <div>
-          <strong>
-            Datos de la Empresa
-          </strong>
-
-          <p>
-            Librería Ciclo
-          </p>
-        </div>
-
-        <div>
-          <strong>
-            Módulo
-          </strong>
-
-          <p>
-            Inventario
-          </p>
-        </div>
-
-        <div>
-          <strong>
-            Fecha
-          </strong>
-
-          <p>
-            {new Date().toLocaleDateString(
-              "es-PY"
-            )}
-          </p>
-        </div>
-
-        <div>
-          <strong>
-            Hora
-          </strong>
-
-          <p>
-            {new Date().toLocaleTimeString(
-              "es-PY",
-              {
-                hour: "2-digit",
-                minute: "2-digit",
-              }
-            )}
-          </p>
-        </div>
-
-      </div>
-
-      {/* =====================================================
-          FORMULARIO
-      ===================================================== */}
-
       <div className="movimiento-formulario">
-
-        <h2>
-          Registro de Movimientos de Inventario
-        </h2>
-
-        {/* CÓDIGO */}
-
-        <div className="campo">
-
-          <label>
-            Código del Movimiento
-          </label>
-
-          <input
-            ref={codigoRef}
-            id="codigo"
-            type="text"
-            inputMode="text"
-            value={codigo}
-            maxLength={15}
-            disabled={!formularioActivo}
-            onChange={(e) => {
-              setCodigo(
-                e.target.value
-                  .toUpperCase()
-                  .replace(
-                    /[^A-Z0-9]/g,
-                    ""
-                  )
-                  .slice(0, 15)
-              );
-
-              setErrores((prev) => ({
-                ...prev,
-                codigo: "",
-              }));
-            }}
-            onKeyDown={validarCodigo}
-            onBlur={
-              validarCodigoAlSalir
-            }
-            onMouseDown={
-              manejarIntentoCodigo
-            }
-            placeholder="Ej: MOV000000000001"
-            className={
-              errores.codigo
-                ? "campo-error"
-                : ""
-            }
-          />
-
-          {formularioActivo &&
-            !codigo && (
-              <small className="mensaje">
-                El código es obligatorio.
-              </small>
-            )}
-
-          {formularioActivo &&
-            codigo &&
-            !errores.codigo && (
-              <small className="mensaje">
-                ✓ Código disponible.
-              </small>
-            )}
-
-          {errores.codigo && (
-            <small className="error">
-              ⚠ {errores.codigo}
-            </small>
-          )}
-
-          <div className="contador">
-            {codigo.length}/15
+        <div className="mov-header-bar">
+          <div>
+            <h2>Movimientos de Inventario</h2>
+            <p className="mov-subtitle">
+              {operadorActivo.nombre} · {fechaHoy}
+            </p>
           </div>
 
-        </div>
-
-        {/* PRODUCTO */}
-
-        <div className="campo">
-
-          <label>
-            Producto
-          </label>
-
-          <select
-            ref={productoRef}
-            id="producto"
-            value={producto}
-            disabled={!formularioActivo}
-            onChange={(e) => {
-              setProducto(
-                e.target.value
-              );
-
-              setErrores((prev) => ({
-                ...prev,
-                producto: "",
-              }));
-            }}
-            onKeyDown={
-              validarProducto
-            }
-            onBlur={
-              validarProductoAlSalir
-            }
-            onMouseDown={
-              manejarIntentoProducto
-            }
-            className={
-              errores.producto
-                ? "campo-error"
-                : ""
-            }
-          >
-
-            <option value="">
-              Seleccione un producto
-            </option>
-
-            {productos
-              .filter(
-                (item) =>
-                  item.estado !== "No"
-              )
-              .map((item) => (
-                <option
-                  key={item.codigo}
-                  value={item.codigo}
+          <div className="vc-header-actions">
+            {formularioActivo ? (
+              <>
+                <button
+                  type="button"
+                  className="vc-btn-secondary"
+                  onClick={cancelarFormulario}
+                  disabled={guardando}
                 >
-                  {item.codigo} -{" "}
-                  {item.nombre}
-                </option>
-              ))}
-
-          </select>
-
-          {errores.producto && (
-            <small className="error">
-              ⚠ {errores.producto}
-            </small>
-          )}
-
-        </div>
-
-        {/* TIPO */}
-
-        <div className="campo">
-
-          <label>
-            Tipo de Movimiento
-          </label>
-
-          <select
-            ref={tipoRef}
-            id="tipoMovimiento"
-            value={tipoMovimiento}
-            disabled={!formularioActivo}
-            onChange={(e) => {
-              setTipoMovimiento(
-                e.target.value
-              );
-
-              setErrores((prev) => ({
-                ...prev,
-                tipoMovimiento: "",
-              }));
-            }}
-            onKeyDown={validarTipo}
-            onBlur={validarTipoAlSalir}
-            onMouseDown={
-              manejarIntentoTipo
-            }
-            className={
-              errores.tipoMovimiento
-                ? "campo-error"
-                : ""
-            }
-          >
-
-            <option value="">
-              Seleccione un tipo
-            </option>
-
-            <option value="ENTRADA">
-              ENTRADA
-            </option>
-
-            <option value="SALIDA">
-              SALIDA
-            </option>
-
-            <option value="AJUSTE">
-              AJUSTE
-            </option>
-
-          </select>
-
-          {errores.tipoMovimiento && (
-            <small className="error">
-              ⚠ {errores.tipoMovimiento}
-            </small>
-          )}
-
-        </div>
-
-        {/* CANTIDAD */}
-
-        <div className="campo">
-
-          <label>
-            Cantidad
-          </label>
-
-          <input
-            ref={cantidadRef}
-            id="cantidad"
-            type="number"
-            min="1"
-            step="1"
-            value={cantidad}
-            disabled={!formularioActivo}
-            onChange={(e) => {
-              setCantidad(
-                e.target.value
-              );
-
-              setErrores((prev) => ({
-                ...prev,
-                cantidad: "",
-              }));
-            }}
-            onKeyDown={
-              validarCantidad
-            }
-            onBlur={
-              validarCantidadAlSalir
-            }
-            onMouseDown={
-              manejarIntentoCantidad
-            }
-            className={
-              errores.cantidad
-                ? "campo-error"
-                : ""
-            }
-          />
-
-          {errores.cantidad && (
-            <small className="error">
-              ⚠ {errores.cantidad}
-            </small>
-          )}
-
-        </div>
-
-        {/* MOTIVO */}
-
-        <div className="campo">
-
-          <label>
-            Motivo
-          </label>
-
-          <input
-            ref={motivoRef}
-            id="motivo"
-            type="text"
-            value={motivo}
-            maxLength={255}
-            disabled={!formularioActivo}
-            onChange={(e) => {
-              setMotivo(
-                e.target.value
-              );
-
-              setErrores((prev) => ({
-                ...prev,
-                motivo: "",
-              }));
-            }}
-            onKeyDown={validarMotivo}
-            onBlur={
-              validarMotivoAlSalir
-            }
-            onMouseDown={
-              manejarIntentoMotivo
-            }
-            placeholder="Motivo del movimiento"
-            className={
-              errores.motivo
-                ? "campo-error"
-                : ""
-            }
-          />
-
-          {errores.motivo && (
-            <small className="error">
-              ⚠ {errores.motivo}
-            </small>
-          )}
-
-          <div className="contador">
-            {motivo.length}/255
-          </div>
-
-        </div>
-
-        {/* EMPLEADO */}
-
-        <div className="campo">
-
-          <label>
-            Empleado Responsable
-          </label>
-
-          <select
-            ref={empleadoRef}
-            id="empleado"
-            value={empleado}
-            disabled={!formularioActivo}
-            onChange={(e) => {
-              setEmpleado(
-                e.target.value
-              );
-
-              setErrores((prev) => ({
-                ...prev,
-                empleado: "",
-              }));
-            }}
-            onKeyDown={
-              validarEmpleado
-            }
-            onBlur={
-              validarEmpleadoAlSalir
-            }
-            onMouseDown={
-              manejarIntentoEmpleado
-            }
-            className={
-              errores.empleado
-                ? "campo-error"
-                : ""
-            }
-          >
-
-            <option value="">
-              Seleccione un empleado
-            </option>
-
-            {empleados.map((item) => (
-              <option
-                key={item.codigo}
-                value={item.codigo}
-              >
-                {item.codigo} -{" "}
-                {item.nombre}{" "}
-                {item.apellido || ""}
-              </option>
-            ))}
-
-          </select>
-
-          {errores.empleado && (
-            <small className="error">
-              ⚠ {errores.empleado}
-            </small>
-          )}
-
-        </div>
-
-        {/* FECHA */}
-
-        <div className="campo">
-
-          <label>
-            Fecha de Movimiento
-          </label>
-
-          <input
-            type="text"
-            value={fechaMovimiento}
-            disabled
-            placeholder="Fecha y hora automática"
-          />
-
-        </div>
-
-      </div>
-
-      {/* =====================================================
-          NAVEGACIÓN
-      ===================================================== */}
-
-      <div className="botones-navegacion">
-
-        <button
-          onClick={primero}
-          disabled={
-            movimientos.length === 0 ||
-            indiceSeleccionado === 0
-          }
-        >
-          Primero
-        </button>
-
-        <button
-          onClick={anterior}
-          disabled={
-            movimientos.length === 0 ||
-            indiceSeleccionado === null ||
-            indiceSeleccionado === 0
-          }
-        >
-          Anterior
-        </button>
-
-        <button
-          onClick={siguiente}
-          disabled={
-            movimientos.length === 0 ||
-            indiceSeleccionado === null ||
-            indiceSeleccionado >=
-              movimientos.length - 1
-          }
-        >
-          Siguiente
-        </button>
-
-        <button
-          onClick={ultimo}
-          disabled={
-            movimientos.length === 0 ||
-            indiceSeleccionado ===
-              movimientos.length - 1
-          }
-        >
-          Último
-        </button>
-
-      </div>
-
-      {/* =====================================================
-          OPERACIONES
-      ===================================================== */}
-
-      <div className="botones-operacion">
-
-        <button
-          onClick={nuevoMovimiento}
-        >
-          Nuevo
-        </button>
-
-        <button
-          onClick={guardarMovimiento}
-          disabled={!formularioActivo}
-        >
-          Guardar
-        </button>
-
-        <button
-          onClick={editarMovimiento}
-          disabled={
-            !puedeEditar ||
-            formularioActivo
-          }
-        >
-          Editar
-        </button>
-
-        <button
-          onClick={deshacer}
-          disabled={
-            !formularioActivo
-          }
-        >
-          Deshacer
-        </button>
-
-        <button onClick={imprimir}>
-          Imprimir
-        </button>
-
-        <button
-          className="btn-salir"
-          onClick={onVolver}
-        >
-          Salir
-        </button>
-
-      </div>
-
-      {/* =====================================================
-          LISTADO
-      ===================================================== */}
-
-      <div className="movimiento-listado">
-
-        <h2>
-          Movimientos Registrados
-        </h2>
-
-        <p>
-          Seleccione un movimiento para
-          consultar o editar su
-          información.
-        </p>
-
-        {movimientos.length === 0 ? (
-          <p className="sin-registros">
-            No hay movimientos de
-            inventario registrados.
-          </p>
-        ) : (
-          <table>
-
-            <thead>
-
-              <tr>
-                <th>#</th>
-                <th>Código</th>
-                <th>Producto</th>
-                <th>Tipo</th>
-                <th>Cantidad</th>
-                <th>Motivo</th>
-                <th>Empleado</th>
-                <th>Fecha</th>
-              </tr>
-
-            </thead>
-
-            <tbody>
-
-              {movimientos.map(
-                (item, index) => (
-                  <tr
-                    key={item.codigo}
-                    className={
-                      indiceSeleccionado ===
-                      index
-                        ? "fila-seleccionada"
-                        : ""
-                    }
-                    onClick={() =>
-                      seleccionarMovimiento(
-                        index
-                      )
-                    }
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="vc-btn-guardar"
+                  onClick={guardarMovimiento}
+                  disabled={guardando}
+                >
+                  {guardando ? "Guardando..." : "Guardar"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="vc-btn-guardar"
+                  onClick={nuevoMovimiento}
+                >
+                  <span className="material-symbols-outlined">add_circle</span>
+                  <span>Nuevo</span>
+                </button>
+                {movimientoSeleccionado && !seleccionadoEsAuto && (
+                  <button
+                    type="button"
+                    className="vc-btn-secondary"
+                    onClick={editarMovimiento}
                   >
+                    <span className="material-symbols-outlined">edit</span>
+                    <span>Editar</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="vc-btn-secondary"
+                  onClick={() => window.print()}
+                >
+                  <span className="material-symbols-outlined">print</span>
+                  <span>Imprimir</span>
+                </button>
+              </>
+            )}
 
-                    <td>
-                      {index + 1}
-                    </td>
+            <button
+              type="button"
+              className="vc-btn-danger"
+              onClick={solicitarSalida}
+              disabled={guardando}
+            >
+              <span className="material-symbols-outlined">logout</span>
+              <span>Salir</span>
+            </button>
+          </div>
+        </div>
 
-                    <td>
-                      {item.codigo}
-                    </td>
-
-                    <td>
-                      {productoNombre(
-                        item.producto
-                      )}
-                    </td>
-
-                    <td>
-
-                      <span
-                        className={`tipo-${String(
-                          item.tipoMovimiento
-                        ).toLowerCase()}`}
-                      >
-                        {
-                          item.tipoMovimiento
-                        }
-                      </span>
-
-                    </td>
-
-                    <td>
-                      {item.cantidad}
-                    </td>
-
-                    <td>
-                      {item.motivo}
-                    </td>
-
-                    <td>
-                      {empleadoNombre(
-                        item.empleado
-                      )}
-                    </td>
-
-                    <td>
-                      {
-                        item.fechaMovimiento
-                      }
-                    </td>
-
-                  </tr>
-                )
-              )}
-
-            </tbody>
-
-          </table>
+        {mensajeSistema.texto && (
+          <div className={`alerta-sistema ${mensajeSistema.tipo}`}>
+            <span className="material-symbols-outlined">
+              {mensajeSistema.tipo === "exito" ? "check_circle" : "error"}
+            </span>
+            <span>{mensajeSistema.texto}</span>
+          </div>
         )}
 
+        {formularioActivo && (
+          <form onSubmit={guardarMovimiento} className="campos-grid">
+            <div className="campo">
+              <label htmlFor="codigo-mov">Código *</label>
+              <input
+                ref={codigoRef}
+                id="codigo-mov"
+                type="text"
+                value={codigo}
+                maxLength={15}
+                placeholder="Ej: MOV0000001"
+                onKeyDown={(e) => manejarTecla(e, productoRef)}
+                onChange={(e) => {
+                  setCodigo(
+                    e.target.value
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, "")
+                      .slice(0, 15)
+                  );
+                  setErrores((prev) => ({ ...prev, codigo: "" }));
+                }}
+                className={errores.codigo ? "campo-error" : ""}
+              />
+              {errores.codigo && (
+                <small className="error">{errores.codigo}</small>
+              )}
+            </div>
+
+            <div className="campo">
+              <label htmlFor="producto-mov">Producto *</label>
+              <select
+                ref={productoRef}
+                id="producto-mov"
+                value={producto}
+                onKeyDown={(e) => manejarTecla(e, tipoRef)}
+                onChange={(e) => {
+                  setProducto(e.target.value);
+                  setErrores((prev) => ({ ...prev, producto: "" }));
+                }}
+                className={errores.producto ? "campo-error" : ""}
+              >
+                <option value="">Seleccione un producto</option>
+                {productos
+                  .filter((item) => item.estado !== "No")
+                  .map((item) => (
+                    <option key={item.codigo} value={item.codigo}>
+                      {item.codigo} - {item.nombre} (Stock:{" "}
+                      {Number(item.stock || 0)})
+                    </option>
+                  ))}
+              </select>
+              {errores.producto && (
+                <small className="error">{errores.producto}</small>
+              )}
+            </div>
+
+            <div className="campo">
+              <label htmlFor="tipo-mov">Tipo *</label>
+              <select
+                ref={tipoRef}
+                id="tipo-mov"
+                value={tipoMovimiento}
+                onKeyDown={(e) => manejarTecla(e, cantidadRef)}
+                onChange={(e) => {
+                  setTipoMovimiento(e.target.value);
+                  setErrores((prev) => ({ ...prev, tipoMovimiento: "" }));
+                }}
+                className={errores.tipoMovimiento ? "campo-error" : ""}
+              >
+                <option value="">Seleccione un tipo</option>
+                <option value="ENTRADA">ENTRADA</option>
+                <option value="SALIDA">SALIDA</option>
+                <option value="AJUSTE">AJUSTE</option>
+              </select>
+              {errores.tipoMovimiento && (
+                <small className="error">{errores.tipoMovimiento}</small>
+              )}
+            </div>
+
+            <div className="campo">
+              <label htmlFor="cantidad-mov">Cantidad *</label>
+              <input
+                ref={cantidadRef}
+                id="cantidad-mov"
+                type="number"
+                min="1"
+                step="1"
+                value={cantidad}
+                onKeyDown={(e) => manejarTecla(e, motivoRef)}
+                onChange={(e) => {
+                  setCantidad(e.target.value);
+                  setErrores((prev) => ({ ...prev, cantidad: "" }));
+                }}
+                className={errores.cantidad ? "campo-error" : ""}
+              />
+              {errores.cantidad && (
+                <small className="error">{errores.cantidad}</small>
+              )}
+              {stockActual !== null && (
+                <small className="mensaje">
+                  Stock: <strong>{stockActual}</strong>
+                  {stockProyectado !== null && (
+                    <>
+                      {" "}
+                      →{" "}
+                      <strong
+                        className={
+                          stockProyectado < 0 ? "error" : "mov-stock-ok"
+                        }
+                      >
+                        {stockProyectado}
+                      </strong>
+                    </>
+                  )}
+                </small>
+              )}
+            </div>
+
+            <div className="campo">
+              <label htmlFor="motivo-mov">Motivo *</label>
+              <input
+                ref={motivoRef}
+                id="motivo-mov"
+                type="text"
+                value={motivo}
+                maxLength={255}
+                placeholder="Motivo del movimiento"
+                onKeyDown={(e) => manejarTecla(e, empleadoRef)}
+                onChange={(e) => {
+                  setMotivo(e.target.value);
+                  setErrores((prev) => ({ ...prev, motivo: "" }));
+                }}
+                className={errores.motivo ? "campo-error" : ""}
+              />
+              {errores.motivo && (
+                <small className="error">{errores.motivo}</small>
+              )}
+            </div>
+
+            <div className="campo">
+              <label htmlFor="empleado-mov">Responsable *</label>
+              <select
+                ref={empleadoRef}
+                id="empleado-mov"
+                value={empleado}
+                onChange={(e) => {
+                  setEmpleado(e.target.value);
+                  setErrores((prev) => ({ ...prev, empleado: "" }));
+                }}
+                className={errores.empleado ? "campo-error" : ""}
+              >
+                <option value="">Seleccione un responsable</option>
+                {responsables.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.etiqueta}
+                  </option>
+                ))}
+              </select>
+              {errores.empleado && (
+                <small className="error">{errores.empleado}</small>
+              )}
+            </div>
+
+            <div className="campo">
+              <label>Fecha</label>
+              <input type="text" value={fechaMovimiento} disabled />
+            </div>
+          </form>
+        )}
       </div>
 
+      <div className="movimiento-listado">
+        <div className="mov-kpis">
+          <button
+            type="button"
+            className={`mov-kpi ${filtroTipo === "TODOS" ? "activa" : ""}`}
+            onClick={() => setFiltroTipo("TODOS")}
+          >
+            <span>Total</span>
+            <strong>{kpis.total}</strong>
+          </button>
+          <button
+            type="button"
+            className={`mov-kpi entrada ${
+              filtroTipo === "ENTRADA" ? "activa" : ""
+            }`}
+            onClick={() => setFiltroTipo("ENTRADA")}
+          >
+            <span>Entradas</span>
+            <strong>{kpis.entradas}</strong>
+          </button>
+          <button
+            type="button"
+            className={`mov-kpi salida ${
+              filtroTipo === "SALIDA" ? "activa" : ""
+            }`}
+            onClick={() => setFiltroTipo("SALIDA")}
+          >
+            <span>Salidas</span>
+            <strong>{kpis.salidas}</strong>
+          </button>
+          <button
+            type="button"
+            className={`mov-kpi ajuste ${
+              filtroTipo === "AJUSTE" ? "activa" : ""
+            }`}
+            onClick={() => setFiltroTipo("AJUSTE")}
+          >
+            <span>Ajustes</span>
+            <strong>{kpis.ajustes}</strong>
+          </button>
+        </div>
+
+        <div className="filtros-tabla">
+          <input
+            type="text"
+            value={busquedaTexto}
+            placeholder="Buscar por código, motivo o producto..."
+            onChange={(e) => setBusquedaTexto(e.target.value)}
+          />
+          <select
+            value={filtroProducto}
+            onChange={(e) => setFiltroProducto(e.target.value)}
+          >
+            <option value="TODOS">Todos los productos</option>
+            {productos.map((p) => (
+              <option key={p.codigo} value={p.codigo}>
+                {p.codigo} - {p.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {movimientosFiltrados.length === 0 ? (
+          <p className="sin-registros">
+            No hay movimientos que coincidan con los filtros.
+          </p>
+        ) : (
+          <div className="tabla-contenedor">
+            <table>
+              <thead>
+                <tr>
+                  <th className="col-codigo">Código</th>
+                  <th className="col-origen">Origen</th>
+                  <th>Producto</th>
+                  <th className="col-tipo">Tipo</th>
+                  <th className="col-cant">Cantidad</th>
+                  <th>Motivo</th>
+                  <th>Responsable</th>
+                  <th className="col-fecha">Fecha</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movimientosFiltrados.map(({ item, indiceOriginal }) => {
+                  const esAuto = esMovimientoAutomatico(item);
+                  return (
+                    <tr
+                      key={`${item.codigo}-${indiceOriginal}`}
+                      className={
+                        indiceSeleccionado === indiceOriginal
+                          ? "fila-seleccionada"
+                          : ""
+                      }
+                      onClick={() => seleccionarFila(indiceOriginal)}
+                    >
+                      <td className="col-codigo">{item.codigo}</td>
+                      <td className="col-origen">
+                        <span
+                          className={`origen-badge ${
+                            esAuto ? "origen-auto" : "origen-manual"
+                          }`}
+                        >
+                          {esAuto ? "AUTO" : "MANUAL"}
+                        </span>
+                      </td>
+                      <td>{productoNombre(item.producto)}</td>
+                      <td className="col-tipo">
+                        <span
+                          className={`tipo-${String(
+                            item.tipoMovimiento || ""
+                          ).toLowerCase()}`}
+                        >
+                          {item.tipoMovimiento}
+                        </span>
+                      </td>
+                      <td className="col-cant">{item.cantidad}</td>
+                      <td className="col-motivo" title={item.motivo}>
+                        {item.motivo}
+                      </td>
+                      <td>{responsableNombre(item)}</td>
+                      <td className="col-fecha">{item.fechaMovimiento}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {confirmModal && (
+        <div
+          className="mov-modal-backdrop"
+          onClick={() => setConfirmModal(null)}
+        >
+          <div className="mov-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="mov-modal-header">
+              <div>
+                <h3>Salir sin guardar</h3>
+                <p>Tenés cambios sin guardar. ¿Querés salir y descartarlos?</p>
+              </div>
+              <button
+                type="button"
+                className="mov-modal-close"
+                onClick={() => setConfirmModal(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="mov-modal-footer">
+              <button
+                type="button"
+                className="mov-btn-secondary"
+                onClick={() => setConfirmModal(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="mov-btn-danger"
+                onClick={() => {
+                  setConfirmModal(null);
+                  if (onVolver) onVolver();
+                }}
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
