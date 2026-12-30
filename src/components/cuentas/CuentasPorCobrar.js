@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { imprimirReporte } from "../../utils/imprimirReporte";
 import "./CuentasPorCobrar.css";
 
@@ -16,6 +16,12 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState({ texto: "", tipo: "" });
 
+  // Modal de confirmación unificado
+  // tipos: "abono" | "csv" | "imprimirCartera" | "imprimirEstado"
+  const [confirmModal, setConfirmModal] = useState(null);
+
+  const mensajeTimerRef = useRef(null);
+
   const formatoGs = (v) =>
     Number(v || 0).toLocaleString("es-PY", {
       minimumFractionDigits: 0,
@@ -24,9 +30,16 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
 
   const mostrarMensaje = useCallback((texto, tipo = "exito") => {
     setMensaje({ texto, tipo });
-    setTimeout(() => {
+    if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    mensajeTimerRef.current = setTimeout(() => {
       setMensaje({ texto: "", tipo: "" });
     }, 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+    };
   }, []);
 
   const cargarCuentas = useCallback(async () => {
@@ -50,6 +63,19 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
   useEffect(() => {
     cargarCuentas();
   }, [cargarCuentas]);
+
+  // ESC para cerrar confirmModal o modal de abono
+  useEffect(() => {
+    if (!confirmModal && !cuentaActiva) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !guardando) {
+        if (confirmModal) setConfirmModal(null);
+        else setCuentaActiva(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmModal, cuentaActiva, guardando]);
 
   const resumen = useMemo(() => {
     let totalVenta = 0;
@@ -106,51 +132,73 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
     setMensaje({ texto: "", tipo: "" });
   };
 
-  const registrarAbono = async (e) => {
+  const prepararAbono = (e) => {
     e.preventDefault();
     if (!cuentaActiva) return;
 
     const saldoActual = Math.max(0, Number(cuentaActiva.saldoPendiente || 0));
-    const montoNum = Number(montoAbono);
+    const normalizado = String(montoAbono ?? "").replace(",", ".").trim();
+    const montoNum = Number(normalizado);
 
+    if (saldoActual <= 0) {
+      mostrarMensaje("Esta cuenta ya no tiene saldo pendiente.", "error");
+      return;
+    }
     if (!Number.isFinite(montoNum) || montoNum <= 0) {
-      setMensaje({ texto: "Ingrese un monto mayor a 0.", tipo: "error" });
+      mostrarMensaje("Ingrese un monto mayor a 0.", "error");
       return;
     }
     if (montoNum > saldoActual) {
-      setMensaje({
-        texto: "El abono no puede superar el saldo pendiente.",
-        tipo: "error",
-      });
+      mostrarMensaje(
+        `El abono (${formatoGs(montoNum)} Gs.) no puede superar el saldo pendiente (${formatoGs(saldoActual)} Gs.).`,
+        "error"
+      );
       return;
     }
 
+    const obsLimpia = observacion.trim().slice(0, 200) || null;
+    const saldoRestante = Math.max(0, Number((saldoActual - montoNum).toFixed(2)));
+
+    setConfirmModal({
+      tipo: "abono",
+      payload: {
+        idVenta: cuentaActiva.idVenta,
+        monto: montoNum,
+        formaPago,
+        observacion: obsLimpia,
+      },
+      resumen: {
+        cliente: cuentaActiva.nombreCliente,
+        idVenta: cuentaActiva.idVenta,
+        monto: montoNum,
+        formaPago,
+        saldoRestante,
+      },
+    });
+  };
+
+  const ejecutarAbono = async ({ idVenta, monto, formaPago: fp, observacion: obs }) => {
     try {
       setGuardando(true);
       const res = await fetch(
-        `${API_URL}/api/cuentas-cobrar/${encodeURIComponent(
-          cuentaActiva.idVenta
-        )}/pagos`,
+        `${API_URL}/api/cuentas-cobrar/${encodeURIComponent(idVenta)}/pagos`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            monto: montoNum,
-            formaPago,
+            monto,
+            formaPago: fp,
             idUsuario: usuarioActual?.idUsuario ?? usuarioActual?.codigo ?? null,
             nombreUsuario:
               usuarioActual?.nombre || usuarioActual?.usuario || "Cajero",
-            observacion: observacion.trim() || null,
+            observacion: obs,
           }),
         }
       );
 
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setMensaje({
-          texto: datos.mensaje || "Error al registrar abono.",
-          tipo: "error",
-        });
+        mostrarMensaje(datos.mensaje || "Error al registrar abono.", "error");
         return;
       }
 
@@ -160,16 +208,13 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
       if (typeof recargarVentas === "function") await recargarVentas();
     } catch (err) {
       console.error(err);
-      setMensaje({
-        texto: "Error de conexión con el servidor.",
-        tipo: "error",
-      });
+      mostrarMensaje("Error de conexión con el servidor.", "error");
     } finally {
       setGuardando(false);
     }
   };
 
-  const exportarCSV = () => {
+  const ejecutarExportarCSV = () => {
     if (cuentasFiltradas.length === 0) {
       mostrarMensaje("No hay cuentas para exportar.", "error");
       return;
@@ -209,9 +254,10 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
     a.download = `cuentas_cobrar_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    mostrarMensaje("CSV exportado correctamente.", "exito");
   };
 
-  const imprimirCartera = () => {
+  const ejecutarImprimirCartera = () => {
     const totalLista = cuentasFiltradas.reduce(
       (acc, c) => acc + Number(c.totalVenta || 0),
       0
@@ -227,7 +273,7 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
 
     const filasHtml =
       cuentasFiltradas.length === 0
-        ? `<tr><td colspan="8" style="text-align:center;padding:12px;">No hay cuentas para el filtro seleccionado.</td></tr>`
+        ? `<tr><td colspan="9" style="text-align:center;padding:12px;">No hay cuentas para el filtro seleccionado.</td></tr>`
         : cuentasFiltradas
             .map((c, i) => {
               const saldo = Math.max(0, Number(c.saldoPendiente || 0));
@@ -291,7 +337,7 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
     });
   };
 
-  const imprimirEstadoCuenta = (cuenta) => {
+  const ejecutarImprimirEstadoCuenta = (cuenta) => {
     if (!cuenta) return;
     const saldo = Math.max(0, Number(cuenta.saldoPendiente || 0));
     const pagos = Array.isArray(cuenta.pagos) ? cuenta.pagos : [];
@@ -377,6 +423,14 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
     });
   };
 
+  const solicitarExportarCSV = () => {
+    if (cuentasFiltradas.length === 0) {
+      mostrarMensaje("No hay cuentas para exportar.", "error");
+      return;
+    }
+    setConfirmModal({ tipo: "csv", cantidad: cuentasFiltradas.length });
+  };
+
   return (
     <div className="cxc-container">
       {/* ENCABEZADO */}
@@ -385,7 +439,9 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
           <h2>Cuentas por Cobrar</h2>
           <p>
             Control de créditos, abonos parciales y estados de cuenta · Operador:{" "}
-            <strong>{usuarioActual?.nombre || usuarioActual?.usuario || "Cajero"}</strong>
+            <strong>
+              {usuarioActual?.nombre || usuarioActual?.usuario || "Cajero"}
+            </strong>
           </p>
         </div>
 
@@ -394,7 +450,7 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
             type="button"
             className="cxc-btn-secundario"
             onClick={cargarCuentas}
-            disabled={cargando}
+            disabled={cargando || guardando}
           >
             <span className="material-symbols-outlined">refresh</span>
             <span>{cargando ? "Actualizando..." : "Actualizar"}</span>
@@ -403,7 +459,8 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
           <button
             type="button"
             className="cxc-btn-secundario"
-            onClick={exportarCSV}
+            onClick={solicitarExportarCSV}
+            disabled={guardando}
           >
             <span className="material-symbols-outlined">download</span>
             <span>CSV</span>
@@ -412,7 +469,13 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
           <button
             type="button"
             className="cxc-btn-imprimir"
-            onClick={imprimirCartera}
+            onClick={() =>
+              setConfirmModal({
+                tipo: "imprimirCartera",
+                cantidad: cuentasFiltradas.length,
+              })
+            }
+            disabled={guardando}
           >
             <span className="material-symbols-outlined">print</span>
             <span>Imprimir Cartera</span>
@@ -548,7 +611,10 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
                 const saldo = Math.max(0, Number(c.saldoPendiente || 0));
                 const pct =
                   venta > 0
-                    ? Math.max(0, Math.min(100, Math.round((abonado / venta) * 100)))
+                    ? Math.max(
+                        0,
+                        Math.min(100, Math.round((abonado / venta) * 100))
+                      )
                     : 0;
                 const esPagada = saldo <= 0;
 
@@ -579,7 +645,9 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
                     <td>
                       <span
                         className={`cxc-badge ${
-                          esPagada ? "pagada" : String(c.estado || "pendiente").toLowerCase()
+                          esPagada
+                            ? "pagada"
+                            : String(c.estado || "pendiente").toLowerCase()
                         }`}
                       >
                         {esPagada ? "PAGADA" : c.estado || "PENDIENTE"}
@@ -598,7 +666,9 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
                         type="button"
                         className="cxc-btn-mini-print"
                         title="Imprimir estado de cuenta"
-                        onClick={() => imprimirEstadoCuenta(c)}
+                        onClick={() =>
+                          setConfirmModal({ tipo: "imprimirEstado", cuenta: c })
+                        }
                       >
                         <span className="material-symbols-outlined">print</span>
                       </button>
@@ -624,21 +694,29 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
                 <p className="cxc-modal-sub">
                   Venta {cuentaActiva.idVenta} · Saldo pendiente:{" "}
                   <strong>
-                    {formatoGs(Math.max(0, Number(cuentaActiva.saldoPendiente || 0)))} Gs.
+                    {formatoGs(
+                      Math.max(0, Number(cuentaActiva.saldoPendiente || 0))
+                    )}{" "}
+                    Gs.
                   </strong>
                 </p>
               </div>
               <button
                 type="button"
                 className="cxc-btn-estado"
-                onClick={() => imprimirEstadoCuenta(cuentaActiva)}
+                onClick={() =>
+                  setConfirmModal({
+                    tipo: "imprimirEstado",
+                    cuenta: cuentaActiva,
+                  })
+                }
               >
                 <span className="material-symbols-outlined">print</span>
                 <span>Estado</span>
               </button>
             </div>
 
-            <form onSubmit={registrarAbono} className="cxc-form">
+            <form onSubmit={prepararAbono} className="cxc-form">
               <label>
                 Monto a abonar (Gs.) *
                 <input
@@ -689,6 +767,7 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
                 Observación
                 <input
                   type="text"
+                  maxLength={200}
                   placeholder="Ej: Pago parcial fin de mes"
                   value={observacion}
                   onChange={(e) => setObservacion(e.target.value)}
@@ -702,8 +781,8 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
                     {cuentaActiva.pagos.map((p) => (
                       <li key={p.idPago}>
                         <span>
-                          {p.fechaPago} · <strong>{formatoGs(p.monto)} Gs.</strong> (
-                          {p.formaPago})
+                          {p.fechaPago} · <strong>{formatoGs(p.monto)} Gs.</strong>{" "}
+                          ({p.formaPago})
                         </span>
                         <small>{p.cobradoPor}</small>
                       </li>
@@ -729,6 +808,69 @@ function CuentasPorCobrar({ usuarioActual = null, recargarVentas, onVolver }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMACIÓN */}
+      {confirmModal && (
+        <div
+          className="cxc-modal-backdrop"
+          onClick={() => !guardando && setConfirmModal(null)}
+        >
+          <div className="cxc-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cxc-modal-head">
+              <div>
+                <h3>
+                  {confirmModal.tipo === "abono"
+                    ? "Confirmar abono"
+                    : confirmModal.tipo === "csv"
+                    ? "Exportar CSV"
+                    : confirmModal.tipo === "imprimirCartera"
+                    ? "Imprimir cartera"
+                    : "Imprimir estado de cuenta"}
+                </h3>
+                <p className="cxc-modal-sub">
+                  {confirmModal.tipo === "abono"
+                    ? `Venta ${confirmModal.resumen.idVenta} · ${confirmModal.resumen.cliente} · Monto: ${formatoGs(confirmModal.resumen.monto)} Gs. (${confirmModal.resumen.formaPago}) · Saldo restante: ${formatoGs(confirmModal.resumen.saldoRestante)} Gs.`
+                    : confirmModal.tipo === "csv"
+                    ? `¿Exportar ${confirmModal.cantidad} cuenta(s) filtrada(s) a CSV?`
+                    : confirmModal.tipo === "imprimirCartera"
+                    ? `¿Generar reporte de ${confirmModal.cantidad} cuenta(s) para imprimir?`
+                    : `¿Imprimir estado de cuenta de ${confirmModal.cuenta?.nombreCliente || confirmModal.cuenta?.idVenta}?`}
+                </p>
+              </div>
+            </div>
+
+            <div className="cxc-modal-actions">
+              <button
+                type="button"
+                disabled={guardando}
+                onClick={() => setConfirmModal(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="cxc-btn-cobrar"
+                disabled={guardando}
+                onClick={async () => {
+                  const actual = confirmModal;
+                  setConfirmModal(null);
+                  if (actual.tipo === "abono") {
+                    await ejecutarAbono(actual.payload);
+                  } else if (actual.tipo === "csv") {
+                    ejecutarExportarCSV();
+                  } else if (actual.tipo === "imprimirCartera") {
+                    ejecutarImprimirCartera();
+                  } else if (actual.tipo === "imprimirEstado") {
+                    ejecutarImprimirEstadoCuenta(actual.cuenta);
+                  }
+                }}
+              >
+                Confirmar
+              </button>
+            </div>
           </div>
         </div>
       )}

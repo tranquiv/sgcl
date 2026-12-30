@@ -25,11 +25,19 @@ function generarNumeroComprobante(tipo, ventasExistentes = []) {
 }
 
 function generarCodigoVenta(ventasExistentes = []) {
-  const maxCorr = ventasExistentes.reduce(
+  const codigosExistentes = new Set(
+    ventasExistentes.map((v) => String(v.codigo || "").trim().toUpperCase())
+  );
+  let corr = ventasExistentes.reduce(
     (max, v) => Math.max(max, extraerCorrelativo(v.codigo)),
     0
   );
-  return `VTA${String(maxCorr + 1).padStart(7, "0")}`;
+  let candidato = "";
+  do {
+    corr += 1;
+    candidato = `VTA${String(corr).padStart(7, "0")}`;
+  } while (codigosExistentes.has(candidato));
+  return candidato;
 }
 
 function formatoGs(valor) {
@@ -90,8 +98,9 @@ function VentaCaja({
     estado: "Sí",
   });
 
-  // Modal confirmación
-  const [confirmModal, setConfirmModal] = useState(null); // null | { tipo: "anular" | "limpiar" | "salir" }
+  // Modal confirmación unificado
+  // tipos: "cobrar" | "anular" | "limpiar" | "salir" | "cambiarVista" | "imprimir" | "crearCliente"
+  const [confirmModal, setConfirmModal] = useState(null);
 
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
   const [guardandoVenta, setGuardandoVenta] = useState(false);
@@ -140,14 +149,19 @@ function VentaCaja({
     }, 3800);
   }, []);
 
+  const cargarVentasDesdeApi = useCallback(async () => {
+    const resVentas = await fetch(`${API_URL}/api/ventas`);
+    if (!resVentas.ok) return null;
+    const datosVentas = await resVentas.json();
+    const lista = Array.isArray(datosVentas) ? datosVentas : [];
+    setVentas(lista);
+    return lista;
+  }, []);
+
   const refrescarDatos = useCallback(
     async ({ notificarPadre = false } = {}) => {
       try {
-        const resVentas = await fetch(`${API_URL}/api/ventas`);
-        if (resVentas.ok) {
-          const datosVentas = await resVentas.json();
-          setVentas(Array.isArray(datosVentas) ? datosVentas : []);
-        }
+        await cargarVentasDesdeApi();
         if (notificarPadre && typeof recargarVentas === "function") {
           await recargarVentas();
         }
@@ -161,7 +175,7 @@ function VentaCaja({
         console.error("Error al cargar datos de ventas:", error);
       }
     },
-    [setProductos, recargarProductos, recargarVentas]
+    [cargarVentasDesdeApi, setProductos, recargarProductos, recargarVentas]
   );
 
   useEffect(() => {
@@ -200,7 +214,8 @@ function VentaCaja({
   }, [detalles]);
 
   const saldoPendiente = condicionVenta === "CREDITO" ? totalVenta : 0;
-  const estadoVentaActual = condicionVenta === "CREDITO" ? "PENDIENTE" : "COMPLETADA";
+  const estadoVentaActual =
+    condicionVenta === "CREDITO" ? "PENDIENTE" : "COMPLETADA";
 
   const vueltoCalculado = useMemo(() => {
     if (condicionVenta !== "CONTADO" || formaPago !== "EFECTIVO") return 0;
@@ -233,7 +248,6 @@ function VentaCaja({
     }, 0);
   }, [cliente, cuentasCobrar]);
 
-  // Sugerencias de clientes
   const clientesSugeridos = useMemo(() => {
     const q = busquedaCliente.trim().toLowerCase();
     const base = !q
@@ -246,7 +260,6 @@ function VentaCaja({
     return base.slice(0, 8);
   }, [listaClientes, busquedaCliente]);
 
-  // Catálogo rápido de productos
   const productosCatalogo = useMemo(() => {
     const base = productos.filter((p) => p.estado !== "No");
     const q = busquedaProducto.trim().toLowerCase();
@@ -260,7 +273,6 @@ function VentaCaja({
       .slice(0, 24);
   }, [productos, busquedaProducto]);
 
-  // KPIs y filtrado de historial
   const kpisVentas = useMemo(() => {
     let contado = 0;
     let creditoPendiente = 0;
@@ -396,8 +408,8 @@ function VentaCaja({
     setNumeroComprobante(generarNumeroComprobante(nuevoTipo, ventas));
   };
 
-  // Alta rápida de cliente
-  const guardarNuevoClienteRapido = async (e) => {
+  // Alta rápida de cliente (con confirmación)
+  const prepararCrearClienteRapido = (e) => {
     e.preventDefault();
     const payloadCliente = {
       codigo: nuevoCliente.codigo.trim(),
@@ -417,6 +429,11 @@ function VentaCaja({
       return;
     }
 
+    setErrorModalCliente("");
+    setConfirmModal({ tipo: "crearCliente", payload: payloadCliente });
+  };
+
+  const ejecutarCrearClienteRapido = async (payloadCliente) => {
     try {
       setGuardandoCliente(true);
       const res = await fetch(`${API_URL}/api/clientes`, {
@@ -439,6 +456,13 @@ function VentaCaja({
       setBusquedaCliente("");
       setMostrarListaClientes(false);
       setModalClienteAbierto(false);
+      setNuevoCliente((p) => ({
+        ...p,
+        codigo: "",
+        nombre: "",
+        apellido: "",
+        telefono: "",
+      }));
       mostrarMensaje(`Cliente ${cliCreado.nombre} seleccionado.`);
     } catch (err) {
       console.error(err);
@@ -448,8 +472,8 @@ function VentaCaja({
     }
   };
 
-  // Confirmar venta
-  const guardarVenta = async (e) => {
+  // Preparar cobro (pide confirmación)
+  const prepararGuardarVenta = (e) => {
     if (e) e.preventDefault();
     if (!cliente) {
       mostrarMensaje("Seleccioná o creá un cliente antes de cobrar.", "error");
@@ -461,17 +485,22 @@ function VentaCaja({
       return;
     }
 
+    const codigoFinal = (codigo || generarCodigoVenta(ventas))
+      .trim()
+      .toUpperCase();
+    const nroFinal = (
+      numeroComprobante || generarNumeroComprobante(tipoComprobante, ventas)
+    )
+      .trim()
+      .toUpperCase();
+
     const payload = {
-      codigo: (codigo || generarCodigoVenta(ventas)).trim().toUpperCase(),
+      codigo: codigoFinal,
       cliente,
       idUsuario: operadorActivo.idUsuario || null,
       nombreUsuario: operadorActivo.nombre,
       tipoComprobante,
-      numeroComprobante: (
-        numeroComprobante || generarNumeroComprobante(tipoComprobante, ventas)
-      )
-        .trim()
-        .toUpperCase(),
+      numeroComprobante: nroFinal,
       formaPago,
       condicionVenta,
       detalles: detalles.map((d) => ({
@@ -481,14 +510,55 @@ function VentaCaja({
       })),
     };
 
+    setConfirmModal({
+      tipo: "cobrar",
+      payload,
+      resumen: {
+        codigo: codigoFinal,
+        numeroComprobante: nroFinal,
+        clienteNombre: clienteObjeto
+          ? `${clienteObjeto.nombre} ${clienteObjeto.apellido || ""}`.trim()
+          : cliente,
+        condicionVenta,
+        formaPago,
+        totalVenta,
+        saldoPendiente,
+      },
+    });
+  };
+
+  const ejecutarGuardarVenta = async (payload) => {
+    const detallesSnapshot = [...detalles];
+
     try {
       setGuardandoVenta(true);
-      const res = await fetch(`${API_URL}/api/ventas`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const datos = await res.json().catch(() => ({}));
+
+      const enviarVenta = async (bodyPayload) => {
+        const res = await fetch(`${API_URL}/api/ventas`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyPayload),
+        });
+        const datos = await res.json().catch(() => ({}));
+        return { res, datos };
+      };
+
+      let { res, datos } = await enviarVenta(payload);
+
+      // Respaldo: si hubo conflicto por correlativo desfasado, refresca y reintenta una vez
+      if (res.status === 409) {
+        const ventasActualizadas = (await cargarVentasDesdeApi()) || ventas;
+        const payloadReintento = {
+          ...payload,
+          codigo: generarCodigoVenta(ventasActualizadas),
+          numeroComprobante: generarNumeroComprobante(
+            payload.tipoComprobante,
+            ventasActualizadas
+          ),
+        };
+        ({ res, datos } = await enviarVenta(payloadReintento));
+      }
+
       if (!res.ok) {
         mostrarMensaje(datos.mensaje || "Error al registrar la venta.", "error");
         return;
@@ -501,16 +571,24 @@ function VentaCaja({
       setNumeroComprobante("");
       await refrescarDatos({ notificarPadre: true });
 
-      const ventaCreada = datos.venta || {
+      const ventaConfirmada = datos.venta || payload;
+      const ventaCreada = {
         ...payload,
-        fechaVenta: fecha,
-        nombreCliente: clienteObjeto
-          ? `${clienteObjeto.nombre} ${clienteObjeto.apellido || ""}`.trim()
-          : cliente,
-        totalVenta,
-        saldoPendiente,
-        estado: estadoVentaActual,
-        detalles,
+        ...ventaConfirmada,
+        fechaVenta: ventaConfirmada.fechaVenta || fecha,
+        nombreCliente:
+          ventaConfirmada.nombreCliente ||
+          (clienteObjeto
+            ? `${clienteObjeto.nombre} ${clienteObjeto.apellido || ""}`.trim()
+            : cliente),
+        totalVenta: Number(ventaConfirmada.totalVenta ?? totalVenta),
+        saldoPendiente: Number(ventaConfirmada.saldoPendiente ?? saldoPendiente),
+        estado: ventaConfirmada.estado || estadoVentaActual,
+        detalles:
+          Array.isArray(ventaConfirmada.detalles) &&
+          ventaConfirmada.detalles.length > 0
+            ? ventaConfirmada.detalles
+            : detallesSnapshot,
       };
       setVentaParaImprimir(ventaCreada);
     } catch (err) {
@@ -523,7 +601,6 @@ function VentaCaja({
 
   // Anular venta
   const ejecutarAnularVenta = async () => {
-    setConfirmModal(null);
     if (indiceSeleccionado < 0) return;
     const ventaActual = ventas[indiceSeleccionado];
     if (!ventaActual || ventaActual.estado === "ANULADA") return;
@@ -531,7 +608,11 @@ function VentaCaja({
     try {
       const res = await fetch(
         `${API_URL}/api/ventas/${encodeURIComponent(ventaActual.codigo)}/anular`,
-        { method: "PUT", headers: { "Content-Type": "application/json" } }
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idUsuario: operadorActivo.idUsuario || null }),
+        }
       );
       const datos = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -568,7 +649,7 @@ function VentaCaja({
     const cssComprobante = esFactura
       ? `
         @page { size: A4 portrait; margin: 10mm; }
-        * { box-sizing: border-box; }
+        *, *::before, *::after { box-sizing: border-box; }
         body { font-family: "Segoe UI", Arial, sans-serif; color: #111827; margin: 0; background: #fff; }
         .factura-hoja { width: 100%; padding: 6mm; border: 1px solid #000; }
         .factura-top-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; margin-bottom: 12px; }
@@ -582,12 +663,11 @@ function VentaCaja({
         .factura-tabla th { background: #eef3ec; text-align: left; }
         .factura-tabla .col-cant, .factura-tabla .col-precio, .factura-tabla .col-iva { text-align: right; white-space: nowrap; }
         .factura-totales-box { border: 1px solid #000; padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 8px; }
-        .factura-subtotales-linea, .factura-total-pagar, .factura-iva-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
-        .factura-pie-legal { margin-top: 10px; font-size: 11px; text-align: right; }
+        .factura-total-pagar, .factura-iva-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
       `
       : `
         @page { size: 72mm auto; margin: 3mm; }
-        * { box-sizing: border-box; }
+        *, *::before, *::after { box-sizing: border-box; }
         body { font-family: "Courier New", Courier, monospace; color: #000; margin: 0; background: #fff; }
         .ticket-papel { width: 72mm; margin: 0 auto; padding: 2mm 1mm; font-size: 10.5px; line-height: 1.3; }
         .ticket-cabecera-centrada { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 4px; margin-bottom: 4px; }
@@ -597,11 +677,9 @@ function VentaCaja({
         .ticket-items { border-top: 1px dashed #000; border-bottom: 1px dashed #000; margin: 5px 0; padding: 4px 0; }
         .ticket-item-fila { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; margin-bottom: 3px; }
         .ticket-item-desc { grid-column: 1 / -1; word-break: break-word; }
-        .ticket-item-unit { font-size: 9.5px; color: #333; }
         .ticket-item-sub { text-align: right; font-weight: 700; white-space: nowrap; }
         .ticket-total-bloque { margin-top: 4px; text-align: right; }
         .ticket-total-linea { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; }
-        .ticket-pie-info { margin-top: 6px; text-align: center; font-size: 9.5px; }
       `;
 
     ventana.document.open();
@@ -634,6 +712,15 @@ function VentaCaja({
     requestAnimationFrame(() => {
       setTimeout(() => imprimirComprobante(ventaObj), 130);
     });
+  };
+
+  const solicitarCambioVista = (nuevaVista) => {
+    if (nuevaVista === vistaActiva) return;
+    if (vistaActiva === "pos" && detalles.length > 0) {
+      setConfirmModal({ tipo: "cambiarVista", vistaDestino: nuevaVista });
+      return;
+    }
+    setVistaActiva(nuevaVista);
   };
 
   const solicitarSalida = () => {
@@ -681,7 +768,7 @@ function VentaCaja({
               <button
                 type="button"
                 className={vistaActiva === "pos" ? "activa" : ""}
-                onClick={() => setVistaActiva("pos")}
+                onClick={() => solicitarCambioVista("pos")}
               >
                 <span className="material-symbols-outlined">point_of_sale</span>
                 <span>Vender ({detalles.length})</span>
@@ -689,7 +776,7 @@ function VentaCaja({
               <button
                 type="button"
                 className={vistaActiva === "historial" ? "activa" : ""}
-                onClick={() => setVistaActiva("historial")}
+                onClick={() => solicitarCambioVista("historial")}
               >
                 <span className="material-symbols-outlined">receipt_long</span>
                 <span>Historial ({ventas.length})</span>
@@ -718,7 +805,7 @@ function VentaCaja({
 
         {/* FLUJO POS DIRECTO */}
         {vistaActiva === "pos" && (
-          <form onSubmit={guardarVenta} className="vc-pos-grid">
+          <form onSubmit={prepararGuardarVenta} className="vc-pos-grid">
             {/* IZQUIERDA: CATÁLOGO RÁPIDO + TICKET */}
             <div className="vc-pos-carrito">
               <div className="vc-search-bar">
@@ -1123,7 +1210,9 @@ function VentaCaja({
                 {ventasFiltradas.map(({ v, idx }) => (
                   <tr
                     key={v.codigo || idx}
-                    className={indiceSeleccionado === idx ? "fila-seleccionada" : ""}
+                    className={
+                      indiceSeleccionado === idx ? "fila-seleccionada" : ""
+                    }
                     onClick={() => setIndiceSeleccionado(idx)}
                   >
                     <td>{v.codigo}</td>
@@ -1145,7 +1234,9 @@ function VentaCaja({
                       <button
                         type="button"
                         className="btn-imprimir-fila"
-                        onClick={() => abrirImpresion(v)}
+                        onClick={() =>
+                          setConfirmModal({ tipo: "imprimir", venta: v })
+                        }
                       >
                         <span className="material-symbols-outlined">print</span>
                         <span>Imprimir</span>
@@ -1196,20 +1287,34 @@ function VentaCaja({
                       <div>Cía. Potrero Guazu - Caazapá - Paraguay</div>
                     </div>
                     <div className="factura-timbrado-box">
-                      <div><strong>R.U.C.:</strong> 1.767.457 - 3</div>
-                      <div><strong>TIMBRADO N°:</strong> 18961024</div>
+                      <div>
+                        <strong>R.U.C.:</strong> 1.767.457 - 3
+                      </div>
+                      <div>
+                        <strong>TIMBRADO N°:</strong> 18961024
+                      </div>
                       <div className="factura-titulo-doc">FACTURA</div>
                       <div>{ventaParaImprimir.numeroComprobante}</div>
                     </div>
                   </div>
                   <div className="factura-cliente-box">
                     <div className="factura-cliente-row">
-                      <span><strong>Cliente:</strong> {datosCli.nombreRazon}</span>
-                      <span><strong>RUC/CI:</strong> {datosCli.ruc}</span>
+                      <span>
+                        <strong>Cliente:</strong> {datosCli.nombreRazon}
+                      </span>
+                      <span>
+                        <strong>RUC/CI:</strong> {datosCli.ruc}
+                      </span>
                     </div>
                     <div className="factura-cliente-row">
-                      <span><strong>Fecha:</strong> {ventaParaImprimir.fechaVenta || fecha}</span>
-                      <span><strong>Condición:</strong> {ventaParaImprimir.condicionVenta}</span>
+                      <span>
+                        <strong>Fecha:</strong>{" "}
+                        {ventaParaImprimir.fechaVenta || fecha}
+                      </span>
+                      <span>
+                        <strong>Condición:</strong>{" "}
+                        {ventaParaImprimir.condicionVenta}
+                      </span>
                     </div>
                   </div>
                   <table className="factura-tabla">
@@ -1226,7 +1331,9 @@ function VentaCaja({
                         <tr key={item.idDetalle || i}>
                           <td className="col-cant">{item.cantidad}</td>
                           <td>{item.nombreProducto || item.producto}</td>
-                          <td className="col-precio">{formatoGs(item.precioUnitario)}</td>
+                          <td className="col-precio">
+                            {formatoGs(item.precioUnitario)}
+                          </td>
                           <td className="col-iva">{formatoGs(item.subtotal)}</td>
                         </tr>
                       ))}
@@ -1279,22 +1386,41 @@ function VentaCaja({
 
       {/* MODAL CONFIRMACIÓN */}
       {confirmModal && (
-        <div className="vc-modal-backdrop" onClick={() => setConfirmModal(null)}>
+        <div
+          className="vc-modal-backdrop"
+          onClick={() => !guardandoVenta && !guardandoCliente && setConfirmModal(null)}
+        >
           <div className="vc-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="vc-modal-header">
               <div>
                 <h3>
-                  {confirmModal.tipo === "anular"
+                  {confirmModal.tipo === "cobrar"
+                    ? "Confirmar cobro"
+                    : confirmModal.tipo === "anular"
                     ? "Anular venta"
                     : confirmModal.tipo === "limpiar"
                     ? "Vaciar ticket"
+                    : confirmModal.tipo === "cambiarVista"
+                    ? "Cambiar de vista"
+                    : confirmModal.tipo === "imprimir"
+                    ? "Imprimir comprobante"
+                    : confirmModal.tipo === "crearCliente"
+                    ? "Registrar cliente"
                     : "Salir de caja"}
                 </h3>
                 <p>
-                  {confirmModal.tipo === "anular"
+                  {confirmModal.tipo === "cobrar"
+                    ? `Código ${confirmModal.resumen.codigo} · ${confirmModal.resumen.numeroComprobante} · Cliente: ${confirmModal.resumen.clienteNombre} · Total: ${formatoGs(confirmModal.resumen.totalVenta)} Gs.`
+                    : confirmModal.tipo === "anular"
                     ? `¿Anular ${ventas[indiceSeleccionado]?.codigo} y devolver stock?`
                     : confirmModal.tipo === "limpiar"
                     ? "Se quitarán todos los productos agregados."
+                    : confirmModal.tipo === "cambiarVista"
+                    ? "Tenés productos en el ticket actual. ¿Ir al historial?"
+                    : confirmModal.tipo === "imprimir"
+                    ? `¿Imprimir ${confirmModal.venta?.numeroComprobante || confirmModal.venta?.codigo}?`
+                    : confirmModal.tipo === "crearCliente"
+                    ? `¿Guardar cliente ${confirmModal.payload.nombre} (${confirmModal.payload.codigo})?`
                     : "Tenés productos en el ticket actual. ¿Querés salir?"}
                 </p>
               </div>
@@ -1310,6 +1436,7 @@ function VentaCaja({
               <button
                 type="button"
                 className="vc-btn-cancelar"
+                disabled={guardandoVenta || guardandoCliente}
                 onClick={() => setConfirmModal(null)}
               >
                 Cancelar
@@ -1317,14 +1444,24 @@ function VentaCaja({
               <button
                 type="button"
                 className="vc-btn-guardar"
-                onClick={() => {
-                  if (confirmModal.tipo === "anular") ejecutarAnularVenta();
-                  else if (confirmModal.tipo === "limpiar") {
-                    setConfirmModal(null);
+                disabled={guardandoVenta || guardandoCliente}
+                onClick={async () => {
+                  const actual = confirmModal;
+                  setConfirmModal(null);
+                  if (actual.tipo === "cobrar") {
+                    await ejecutarGuardarVenta(actual.payload);
+                  } else if (actual.tipo === "anular") {
+                    await ejecutarAnularVenta();
+                  } else if (actual.tipo === "limpiar") {
                     limpiarCarritoActual();
-                  } else {
-                    setConfirmModal(null);
-                    if (onVolver) onVolver();
+                  } else if (actual.tipo === "cambiarVista") {
+                    setVistaActiva(actual.vistaDestino);
+                  } else if (actual.tipo === "imprimir") {
+                    abrirImpresion(actual.venta);
+                  } else if (actual.tipo === "crearCliente") {
+                    await ejecutarCrearClienteRapido(actual.payload);
+                  } else if (onVolver) {
+                    onVolver();
                   }
                 }}
               >
@@ -1355,7 +1492,7 @@ function VentaCaja({
                 ×
               </button>
             </div>
-            <form onSubmit={guardarNuevoClienteRapido}>
+            <form onSubmit={prepararCrearClienteRapido}>
               {errorModalCliente && (
                 <div className="vc-modal-error">{errorModalCliente}</div>
               )}

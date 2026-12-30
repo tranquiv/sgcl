@@ -2,12 +2,46 @@ import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import "./Producto.css";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const PREFIJO_CODIGO = "PRODUC";
+const LARGO_CORRELATIVO = 4;
 
 function formatoGs(valor) {
   return Number(valor || 0).toLocaleString("es-PY", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });
+}
+
+function extraerCorrelativoProducto(valor = "") {
+  const match = String(valor || "")
+    .trim()
+    .toUpperCase()
+    .match(/^PRODUC(\d+)$/);
+  return match ? Number(match[1]) : 0;
+}
+
+function generarSiguienteCodigoProducto(productos = []) {
+  const existentes = new Set(
+    (Array.isArray(productos) ? productos : []).map((p) =>
+      String(p?.codigo || "").trim().toUpperCase()
+    )
+  );
+
+  let correlativo = (Array.isArray(productos) ? productos : []).reduce(
+    (max, p) => Math.max(max, extraerCorrelativoProducto(p?.codigo)),
+    0
+  );
+
+  let candidato = "";
+  do {
+    correlativo += 1;
+    candidato = `${PREFIJO_CODIGO}${String(correlativo).padStart(
+      LARGO_CORRELATIVO,
+      "0"
+    )}`;
+  } while (existentes.has(candidato));
+
+  return candidato;
 }
 
 function Producto({
@@ -36,7 +70,10 @@ function Producto({
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
-  const [confirmarSalida, setConfirmarSalida] = useState(false);
+
+  // Modal de confirmación unificado
+  // tipos: "crear" | "editar" | "estado" | "salir"
+  const [confirmModal, setConfirmModal] = useState(null);
 
   const [mensajeSistema, setMensajeSistema] = useState({ texto: "", tipo: "" });
   const mensajeTimerRef = useRef(null);
@@ -103,15 +140,15 @@ function Producto({
     };
   }, [productos, recargarProductos, setProductos]);
 
-  // ESC para cerrar modal de salida
+  // ESC para cerrar modal de confirmación
   useEffect(() => {
-    if (!confirmarSalida) return;
+    if (!confirmModal) return;
     const onKeyDown = (e) => {
-      if (e.key === "Escape") setConfirmarSalida(false);
+      if (e.key === "Escape" && !guardando) setConfirmModal(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmarSalida]);
+  }, [confirmModal, guardando]);
 
   // =====================================================
   // VALIDACIONES
@@ -134,16 +171,21 @@ function Producto({
     );
   };
 
+  const normalizarNumero = (valor) =>
+    String(valor ?? "").replace(",", ".").trim();
+
   const esEnteroNoNegativo = (valor) => {
     if (valor === "" || valor === null || valor === undefined) return false;
-    const str = String(valor).trim();
+    const str = normalizarNumero(valor);
     if (!/^\d+$/.test(str)) return false;
     return Number.isInteger(Number(str)) && Number(str) >= 0;
   };
 
   const esNumeroNoNegativo = (valor) => {
     if (valor === "" || valor === null || valor === undefined) return false;
-    const num = Number(valor);
+    const str = normalizarNumero(valor);
+    if (!/^\d+(\.\d+)?$/.test(str)) return false;
+    const num = Number(str);
     return Number.isFinite(num) && num >= 0;
   };
 
@@ -154,6 +196,13 @@ function Producto({
       .slice(0, 15);
     setCodigo(valor);
     setErrores((prev) => ({ ...prev, codigo: "" }));
+  };
+
+  const regenerarCodigoAutomatico = () => {
+    const siguiente = generarSiguienteCodigoProducto(productos);
+    setCodigo(siguiente);
+    setErrores((prev) => ({ ...prev, codigo: "" }));
+    mostrarMensaje(`Código sugerido: ${siguiente}`, "exito");
   };
 
   const validarTodosLosCampos = () => {
@@ -177,14 +226,15 @@ function Producto({
       }
     }
 
-    if (!esNumeroNoNegativo(precio) || Number(precio) <= 0) {
+    const precioNum = Number(normalizarNumero(precio));
+    if (!esNumeroNoNegativo(precio) || precioNum <= 0) {
       nuevosErrores.precio = "Ingrese un precio de venta mayor a 0.";
     }
 
     const stockValido = esEnteroNoNegativo(stock);
     const minValido = esEnteroNoNegativo(stockMinimo);
-    const stockNum = Number(stock);
-    const minNum = Number(stockMinimo);
+    const stockNum = Number(normalizarNumero(stock));
+    const minNum = Number(normalizarNumero(stockMinimo));
 
     if (!stockValido) {
       nuevosErrores.stock =
@@ -237,8 +287,8 @@ function Producto({
   // MARGEN ESTIMADO EN VIVO
   // =====================================================
   const margenInfo = useMemo(() => {
-    const pVenta = Number(precio || 0);
-    const pCompra = Number(precioCompra || 0);
+    const pVenta = Number(normalizarNumero(precio) || 0);
+    const pCompra = Number(normalizarNumero(precioCompra) || 0);
     if (!pVenta || precioCompra === "") return null;
     const ganancia = pVenta - pCompra;
     const pct = pCompra > 0 ? ((ganancia / pCompra) * 100).toFixed(1) : null;
@@ -263,41 +313,77 @@ function Producto({
 
   const nuevo = () => {
     limpiarFormulario();
+    setCodigo(generarSiguienteCodigoProducto(productos));
     setIndiceActual(-1);
     setCodigoOriginal("");
     setModo("nuevo");
     setMostrarFormulario(true);
-    setTimeout(() => codigoRef.current?.focus(), 80);
+    setTimeout(() => nombreRef.current?.focus(), 80);
   };
 
-  const guardar = async (e) => {
+  const construirPayload = () => ({
+    codigo: codigo.trim().toUpperCase(),
+    nombre: nombre.trim(),
+    descripcion: descripcion.trim() || nombre.trim(),
+    precioCompra:
+      precioCompra !== "" && precioCompra !== null
+        ? Number(normalizarNumero(precioCompra))
+        : null,
+    precio: Number(normalizarNumero(precio)),
+    stock: Number(normalizarNumero(stock)),
+    stockMinimo: Number(normalizarNumero(stockMinimo)),
+    categoria,
+    estado,
+  });
+
+  const prepararGuardar = (e) => {
     if (e) e.preventDefault();
     if (!validarTodosLosCampos()) return;
+    const payload = construirPayload();
+    setConfirmModal({ tipo: "crear", payload });
+  };
 
-    const nuevoProducto = {
-      codigo: codigo.trim().toUpperCase(),
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim() || nombre.trim(),
-      precioCompra:
-        precioCompra !== "" && precioCompra !== null
-          ? Number(precioCompra)
-          : null,
-      precio: Number(precio),
-      stock: Number(stock),
-      stockMinimo: Number(stockMinimo),
-      categoria,
-      estado,
-    };
+  const enviarProducto = async (payload) => {
+    const respuesta = await fetch(`${API_URL}/api/productos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const datos = await respuesta.json().catch(() => ({}));
+    return { respuesta, datos };
+  };
 
+  const ejecutarGuardar = async (nuevoProducto) => {
     try {
       setGuardando(true);
-      const respuesta = await fetch(`${API_URL}/api/productos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(nuevoProducto),
-      });
+      let { respuesta, datos } = await enviarProducto(nuevoProducto);
 
-      const datos = await respuesta.json().catch(() => ({}));
+      // Si hubo colisión en el servidor (409), detectar siguiente código y reintentar una vez
+      if (respuesta.status === 409) {
+        let baseLista = productos;
+        try {
+          const resLista = await fetch(`${API_URL}/api/productos`);
+          if (resLista.ok) {
+            const listaRemota = await resLista.json();
+            if (Array.isArray(listaRemota)) baseLista = listaRemota;
+          }
+        } catch {
+          // Si falla la consulta auxiliar, usa la lista local
+        }
+
+        const payloadReintento = {
+          ...nuevoProducto,
+          codigo: generarSiguienteCodigoProducto([
+            ...baseLista,
+            { codigo: nuevoProducto.codigo },
+          ]),
+        };
+        ({ respuesta, datos } = await enviarProducto(payloadReintento));
+        if (respuesta.ok) {
+          nuevoProducto = payloadReintento;
+        }
+      }
+
       if (!respuesta.ok) {
         mostrarMensaje(
           datos.mensaje || datos.error || "Error al registrar el producto.",
@@ -306,8 +392,21 @@ function Producto({
         return;
       }
 
-      setProductos((prev) => [...prev, datos.producto || nuevoProducto]);
-      mostrarMensaje("Producto registrado correctamente.", "exito");
+      const creado = {
+        ...nuevoProducto,
+        ...(datos.producto || {}),
+        codigo: String(
+          datos.producto?.codigo || nuevoProducto.codigo || ""
+        ).toUpperCase(),
+      };
+
+      if (typeof setProductos === "function") {
+        setProductos((prev) => [...prev, creado]);
+      }
+      mostrarMensaje(
+        `Producto ${creado.codigo} registrado correctamente.`,
+        "exito"
+      );
       limpiarFormulario();
       setIndiceActual(-1);
       setCodigoOriginal("");
@@ -368,32 +467,25 @@ function Producto({
     setErrores({});
     setModo("editar");
     setMostrarFormulario(true);
-    setTimeout(() => codigoRef.current?.focus(), 80);
+    setTimeout(() => nombreRef.current?.focus(), 80);
   };
 
-  const actualizar = async (e) => {
+  const prepararActualizar = (e) => {
     if (e) e.preventDefault();
     if (!validarTodosLosCampos()) return;
+    const payload = construirPayload();
+    setConfirmModal({
+      tipo: "editar",
+      codigoRef: codigoOriginal,
+      payload,
+    });
+  };
 
-    const productoActualizado = {
-      codigo: codigo.trim().toUpperCase(),
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim() || nombre.trim(),
-      precioCompra:
-        precioCompra !== "" && precioCompra !== null
-          ? Number(precioCompra)
-          : null,
-      precio: Number(precio),
-      stock: Number(stock),
-      stockMinimo: Number(stockMinimo),
-      categoria,
-      estado,
-    };
-
+  const ejecutarActualizar = async (codigoRefActual, productoActualizado) => {
     try {
       setGuardando(true);
       const respuesta = await fetch(
-        `${API_URL}/api/productos/${encodeURIComponent(codigoOriginal)}`,
+        `${API_URL}/api/productos/${encodeURIComponent(codigoRefActual)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -411,11 +503,18 @@ function Producto({
       }
 
       const productoModificado = datos.producto || productoActualizado;
-      setProductos((prev) =>
-        prev.map((prod, index) =>
-          index === indiceActual ? productoModificado : prod
-        )
-      );
+      if (typeof setProductos === "function") {
+        setProductos((prev) =>
+          prev.map((prod, index) => {
+            const coincideCod =
+              String(prod.codigo || "").toUpperCase() ===
+              String(codigoRefActual || "").toUpperCase();
+            return coincideCod || index === indiceActual
+              ? productoModificado
+              : prod;
+          })
+        );
+      }
 
       setCodigoOriginal(productoModificado.codigo);
       setModo("consulta");
@@ -445,17 +544,25 @@ function Producto({
     }
   };
 
-  const activarDesactivar = async () => {
-    if (indiceActual === -1) {
+  const prepararActivarDesactivar = () => {
+    if (indiceActual === -1 || !codigoOriginal) {
       mostrarMensaje("Debe seleccionar un producto de la lista.", "error");
       return;
     }
     const nuevoEstado = estado === "Sí" ? "No" : "Sí";
+    setConfirmModal({
+      tipo: "estado",
+      codigoRef: codigoOriginal,
+      nombreProd: nombre || codigoOriginal,
+      nuevoEstado,
+    });
+  };
 
+  const ejecutarActivarDesactivar = async (codigoRefActual, nuevoEstado) => {
     try {
       setGuardando(true);
       const respuesta = await fetch(
-        `${API_URL}/api/productos/${encodeURIComponent(codigoOriginal)}/estado`,
+        `${API_URL}/api/productos/${encodeURIComponent(codigoRefActual)}/estado`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -471,11 +578,18 @@ function Producto({
         return;
       }
 
-      setProductos((prev) =>
-        prev.map((prod, index) =>
-          index === indiceActual ? { ...prod, estado: nuevoEstado } : prod
-        )
-      );
+      if (typeof setProductos === "function") {
+        setProductos((prev) =>
+          prev.map((prod, index) => {
+            const coincideCod =
+              String(prod.codigo || "").toUpperCase() ===
+              String(codigoRefActual || "").toUpperCase();
+            return coincideCod || index === indiceActual
+              ? { ...prod, estado: nuevoEstado }
+              : prod;
+          })
+        );
+      }
       setEstado(nuevoEstado);
       mostrarMensaje(
         nuevoEstado === "Sí"
@@ -493,7 +607,7 @@ function Producto({
 
   const salir = () => {
     if (formularioActivo) {
-      setConfirmarSalida(true);
+      setConfirmModal({ tipo: "salir" });
       return;
     }
     if (onVolver) onVolver();
@@ -594,7 +708,7 @@ function Producto({
             <button
               type="button"
               className="prod-btn-secondary"
-              onClick={activarDesactivar}
+              onClick={prepararActivarDesactivar}
               disabled={indiceActual === -1 || formularioActivo || guardando}
             >
               <span className="material-symbols-outlined">toggle_on</span>
@@ -604,7 +718,7 @@ function Producto({
               type="button"
               className="prod-btn-secondary"
               onClick={() => window.print()}
-              disabled={formularioActivo}
+              disabled={formularioActivo || guardando}
             >
               <span className="material-symbols-outlined">print</span>
               <span>Imprimir</span>
@@ -671,7 +785,7 @@ function Producto({
         {mostrarFormulario && (
           <form
             className="prod-form-card"
-            onSubmit={modo === "editar" ? actualizar : guardar}
+            onSubmit={modo === "editar" ? prepararActualizar : prepararGuardar}
           >
             <div className="prod-form-topbar">
               <span className="prod-modo-badge">
@@ -718,18 +832,31 @@ function Producto({
             <div className="campos-grid">
               <div className="campo">
                 <label htmlFor="codigo-prod">Código *</label>
-                <input
-                  id="codigo-prod"
-                  ref={codigoRef}
-                  type="text"
-                  value={codigo}
-                  onChange={manejarCodigo}
-                  onKeyDown={(e) => manejarTecla(e, nombreRef)}
-                  placeholder="Ej: PROD0001"
-                  maxLength={15}
-                  disabled={!formularioActivo}
-                  className={errores.codigo ? "campo-error" : ""}
-                />
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    id="codigo-prod"
+                    ref={codigoRef}
+                    type="text"
+                    value={codigo}
+                    onChange={manejarCodigo}
+                    onKeyDown={(e) => manejarTecla(e, nombreRef)}
+                    placeholder="Ej: PRODUC0001"
+                    maxLength={15}
+                    disabled={!formularioActivo}
+                    className={errores.codigo ? "campo-error" : ""}
+                  />
+                  {modo === "nuevo" && (
+                    <button
+                      type="button"
+                      className="prod-btn-secondary"
+                      onClick={regenerarCodigoAutomatico}
+                      title="Detectar siguiente código PRODUC automático"
+                      style={{ height: 38, padding: "0 10px" }}
+                    >
+                      Auto
+                    </button>
+                  )}
+                </div>
                 {formularioActivo && errores.codigo && (
                   <small className="error">⚠ {errores.codigo}</small>
                 )}
@@ -1053,7 +1180,7 @@ function Producto({
                           cargarProducto(indiceOriginal, true);
                           setModo("editar");
                           setCodigoOriginal(prod.codigo);
-                          setTimeout(() => codigoRef.current?.focus(), 80);
+                          setTimeout(() => nombreRef.current?.focus(), 80);
                         }
                       }}
                       className={
@@ -1093,35 +1220,68 @@ function Producto({
         )}
       </div>
 
-      {/* MODAL CONFIRMACIÓN SALIDA */}
-      {confirmarSalida && (
+      {/* MODAL CONFIRMACIÓN UNIFICADO */}
+      {confirmModal && (
         <div
           className="prod-modal-backdrop"
-          onClick={() => setConfirmarSalida(false)}
+          onClick={() => !guardando && setConfirmModal(null)}
         >
           <div className="prod-modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Salir sin guardar</h3>
+            <h3>
+              {confirmModal.tipo === "crear"
+                ? "Registrar producto"
+                : confirmModal.tipo === "editar"
+                ? "Guardar cambios"
+                : confirmModal.tipo === "estado"
+                ? confirmModal.nuevoEstado === "Sí"
+                  ? "Activar producto"
+                  : "Desactivar producto"
+                : "Salir sin guardar"}
+            </h3>
             <p>
-              Hay cambios en el formulario de producto. ¿Deseás salir y
-              descartarlos?
+              {confirmModal.tipo === "crear"
+                ? `¿Registrar ${confirmModal.payload.nombre} (${confirmModal.payload.codigo}) a ${formatoGs(confirmModal.payload.precio)} Gs.?`
+                : confirmModal.tipo === "editar"
+                ? `¿Guardar cambios del producto ${confirmModal.codigoRef} (${confirmModal.payload.nombre})?`
+                : confirmModal.tipo === "estado"
+                ? `¿${confirmModal.nuevoEstado === "Sí" ? "Activar" : "Desactivar"} el producto ${confirmModal.nombreProd}?`
+                : "Hay cambios en el formulario de producto. ¿Deseás salir y descartarlos?"}
             </p>
             <div className="prod-modal-footer">
               <button
                 type="button"
                 className="prod-btn-secondary"
-                onClick={() => setConfirmarSalida(false)}
+                disabled={guardando}
+                onClick={() => setConfirmModal(null)}
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                className="prod-btn-danger"
-                onClick={() => {
-                  setConfirmarSalida(false);
-                  if (onVolver) onVolver();
+                className={
+                  confirmModal.tipo === "salir"
+                    ? "prod-btn-danger"
+                    : "prod-btn-primary"
+                }
+                disabled={guardando}
+                onClick={async () => {
+                  const actual = confirmModal;
+                  setConfirmModal(null);
+                  if (actual.tipo === "crear") {
+                    await ejecutarGuardar(actual.payload);
+                  } else if (actual.tipo === "editar") {
+                    await ejecutarActualizar(actual.codigoRef, actual.payload);
+                  } else if (actual.tipo === "estado") {
+                    await ejecutarActivarDesactivar(
+                      actual.codigoRef,
+                      actual.nuevoEstado
+                    );
+                  } else if (onVolver) {
+                    onVolver();
+                  }
                 }}
               >
-                Sí, salir
+                Confirmar
               </button>
             </div>
           </div>

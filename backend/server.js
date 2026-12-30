@@ -1140,6 +1140,37 @@ const registrarMovimientoAuto = async (
 // PRODUCTOS
 // =====================================================
 
+const PREFIJO_PRODUCTO = "PRODUC";
+const LARGO_CORRELATIVO_PRODUCTO = 4;
+
+function extraerCorrelativoProductoServer(valor = "") {
+  const match = String(valor || "")
+    .trim()
+    .toUpperCase()
+    .match(/^PRODUC(\d+)$/);
+  return match ? Number(match[1]) : 0;
+}
+
+async function generarCodigoProductoServer(connection) {
+  const [filas] = await connection.query(
+    `SELECT id_producto
+     FROM productos
+     WHERE UPPER(id_producto) LIKE 'PRODUC%'
+     FOR UPDATE`
+  );
+
+  const maxCorrelativo = filas.reduce(
+    (max, fila) =>
+      Math.max(max, extraerCorrelativoProductoServer(fila.id_producto)),
+    0
+  );
+
+  return `${PREFIJO_PRODUCTO}${String(maxCorrelativo + 1).padStart(
+    LARGO_CORRELATIVO_PRODUCTO,
+    "0"
+  )}`;
+}
+
 app.get("/api/productos", async (req, res) => {
   try {
     const [filas] = await db.query(`
@@ -1187,7 +1218,6 @@ app.post("/api/productos", async (req, res) => {
       req.body.idUsuario ?? req.body.id_usuario ?? req.body.empleado ?? null;
 
     if (
-      !codigo ||
       !nombre ||
       precio === undefined ||
       precio === null ||
@@ -1195,24 +1225,32 @@ app.post("/api/productos", async (req, res) => {
     ) {
       return res.status(400).json({
         mensaje:
-          "El código, nombre, precio de venta y categoría son obligatorios.",
+          "El nombre, precio de venta y categoría son obligatorios.",
       });
     }
 
-    const codLimpio = String(codigo).trim();
-
     await connection.beginTransaction();
 
-    const [productoExistente] = await connection.query(
-      `SELECT id_producto FROM productos WHERE id_producto = ? FOR UPDATE`,
-      [codLimpio]
-    );
+    const codigoSolicitado = String(codigo || "").trim().toUpperCase();
+    let codLimpio = codigoSolicitado;
 
-    if (productoExistente.length > 0) {
-      await connection.rollback();
-      return res.status(409).json({
-        mensaje: `El código de producto "${codigo}" ya existe.`,
-      });
+    if (!codLimpio) {
+      codLimpio = await generarCodigoProductoServer(connection);
+    } else {
+      const [productoExistente] = await connection.query(
+        `SELECT id_producto
+         FROM productos
+         WHERE UPPER(id_producto) = ?
+         FOR UPDATE`,
+        [codLimpio]
+      );
+
+      if (productoExistente.length > 0) {
+        await connection.rollback();
+        return res.status(409).json({
+          mensaje: `El código de producto "${codLimpio}" ya existe.`,
+        });
+      }
     }
 
     const [categoriaExiste] = await connection.query(
@@ -1292,7 +1330,7 @@ app.post("/api/productos", async (req, res) => {
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        mensaje: `El código de producto "${req.body.codigo}" ya existe.`,
+        mensaje: `El código de producto "${req.body.codigo || ""}" ya existe.`,
       });
     }
 
@@ -1372,7 +1410,7 @@ app.put("/api/productos/:codigoOriginal", async (req, res) => {
       });
     }
 
-    const codNuevo = String(codigo).trim();
+    const codNuevo = String(codigo).trim().toUpperCase();
 
     await connection.beginTransaction();
 
@@ -1388,16 +1426,16 @@ app.put("/api/productos/:codigoOriginal", async (req, res) => {
       });
     }
 
-    if (codNuevo !== codigoOriginal) {
+    if (codNuevo !== String(codigoOriginal).trim().toUpperCase()) {
       const [codigoExistente] = await connection.query(
-        `SELECT id_producto FROM productos WHERE id_producto = ?`,
+        `SELECT id_producto FROM productos WHERE UPPER(id_producto) = ?`,
         [codNuevo]
       );
 
       if (codigoExistente.length > 0) {
         await connection.rollback();
         return res.status(409).json({
-          mensaje: `El código de producto "${codigo}" ya existe.`,
+          mensaje: `El código de producto "${codNuevo}" ya existe.`,
         });
       }
     }
@@ -2506,6 +2544,26 @@ const extraerCorrelativoComprobante = (valor = "") => {
   return match ? Number(match[1]) : 0;
 };
 
+const extraerCorrelativoVenta = (valor = "") => {
+  const match = String(valor || "").match(/(\d+)\s*$/);
+  return match ? Number(match[1]) : 0;
+};
+
+const generarCodigoVentaServer = async (connection) => {
+  const [filas] = await connection.query(
+    `SELECT id_venta
+     FROM ventas
+     WHERE id_venta LIKE 'VTA%'
+     FOR UPDATE`
+  );
+
+  const maxCorr = filas.reduce(
+    (max, fila) => Math.max(max, extraerCorrelativoVenta(fila.id_venta)),
+    0
+  );
+  return `VTA${String(maxCorr + 1).padStart(7, "0")}`; // VTA0000001 (10 chars)
+};
+
 const generarNumeroComprobanteServer = async (connection, tipoComp) => {
   const esFactura = String(tipoComp || "").toUpperCase() === "FACTURA";
   const [filas] = await connection.query(
@@ -2612,16 +2670,19 @@ app.post("/api/ventas", async (req, res) => {
     const idUsuario =
       req.body.id_usuario ?? req.body.idUsuario ?? req.body.empleado ?? null;
 
-    if (!codigo || !cliente) {
+    if (!cliente) {
       return res.status(400).json({
-        mensaje: "Código de venta y cliente son obligatorios.",
+        mensaje: "El cliente es obligatorio.",
       });
     }
 
-    const codVenta = String(codigo).trim().toUpperCase();
-    if (codVenta.length < 1 || codVenta.length > 10) {
+    const codigoSolicitado = codigo
+      ? String(codigo).trim().toUpperCase()
+      : "";
+
+    if (codigoSolicitado && codigoSolicitado.length > 10) {
       return res.status(400).json({
-        mensaje: "El código de venta debe tener entre 1 y 10 caracteres.",
+        mensaje: "El código de venta debe tener como máximo 10 caracteres.",
       });
     }
 
@@ -2650,18 +2711,6 @@ app.post("/api/ventas", async (req, res) => {
       : "CONTADO";
 
     await connection.beginTransaction();
-
-    const [ventaExistente] = await connection.query(
-      `SELECT id_venta FROM ventas WHERE id_venta = ? FOR UPDATE`,
-      [codVenta]
-    );
-
-    if (ventaExistente.length > 0) {
-      await connection.rollback();
-      return res.status(409).json({
-        mensaje: `El código de venta "${codVenta}" ya está registrado.`,
-      });
-    }
 
     const idClienteLimpio = String(cliente).trim();
     const [clienteRows] = await connection.query(
@@ -2763,6 +2812,26 @@ app.post("/api/ventas", async (req, res) => {
       });
     }
 
+    // Asignar código de venta único dentro de la transacción
+    let codVenta = codigoSolicitado || (await generarCodigoVentaServer(connection));
+    const [ventaExistente] = await connection.query(
+      `SELECT id_venta FROM ventas WHERE id_venta = ? FOR UPDATE`,
+      [codVenta]
+    );
+    if (ventaExistente.length > 0) {
+      codVenta = await generarCodigoVentaServer(connection);
+      const [ventaReintento] = await connection.query(
+        `SELECT id_venta FROM ventas WHERE id_venta = ? FOR UPDATE`,
+        [codVenta]
+      );
+      if (ventaReintento.length > 0) {
+        await connection.rollback();
+        return res.status(409).json({
+          mensaje: "No se pudo asignar un código de venta único.",
+        });
+      }
+    }
+
     const estadoInicial =
       condicionLimpia === "CREDITO" ? "PENDIENTE" : "COMPLETADA";
     const saldoInicial = condicionLimpia === "CREDITO" ? totalCalculado : 0;
@@ -2850,14 +2919,11 @@ app.post("/api/ventas", async (req, res) => {
         `SELECT id_comprobante
          FROM comprobante
          WHERE UPPER(numero_comprobante) = ?
-         LIMIT 1`,
+         FOR UPDATE`,
         [numComp]
       );
       if (compDup.length > 0) {
-        await connection.rollback();
-        return res.status(409).json({
-          mensaje: `El número de comprobante "${numComp}" ya está registrado.`,
-        });
+        numComp = await generarNumeroComprobanteServer(connection, tipoComp);
       }
     }
 

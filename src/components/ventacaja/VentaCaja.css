@@ -8,7 +8,6 @@
 
 .venta-caja-container {
   width: 100%;
-  max-width: 100%;
   margin: 0 auto;
   padding: 16px;
   background-color: #ffffff;
@@ -82,7 +81,9 @@
 
 .vc-btn-secondary,
 .vc-btn-danger,
-.vc-btn-danger-sm {
+.vc-btn-danger-sm,
+.vc-btn-cancelar,
+.vc-btn-guardar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -96,13 +97,15 @@
   white-space: nowrap;
 }
 
-.vc-btn-secondary {
+.vc-btn-secondary,
+.vc-btn-cancelar {
   background-color: #f4f8f2;
   border: 1px solid #c5d6bd;
   color: #24381f;
 }
 
-.vc-btn-secondary:hover:not(:disabled) {
+.vc-btn-secondary:hover:not(:disabled),
+.vc-btn-cancelar:hover:not(:disabled) {
   background-color: #e6f0e1;
 }
 
@@ -124,7 +127,22 @@
   font-size: 12px;
 }
 
-.vc-btn-danger-sm:disabled {
+.vc-btn-guardar {
+  background-color: #c5e0b3;
+  border: 1px solid #9fbd91;
+  color: #24381f;
+}
+
+.vc-btn-guardar:hover:not(:disabled) {
+  background-color: #b2d49c;
+}
+
+.vc-tabs button:disabled,
+.vc-btn-secondary:disabled,
+.vc-btn-danger:disabled,
+.vc-btn-danger-sm:disabled,
+.vc-btn-cancelar:disabled,
+.vc-btn-guardar:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -133,8 +151,8 @@
    PANEL SUPERIOR Y ALERTAS
    ========================================================= */
 .venta-formulario {
-  padding: 16px 18px;
-  border: 1px solid #dce7d7;
+  padding: 12px 14px;
+  border: 1px solid #e2ecdc;
   border-radius: 8px;
   background-color: #ffffff;
   margin-bottom: 14px;
@@ -220,7 +238,6 @@
   box-shadow: 0 0 0 3px rgba(78, 122, 62, 0.14);
 }
 
-/* Catálogo rápido de productos */
 .vc-catalogo-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -279,13 +296,13 @@
 
 .vc-prod-meta strong {
   color: #245329;
+  font-variant-numeric: tabular-nums;
 }
 
 .vc-prod-meta small {
   color: #5c7056;
 }
 
-/* Ticket actual */
 .detalle-section {
   margin-top: 16px;
   padding-top: 14px;
@@ -579,6 +596,7 @@
   font-size: 17px;
   font-weight: 800;
   color: #1f331b;
+  font-variant-numeric: tabular-nums;
 }
 
 .vc-btn-confirmar-full {
@@ -672,6 +690,7 @@
   font-weight: 800;
   color: #1f331b;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .vc-listado-controles {
@@ -721,6 +740,12 @@
   border-bottom: 1px solid #ebf1e8;
   color: #273623;
   vertical-align: middle;
+}
+
+.tabla-detalle td:nth-child(3),
+.tabla-container td:nth-child(5),
+.tabla-container td:nth-child(6) {
+  font-variant-numeric: tabular-nums;
 }
 
 .tabla-container tbody tr {
@@ -1009,6 +1034,7 @@
 .factura-tabla .col-iva {
   text-align: right;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .factura-totales-box {
@@ -1133,34 +1159,6 @@
   border-top: 1px solid #e2ecdc;
 }
 
-.vc-btn-cancelar {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 7px;
-  border: 1px solid #c5d4be;
-  background-color: #f4f7f2;
-  color: #354730;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.vc-btn-guardar {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 7px;
-  border: 1px solid #9fbd91;
-  background-color: #c5e0b3;
-  color: #24381f;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.vc-btn-guardar:hover:not(:disabled) {
-  background-color: #b2d49c;
-}
-
 /* =========================================================
    RESPONSIVE
    ========================================================= */
@@ -1199,6 +1197,13 @@
    IMPRESIÓN
    ========================================================= */
 @media print {
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   @page {
     margin: 4mm;
   }
